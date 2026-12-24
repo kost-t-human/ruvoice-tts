@@ -17,6 +17,7 @@
         android:hint="@string/en_min_words">
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/enMinWords"
+            android:saveEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="number" />

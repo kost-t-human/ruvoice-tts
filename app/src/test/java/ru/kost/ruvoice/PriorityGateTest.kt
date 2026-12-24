@@ -68,6 +68,14 @@ class PriorityGateTest {
         assertEquals(emptyList<String>(), order.toList())
     }
 
+    /** Тишина после чтеца считается и тогда, когда моделей он не трогал. */
+    @Test fun spokenAfterUrgentEnd() {
+        val g = PriorityGate()
+        assertFalse("еще не говорил", g.spoken(60_000))
+        g.urgentBegin(); assertTrue("говорит", g.spoken(0))
+        g.urgentEnd(); assertTrue("только что замолчал", g.spoken(60_000)); assertFalse("давно", g.spoken(0))
+    }
+
     @Test fun urgentBeginBlocksNewNormal() {
         val g = PriorityGate()
         g.urgentBegin()

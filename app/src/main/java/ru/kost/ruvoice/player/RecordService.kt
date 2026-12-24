@@ -24,7 +24,7 @@ class RecordService : Service() {
     private val wake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ruvoice:record").apply { setReferenceCounted(false) } }
     private var job: BookRecorder? = null
     private var lastId = 0
-    private val show = Observer<RecordState> { if (it is RecordState.Running) notes.notify(ID, progress(it)) }
+    private val show = Observer<RecordState> { if (it is RecordState.Running) { notes.notify(ID, progress(it)); wake.acquire(WAKE_MS) } }
 
     override fun onBind(intent: Intent?) = null
 

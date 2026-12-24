@@ -52,7 +52,7 @@ class ImageActivity : AppCompatActivity() {
         picture = ZoomView(this)
         picture.contentDescription = if (alt.isEmpty()) getString(R.string.book_illustration) else getString(R.string.reader_image_alt, alt)
         findViewById<ViewGroup>(R.id.picture).addView(picture)
-        findViewById<TextView>(R.id.caption).let { it.text = alt; if (alt.isEmpty()) it.visibility = View.INVISIBLE; it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        findViewById<TextView>(R.id.caption).let { it.text = alt; if (alt.isEmpty()) (it.parent as View).visibility = View.INVISIBLE; it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         findViewById<View>(R.id.close).setOnClickListener { finish() }
         findViewById<View>(R.id.zoomIn).setOnClickListener { picture.zoom(1.5f) }
         findViewById<View>(R.id.zoomOut).setOnClickListener { picture.zoom(1 / 1.5f) }
@@ -69,6 +69,10 @@ class ImageActivity : AppCompatActivity() {
 
     /** Рассматривают картинку - не спят. */
     override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) PlayerService.awake(); return super.dispatchTouchEvent(e) }
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {   // под чтецом вместо касания наведение
+        if (e.actionMasked == MotionEvent.ACTION_HOVER_ENTER) PlayerService.awake()
+        return super.dispatchGenericMotionEvent(e)
+    }
 
     /** Картинка со щипком, двойным касанием и перетаскиванием; расчеты в [Zoom]. */
     @SuppressLint("ClickableViewAccessibility")   // для чтеца те же действия - кнопки

@@ -69,7 +69,15 @@ class PdfService : Service() {
         val supported: Boolean get() = Build.VERSION.SDK_INT >= 35 || Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13
 
         /** Текст страниц файла по порядку, null - страница не прочлась. Прерывается через Thread.interrupt. */
-        fun read(ctx: Context, file: File): List<String?> {
+        fun read(ctx: Context, file: File): Pages = once(ctx, file).let { if (it.cut) try { better(it, once(ctx, file)) } catch (e: BookError) { it } else it }   // умереть процесс мог и случайно, от нехватки памяти
+
+        /** Из двух чтений одного файла: целое, а из обрезков - который длиннее. */
+        internal fun better(a: Pages, b: Pages) = if (!b.cut || a.cut && b.size > a.size) b else a
+
+        /** [cut] - процесс умер, не дойдя до конца: то, что до этого, прочлось. */
+        class Pages(list: List<String?>, val cut: Boolean) : List<String?> by list
+
+        private fun once(ctx: Context, file: File): Pages {
             val (from, to) = ParcelFileDescriptor.createPipe()
             val c = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName, b: IBinder) {
@@ -89,17 +97,21 @@ class PdfService : Service() {
         }
 
         /** Длинам из трубы не верим: пишет их процесс, где разбирался чужой файл. */
-        internal fun pages(i: DataInputStream): List<String?> {
+        internal fun pages(i: DataInputStream): Pages {
             val out = ArrayList<String?>()
             try {
                 while (true) when (val n = i.readInt()) {
-                    END -> return out
+                    END -> return Pages(out, false)
                     LOST -> out += null
                     LOCKED -> throw BookError(BookError.Reason.PASSWORD, "pdf")
                     BROKEN -> throw BookError(BookError.Reason.DAMAGED, "pdf")
                     else -> { if (n !in 0..MAX_PAGE) throw BookError(BookError.Reason.DAMAGED, "pdf: длина $n"); out += String(ByteArray(n).also(i::readFully)) }
                 }
-            } catch (e: EOFException) { throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e) }
+            } catch (e: EOFException) {
+                // система упала на одной странице: то, что до нее, прочлось
+                if (out.any { !it.isNullOrBlank() }) return Pages(out + null, true)
+                throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e)
+            }
         }
 
         /** Труба, которая помнит об отмене и о [WAIT]. */

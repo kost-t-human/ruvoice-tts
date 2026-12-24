@@ -96,6 +96,14 @@ class SharedFixesTest {
         assertTrue("из за одного времени открытая не закроется", a.store.touched(BooksFile.parse(b.file()).books).isEmpty())
     }
 
+    /** То же, когда сняли на телефоне, чьи часы спешат: возвращенное рукой он не снимет. */
+    @Test fun loadedByHandClocksDiffer() {
+        val there = Fixes(emptyMap<String, String>(), mapOf("замок" to now + 9000)); val file = Fixes(mapOf("замок" to "з+амок"), mapOf("замок" to now - 9000))
+        val back = Fixes(emptyMap<String, String>(), there.at).merge(file, now, byHand = true)
+        assertEquals(file.set, back.set); assertEquals(back, back.merge(there, now))
+        val kept = file.merge(there, now, byHand = true); assertEquals(file.set, kept.set); assertEquals(kept, kept.merge(there, now))
+    }
+
     @Test fun switchedOff() {
         val a = phone(castle, on = false); a.skips(now - 5000) { listOf(SkipRule.Line("Сайт")) }; a.edits(now - 5000) { it + river - castle }; a.write("замок з+амок\n", now - 5000)
         val f = a.file(); for (w in listOf("амок", "ек", "Сайт", "lines", "editsAt", "skipsAt")) assertFalse(w, w in f)
@@ -194,6 +202,14 @@ class SharedFixesTest {
         val a = phone(); val b = phone(); a.write("замок з+амок\n", now - 9000); swap(a, b)
         a.write("", now - 8000); a.write("замок з+амок\n", now - 8000, "Копия"); a.off = "Копия"; b.write("замок зам+ок\n", now - 5000); swap(a, b)
         assertEquals(listOf("замок зам+ок"), a.lines())
+    }
+
+    /** Чистка повторов оставила выключенную копию со всеми строками: убранное из живого списка убирается и на другом телефоне. */
+    @Test fun removalWithCopyOff() {
+        val a = phone(); val b = phone(); a.write("замок з+амок\nдом д+ом\n", now - 9000); swap(a, b); a.write("замок з+амок\nдом д+ом\n", now - 8000, "Копия"); a.off = "Копия"; swap(a, b)
+        a.write("дом д+ом\n", now - 5000); swap(a, b); assertEquals(listOf("дом д+ом"), b.lines())
+        // выключили сам список: у другого телефона его слова остаются
+        a.off = Dicts.MAIN; a.into = "Мои"; a.write("кит к+ит\n", now - 3000, "Мои"); swap(a, b); assertEquals(setOf("дом д+ом", "кит к+ит"), b.lines().toSet())
     }
 
     @Test fun removalsForgotten() {

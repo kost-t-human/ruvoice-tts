@@ -1,7 +1,9 @@
 package ru.kost.ruvoice
 
+import android.util.Log
 import ru.kost.ruvoice.text.Normalizer
 import java.io.File
+import java.io.IOException
 
 /**
  * Слова на проверку, вкладка «Проверка»: NAMES — слова с заглавной не в начале предложения (имена,
@@ -46,19 +48,22 @@ class Audit(private val dir: File) {
     /** Убранная запись - для [restore]. */
     @Synchronized fun remove(kind: Kind, word: String): Entry? = list(kind).remove(word)?.also { dirty += kind; flush() }
     /** «Отменить» для [remove]: собранное с тех пор остается. */
-    @Synchronized fun restore(kind: Kind, e: Entry) { list(kind).let { if (e.word !in it) it[e.word] = e }; dirty += kind; flush() }
-    @Synchronized fun hide(kind: Kind, word: String, hidden: Boolean) { list(kind)[word]?.let { it.hidden = hidden; dirty += kind; flush() } }
+    @Synchronized fun restore(kind: Kind, e: Entry) { list(kind).let { if (e.word !in it) it[e.word] = e }; dirty += kind; later() }
+    @Synchronized fun hide(kind: Kind, word: String, hidden: Boolean) { list(kind)[word]?.let { it.hidden = hidden; dirty += kind; later() } }
     /** Убирает видимые или скрытые записи списка. */
-    @Synchronized fun clear(kind: Kind, hidden: Boolean = false) { list(kind).values.removeAll { it.hidden == hidden }; dirty += kind; flush() }
+    @Synchronized fun clear(kind: Kind, hidden: Boolean = false) { list(kind).values.removeAll { it.hidden == hidden }; dirty += kind; later() }
+    /** Места на диске нет - запишется со следующей правкой. */
+    private fun later() { try { flush() } catch (e: IOException) { Log.w(SileroModels.TAG, "имена не записаны", e) } }
 
     /** Файл списка как есть — для экспорта настроек. */
-    @Synchronized fun text(kind: Kind): String { flush(); return File(dir, kind.file).takeIf { it.exists() }?.readText().orEmpty() }
+    @Synchronized fun text(kind: Kind): String = body(kind)
+    private fun body(kind: Kind) = list(kind).values.joinToString("") { "${it.word}\t${it.variant}\t${it.count}\t${it.context}${if (it.hidden) "\th" else ""}\n" }
     /** Список из экспорта целиком вместо нынешнего. */
     @Synchronized fun load(kind: Kind, text: String) { flush(); Dicts.replace(File(dir, kind.file), text); lists.remove(kind) }
 
     /** Пишет изменённые списки; сервис зовёт в конце запроса. */
     @Synchronized fun flush() {
-        for (kind in dirty) Dicts.replace(File(dir, kind.file), list(kind).values.joinToString("") { "${it.word}\t${it.variant}\t${it.count}\t${it.context}${if (it.hidden) "\th" else ""}\n" })
+        for (kind in dirty) Dicts.replace(File(dir, kind.file), body(kind), sync = false)
         dirty.clear()
     }
 

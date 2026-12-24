@@ -81,7 +81,7 @@
              поворотом они теряли бы ввод — поворот обрабатываем сами (ничего не делаем). -->
         <activity android:name=".SettingsActivity" android:exported="true" android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

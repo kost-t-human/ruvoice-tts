@@ -538,6 +538,17 @@ class PronounceDialogTest : BookScreen() {
         Thread.sleep(2000); assertEquals("", stress.readText()); assertEquals(was, store.all().single().edits.toSet())
     }
 
+    /** Книга читала, а правка не записалась: молчит и под вернувшимся окном, продолжает, когда закроют его. */
+    @Test fun bookWaitsForReturnedWindow() = reader(*long) {
+        read()
+        fix("замок", 0); tapVowel(3); waitFor("пауза") { !now.playing }
+        waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
+        tapOn(withId(R.id.scopeAll), isDialog()); File(stress.path + ".tmp").mkdir()
+        val w = a.pronouncing!!; save(); waitFor("окно вернулось") { main { a.pronouncing !== w && a.pronouncing!!.dialog.isShowing } }
+        Thread.sleep(2000); assertFalse("читает под окном", now.playing)
+        tapOn(withText(R.string.cancel), isDialog()); waitFor("читает после отмены") { now.playing }
+    }
+
     // --- почему так читается ---
 
     private fun why() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.why)!!.text.toString() }
@@ -966,5 +977,35 @@ class PronounceDialogTest : BookScreen() {
             Thread.sleep(1500); assertFalse(now.playing)
         }
         assertEquals(0, lost)
+    }
+
+    /** Звук забрали, как при звонке, и он сразу вернулся. */
+    private fun call(quiet: () -> Boolean) {
+        val audio = ctx.getSystemService(android.media.AudioManager::class.java); val other = android.media.AudioManager.OnAudioFocusChangeListener {}
+        @Suppress("DEPRECATION") main { audio.requestAudioFocus(other, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) }
+        try { waitFor("остановлено", 5000, quiet) } finally { @Suppress("DEPRECATION") main { audio.abandonAudioFocus(other) } }
+    }
+
+    /** Книга встала из-за нижнего окна, а звонок застал пробу в верхнем: закрыли оба - сама не начинает. */
+    @Test fun callOverUpperWindowStopsBook() {
+        SoundTrial.testOldFocus = true
+        stress.writeText("замок з+амок\n")
+        reader(*long) {
+            read(); fix("замок", 0); tapVowel(3); waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }; assertFalse(now.playing)
+            tapOn(withId(R.id.scopeAll), isDialog()); tapOn(withId(R.id.changes), isDialog()); changed { a.pronouncing!!.changes }
+            main { a.pronouncing!!.changes!!.run { dialog.findViewById<RecyclerView>(R.id.hits)!!.getChildAt(0).findViewById<View>(R.id.homoListen).performClick(); assertNotNull(sounding) } }
+            call { main { a.pronouncing!!.changes!!.sounding } == null }
+            tapOn(withText(R.string.close), isDialog()); tapOn(withText(R.string.cancel), isDialog()); closed()
+            Thread.sleep(1500); assertFalse("что изменится", now.playing)
+
+            read(); openHomos(); waitFor("нашлись", 120_000) { homoRows().any { it.startsWith("замок:") } }
+            tapOn(withText(homoRows().first { it.startsWith("замок:") }), isDialog()); waitFor("предложения") { homoRows().any { it.startsWith("Старый") } }
+            fun tap(id: Int) = main { a.homos!!.dialog.findViewById<RecyclerView>(R.id.hits)!!.children.first { it.findViewById<TextView>(R.id.homoText)?.text?.startsWith("Старый") == true }.findViewById<View>(id).performClick() }
+            tap(R.id.homoListen); waitFor("книга ждет") { !now.playing }
+            tap(R.id.homoFix); title("замок"); tapOn(withId(R.id.listen), isDialog()); waitFor("звучит", 90_000) { main { a.pronouncing!!.preview } != null }
+            call { main { a.pronouncing!!.preview } == null }
+            tapOn(withText(R.string.cancel), isDialog()); closed(); tapOn(withText(R.string.close), isDialog())
+            Thread.sleep(1500); assertFalse("омографы главы", now.playing)
+        }
     }
 }

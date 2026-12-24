@@ -56,7 +56,9 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
         fill(); show()
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            fun side(v: View) = addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(24); marginEnd = dp(24); topMargin = dp(8) })
+            // лежа и с крупным шрифтом образец едет вместе с ползунками: иначе им не осталось бы места
+            val low = ctx.resources.configuration.run { screenHeightDp < 360 + 120 * fontScale }; var at = 0
+            fun side(v: View) = (if (low) rows else this).addView(v, if (low) at++ else -1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (!low) { marginStart = dp(24); marginEnd = dp(24) }; topMargin = dp(8) })
             side(sample); side(note)
             addView(NestedScrollView(ctx).apply { addView(rows) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }

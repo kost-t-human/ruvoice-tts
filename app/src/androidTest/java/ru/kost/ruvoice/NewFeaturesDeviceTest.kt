@@ -93,6 +93,30 @@ class NewFeaturesDeviceTest {
         assertEquals(main.id, profiles.active().id)
     }
 
+    /** Файл настроек с профилями: свой список, которого в файле нет, остается выключенным в каждом профиле, где был. Списки у теста свои. */
+    @Test fun importKeepsOwnListsOff() {
+        val prefs = Prefs(ctx); val root = File(ctx.cacheDir, "test-dicts"); val kind = Dicts.Kind.STRESS; val profiles = Profiles(ctx); val was = profiles.active()
+        root.deleteRecursively(); Dicts.testRoot = root
+        try {
+            Dicts.file(ctx.filesDir, kind, "Мой").run { parentFile!!.mkdirs(); writeText("кот к+от\n") }
+            prefs.setOff(kind, setOf("Мой")); val other = profiles.add("Тест импорта"); prefs.setOff(kind, setOf("Мой", "Общий")); profiles.switchTo(was.id)
+            prefs.importJson(SettingsJson.build(emptyMap(), mapOf("Общий" to "дом д+ом\n"), emptyMap(), emptySet(), emptySet(),
+                profiles = listOf(SettingsJson.ProfileEntry(was.name, was.main, emptyMap()), SettingsJson.ProfileEntry(other.name, false, emptyMap())), activeProfile = was.name))
+            assertEquals(was.id, profiles.active().id); assertEquals(setOf("Мой"), prefs.off(kind))
+            profiles.switchTo(other.id); assertEquals(setOf("Мой"), prefs.off(kind))
+        } finally { Dicts.testRoot = null; root.deleteRecursively() }
+    }
+
+    /** Общее для списков меняется и в текущих настройках, и в снимках остальных профилей, а прочее в них прежнее. */
+    @Test fun everywhereReachesOtherProfiles() {
+        val prefs = Prefs(ctx); val profiles = Profiles(ctx); val was = profiles.active(); val kind = Dicts.Kind.REPLACE
+        prefs.setOff(kind, setOf("а")); prefs.volume = 1f; val other = profiles.add("Тест списков"); prefs.setOff(kind, setOf("б")); prefs.volume = 2f; val gen = profiles.gen
+        profiles.everywhere { ProfileData.off(it, kind) { l -> l + "копия" } }
+        profiles.everywhere { ProfileData.renamed(it, kind, "а", "в") }
+        assertEquals(setOf("б", "копия"), prefs.off(kind)); assertEquals("профиль не сменился", other.id to gen, profiles.active().id to profiles.gen)
+        profiles.switchTo(was.id); assertEquals(setOf("в", "копия"), prefs.off(kind)); assertEquals(1f, prefs.volume, 0.001f)
+    }
+
     /** Смахнули «нарочно = нар+ошно» в системном списке замен: сервис читает «нарочно» без замены; вернули — снова с ней. */
     @Test fun removedSystemLineReachesService() {
         val prefs = Prefs(ctx)

@@ -196,8 +196,7 @@ class Prefs(private val context: Context) {
         focusLevel.coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX), srMaxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX), capsNote, quoteOpen, quoteClose, capsPart)
 
     /** Выключенные списки вида — имена через \n (в имени может быть запятая). */
-    fun off(kind: Dicts.Kind): Set<String> =
-        p.getString("${kind.dir}_off", "")!!.split('\n').filter { it.isNotEmpty() }.toSet()
+    fun off(kind: Dicts.Kind): Set<String> = ProfileData.names(p.getString("${kind.dir}_off", ""))
     fun setOff(kind: Dicts.Kind, names: Set<String>) = p.edit().putString("${kind.dir}_off", names.joinToString("\n")).apply()
 
     /** Список, открытый на вкладке; если такого файла уже нет — первый не системный. */
@@ -266,10 +265,8 @@ class Prefs(private val context: Context) {
         return DictCache.tried(files(Dicts.Kind.STRESS), files(Dicts.Kind.REPLACE), f, change(if (f.exists()) f.readText() else ""), userDict(lang), File(context.cacheDir, "tried"), lang)
     }
 
-    /** Собирает JSON-файл экспорта настроек (текущие Prefs + все списки ударений и замен, кроме системных паков
-     * (Dicts.portable), + профили). */
-    fun exportJson(): String {
-        val prefsMap = mapOf(
+    /** Значения настроек для экспорта. Значение не того типа (из чужого файла) - ClassCastException, см. Profiles.load. */
+    fun values(): Map<String, Any> = mapOf(
             "voice" to voice,
             "sr" to sampleRate,
             "pause_sentence" to sentencePauseMs,
@@ -322,6 +319,11 @@ class Prefs(private val context: Context) {
             "fix_dict_stress" to fixDict(Dicts.Kind.STRESS),
             "fix_dict_replace" to fixDict(Dicts.Kind.REPLACE),
         )
+
+    /** Собирает JSON-файл экспорта настроек (текущие Prefs + все списки ударений и замен, кроме системных паков
+     * (Dicts.portable), + профили). */
+    fun exportJson(): String {
+        val prefsMap = values()
         fun all(kind: Dicts.Kind) = dictFiles(kind).filter { Dicts.portable(Dicts.name(it)) }.associate { Dicts.name(it) to it.readText() }
         val auditLists = Audit.Kind.values().associate { it.name.lowercase() to audit.text(it) }.filterValues { it.isNotEmpty() }
         val profiles = Profiles(context)
@@ -341,7 +343,7 @@ class Prefs(private val context: Context) {
     fun importJson(text: String, exact: Boolean = false) {
         val parsed = SettingsJson.parse(text)
         // сначала профили: они заполняют prefs снимком активного, ниже поверх — проверенные "prefs" файла (они же)
-        parsed.profiles?.let { Profiles(context).import(it, parsed.activeProfile, exact) }
+        parsed.profiles?.let { Profiles(context).import(it, parsed.activeProfile, exact, mapOf(Dicts.Kind.STRESS to parsed.stress?.keys.orEmpty(), Dicts.Kind.REPLACE to parsed.replace?.keys.orEmpty())) }
         val prefsMap = parsed.prefs
         (prefsMap["voice"] as? String)?.let { voice = it }
         // Только 24000/48000 — реальные частоты модели (review final-fix п.10), другое значение
@@ -396,7 +398,7 @@ class Prefs(private val context: Context) {
         (prefsMap["audit_dict_replace"] as? String)?.let { auditReplaceDict = it }
         (prefsMap["fix_dict_stress"] as? String)?.let { setFixDict(Dicts.Kind.STRESS, it) }
         (prefsMap["fix_dict_replace"] as? String)?.let { setFixDict(Dicts.Kind.REPLACE, it) }
-        parsed.audit?.forEach { (k, text) -> Audit.Kind.values().firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { audit.load(it, text) } }
+        if (exact || parsed.audit != null) for (k in Audit.Kind.values()) (parsed.audit?.entries?.firstOrNull { it.key.equals(k.name, ignoreCase = true) }?.value ?: if (exact) "" else null)?.let { audit.load(k, it) }
         // «Системный be» в файле — свой список из версии, где имя было свободно (наш экспорт списков паков не пишет): под свободным именем
         fun write(kind: Dicts.Kind, dicts: Map<String, String>?) = dicts?.forEach { (name, body) ->
             if (Dicts.validName(name)) synchronized(Dicts.writing) {
@@ -407,8 +409,11 @@ class Prefs(private val context: Context) {
         synchronized(Dicts.writing) { write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace); OwnLines.forget(context.filesDir) }
         // системный из файла — чужой версии и со своими удалёнными: пересобрать по нашей полной копии
         for (kind in Dicts.Kind.values()) Dicts.rebuildSystem(context.filesDir, kind)
-        parsed.stressOff?.let { setOff(Dicts.Kind.STRESS, it) }
-        parsed.replaceOff?.let { setOff(Dicts.Kind.REPLACE, it) }
+        // свой список, которого в файле нет, остается, и выключенным тоже; из профилей файла он в off(kind) уже попал ([ProfileData.kept])
+        fun off(kind: Dicts.Kind, names: Set<String>?, dicts: Map<String, String>?) = names?.let {
+            setOff(kind, it + if (exact) emptySet() else off(kind).filter { n -> Dicts.portable(n) && n !in dicts.orEmpty() })
+        }
+        off(Dicts.Kind.STRESS, parsed.stressOff, parsed.stress); off(Dicts.Kind.REPLACE, parsed.replaceOff, parsed.replace)
         parsed.books?.let { PlayerService.restore(context, it) }
     }
 

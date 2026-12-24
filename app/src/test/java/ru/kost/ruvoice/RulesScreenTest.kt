@@ -44,6 +44,24 @@ class RulesScreenTest {
         }
     }
 
+    /** Что заполняют из настроек, система не восстанавливает: прежнее число легло бы поверх нового профиля и записалось в него. Ползунки - rateSlider. */
+    @Test fun fieldsAreNotRestored() {
+        val dir = File(TestData.root(), "app/src/main/res/layout"); val own = setOf("rulesFilter", "filter")   // набранное в поиске - восстанавливает
+        val pages = listOf("fragment_voice", "fragment_pauses", "fragment_rules", "fragment_audit", "fragment_dict_list", "preview_box", "item_rule") +
+            dir.list()!!.map { it.removeSuffix(".xml") }.filter { n -> listOf("item_en_", "item_caps_", "item_sr_", "item_quote_", "item_focus_").any(n::startsWith) }
+        var seen = 0
+        for (p in pages) {
+            val all = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(dir, "$p.xml")).getElementsByTagName("*")
+            for (i in 0 until all.length) all.item(i).let { v ->
+                if (!v.nodeName.run { endsWith("EditText") || endsWith("TextView") && "AutoComplete" in this || endsWith("Switch") }) return@let
+                fun attr(n: String) = v.attributes.getNamedItem("android:$n")?.nodeValue
+                val id = attr("id").orEmpty().substringAfter('/'); if (id in own) return@let
+                assertEquals("$p: $id", "false", attr("saveEnabled")); seen++
+            }
+        }
+        assertTrue("полей $seen", seen > 20)
+    }
+
     /** Текст <string> по имени из strings.xml локали. */
     private fun text(loc: String, name: String): String {
         val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()

@@ -38,7 +38,7 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
 
     val last: Mark get() = marks.last()
     /** Есть что продолжать или сохранять. */
-    val worth: Boolean get() = last.run { frames > 0 || whole || part > 0 }
+    val worth: Boolean get() = last.run { frames > 0 || whole || files > 0 }
 
     /** Последнее место, до которого звук цел, когда в потоке [frames] кадров; null - нет такого. */
     fun at(frames: Long): Mark? = marks.lastOrNull { it.whole || it.frames <= frames }
@@ -49,11 +49,13 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
     /** Главы файла, который пишется: с какой миллисекунды и название. */
     fun chapters(): List<Pair<Long, String>> = upTo(last).distinctBy { it.toc }.map { it.frames * AdtsFile.FRAME * 1000 / head.rate to it.chapter }
 
-    /** Звук к этому времени уже на диске ([AdtsFile.sync]). Файл собран - поток сразу удалят, и строка об этом должна пережить обрыв питания. */
-    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m, last)); if (m.whole) it.fd.sync() }; marks += if (m.lost.size == last.lost.size) m.copy(lost = last.lost) else m }   // один список на всех, а не по копии на предложение
+    /** Звук к этому времени уже на диске ([AdtsFile.sync]). [firm] - строка должна пережить обрыв питания. */
+    fun add(m: Mark) { FileOutputStream(file, true).use { it.write(line(m, last)); if (firm(last, m)) it.fd.sync() }; marks += if (m.lost.size == last.lost.size) m.copy(lost = last.lost) else m }   // один список на всех, а не по копии на предложение
 
     companion object {
         private const val NAME = "log"
+        /** Сразу после строки [m] за строкой [was] удаляют то, без чего прежняя не годится: файл собран - поток, он на месте - его самого. */
+        internal fun firm(was: Mark, m: Mark) = m.whole || was.whole
         /** Мест пропусков - только новые после прошлой строки [was]: иначе у книги с сотней сбоев они заняли бы больше всего остального. */
         private fun line(m: Mark, was: Mark?) = (listOf(m.place, m.frames, m.part, m.files, m.skipped, m.percent, m.toc, if (m.whole) 1 else 0, m.name, m.chapter, m.lost.drop(was?.lost?.size ?: 0).joinToString(" ") { "${it.first}-${it.last}" }).joinToString("\t") + "\n").toByteArray()
 
@@ -75,6 +77,8 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             try { f.writeText("${n + 1}") } catch (e: IOException) {}   // не записалось - спросим лишний раз
             return true
         }
+
+        fun delete(dir: File) { File(dir, NAME).delete() }
 
         /** Новый дневник вместо прежнего, с местами [marks]. */
         fun start(dir: File, head: Head, marks: List<Mark>): RecordLog {

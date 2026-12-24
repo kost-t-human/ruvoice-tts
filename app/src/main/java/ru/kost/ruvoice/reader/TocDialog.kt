@@ -43,8 +43,8 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private val tabs: TabLayout = view.findViewById(R.id.tabs)
     private var lines = emptyList<Line>()
     private var current = -1
-    /** Телефон лежит: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
-    private val low = ctx.resources.configuration.screenHeightDp < 480
+    /** Телефон лежит или шрифт крупный: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
+    private val low = ctx.resources.configuration.run { screenHeightDp < 360 + 120 * fontScale }
     /** Строка, с которой удаляют закладку: фокус чтеца перейдет на соседнюю. */
     private var removed = -1
     /** "Удалить вместе с заметкой?" */
@@ -53,17 +53,18 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     /** Запись книги: закладки и недавние места, с диска приходит позже окна и после каждого удаления. */
     var entry: BookEntry? = null
         set(v) {
-            field = v
+            // удаление могло не записаться: тогда говорить не о чем, и следующей правке этот номер строки не нужен
+            val at = removed; val fewer = v?.bookmarks.orEmpty().size < field?.bookmarks.orEmpty().size
+            removed = -1; field = v
             offerSend()
             if (tabs.selectedTabPosition != 0) fill()
-            if (removed < 0) return
+            if (at < 0 || !fewer) return
             view.announceForAccessibility(ctx.getString(R.string.reader_mark_removed))
-            if (tabs.selectedTabPosition == 1) focus(removed.coerceAtMost(lines.size - 1))   // иначе ушли в другой список
-            removed = -1
+            if (tabs.selectedTabPosition == 1) focus(at.coerceAtMost(lines.size - 1))   // иначе ушли в другой список
         }
 
     init {
-        list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
+        list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter(); list.itemAnimator = null   // подмена строки уносила бы фокус чтеца
         view.findViewById<View>(R.id.prevChapter).setOnClickListener { step(-1) }
         view.findViewById<View>(R.id.nextChapter).setOnClickListener { step(1) }
         view.findViewById<View>(R.id.toPage).setOnClickListener { toPage() }

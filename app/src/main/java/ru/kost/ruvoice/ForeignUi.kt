@@ -54,7 +54,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         val on = prefs.fgOn
         asking = true; toggle.isChecked = on; asking = false
         hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs) == null) R.string.fe_gone else R.string.fe_hint_on)
-        for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).text = value() }
+        for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).put(value()) }
         onState(on)
     }
 
@@ -92,7 +92,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     private fun choose(e: EnglishProxy.Engine) {
         if (e.pkg == prefs.fgEngine) return
         prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
-        val app = ctx.applicationContext; val locale = foreignLocale(app, prefs)
+        val app = ctx.applicationContext; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
             // пишем отсюда: экран могли уже закрыть
@@ -100,6 +100,9 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         }, "stress-probe").start()
     }
 }
+
+/** Подпись - живая область: тот же текст чтец объявил бы заново. */
+private fun TextView.put(s: String) { if (text.toString() != s) text = s }
 
 /** Остальное про чужой движок: ударения, что в тексте оставить ему, темп, голос прямой речи, экранный чтец. Все пишется сразу. */
 class ForeignFragment : Fragment() {
@@ -115,7 +118,7 @@ class ForeignFragment : Fragment() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (24 * resources.displayMetrics.density).toInt() })
         fun pick(title: Int, value: () -> String, shown: () -> Boolean = { true }, open: () -> Unit): View = pickerRow(inflater, list, title, R.string.fe_pick).also { v ->
             list.addView(v); v.setOnClickListener { open() }
-            values += { v.findViewById<TextView>(R.id.hint).text = value(); v.visibility = if (shown()) View.VISIBLE else View.GONE }
+            values += { v.findViewById<TextView>(R.id.hint).put(value()); v.visibility = if (shown()) View.VISIBLE else View.GONE }
         }
         fun toggle(title: Int, hint: Int, get: () -> Boolean, shown: () -> Boolean = { true }, set: (Boolean) -> Unit) {
             val v = inflater.inflate(R.layout.item_rule, list, false).also(list::addView); val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
@@ -142,7 +145,9 @@ class ForeignFragment : Fragment() {
 
         section(R.string.fe_section_sound)
         val sliders = inflater.inflate(R.layout.item_fg_sliders, list, false).also(list::addView)
-        fun slider(id: Int, valueId: Int, now: Float, label: Int, to: Float, set: (Float) -> Unit) {
+        val gen = Profiles(ctx).gen
+        fun slider(id: Int, valueId: Int, now: Float, label: Int, to: Float, put: (Float) -> Unit) {
+            val set = { v: Float -> if (Profiles(ctx).gen == gen) put(v) }   // сменили профиль - страницу убирают, а значение было от прежнего
             val s = sliders.rateSlider(id, valueId, now, label, to = to); val save = Runnable { set(s.value) }
             // на каждое движение книга начинала бы фразу заново
             s.addOnChangeListener { _, _, _ -> s.removeCallbacks(save); s.postDelayed(save, 300) }
@@ -198,7 +203,7 @@ class ForeignFragment : Fragment() {
         val e = EnglishProxy.chosen(requireContext(), prefs.fgEngine) ?: return say(getString(R.string.fe_gone))
         if (probing) return
         probing = true; b.setText(R.string.fe_checking)
-        val app = requireContext().applicationContext; val voice = prefs.fgVoice; val locale = foreignLocale(app, prefs)
+        val app = requireContext().applicationContext; val voice = prefs.fgVoice; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, voice, locale) { !isAdded } }.getOrNull()
             b.post {
@@ -242,8 +247,8 @@ class ForeignFragment : Fragment() {
     }
 }
 
-/** Язык выбранного голоса RuVoice: на нем и читает чужой движок. */
-internal fun foreignLocale(ctx: Context, prefs: Prefs): Locale = Layers.of(Speaker.lang(prefs.voice, Packs.installed(ctx.filesDir))).locale
+/** Язык действующего голоса RuVoice (выбранного может и не быть): на нем и читает чужой движок. */
+internal fun foreignLocale(ctx: Context): Locale = Layers.of(Speaker.lang(Voices.currentName(ctx).orEmpty(), Voices.packs(ctx))).locale
 
 internal fun Fragment.stressText(prefs: Prefs): String = when (prefs.fgStress) {
     Prefs.FG_ACUTE -> getString(R.string.fe_sign_acute); Prefs.FG_OFF -> getString(R.string.fe_sign_off)
@@ -256,7 +261,7 @@ private fun voiceText(ctx: Context, name: String, usual: Int) = if (name.isEmpty
 private fun Fragment.foreignVoices(prefs: Prefs, title: Int, now: String, usual: Int, set: (String) -> Unit) {
     val ctx = requireContext(); val app = ctx.applicationContext
     val engine = EnglishProxy.chosen(app, prefs.fgEngine) ?: run { MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.fe_gone).setPositiveButton(R.string.close, null).show(); return }
-    val locale = foreignLocale(app, prefs)
+    val locale = foreignLocale(app)
     val wait = MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.en_voice_loading).setNegativeButton(R.string.cancel, null).show()
     Thread {
         // свой клиент: общий может быть занят чтением книги

@@ -194,6 +194,54 @@ class SpeechLoopDeviceTest {
         assertTrue(l.waiting); assertEquals("встал перед главой", at + 1, l.pause())
     }
 
+    /** Долгую паузу на картинке не пережидают ни пауза, ни таймер, ни смена настройки. После таймера место - следующее предложение,
+     * даже если снова встать сразу после продолжения. */
+    @Test fun longImagePauseIsNotWaitedOut() {
+        val a = "Собака лаяла."; val at = a.length + 1; val b = "Утром пришел сосед."
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(Para(ParaKind.TEXT, a, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at),
+            Para(ParaKind.TEXT, b, emptyList(), emptyList(), at + 1)))), emptyMap(), null, mapOf(at to ImageRef("#u", "")))
+        val p = PlayerPrefs(ctx).apply { imageWords = 0 }
+        fun standing(what: String, run: (SpeechLoop, Rec) -> Unit) {
+            p.imageStop = 60
+            val seen = CountDownLatch(1); val r = object : Rec() { override fun onImage(waits: Boolean) { seen.countDown() } }
+            val l = loop(d, r); l.play(0)
+            assertTrue("$what: до картинки не дошла", seen.await(60, TimeUnit.SECONDS)); Thread.sleep(2500)
+            assertTrue("$what: стоит", r.starts().none { it > at })
+            run(l, r)
+            assertEquals(what, 0, r.errors); l.stop()
+        }
+        standing("пауза") { l, r ->
+            val t = SystemClock.elapsedRealtime(); assertEquals("место - картинка", at, l.pause())
+            assertTrue("пауза сразу", SystemClock.elapsedRealtime() - t < 1000); assertTrue(l.waiting)
+            val n = r.numbers.size + r.starts().size
+            assertTrue(l.resume()); waitFor("снова звучит", 8000) { r.numbers.size + r.starts().size > n }
+        }
+        standing("таймер") { l, r ->
+            l.stopAtSentenceEnd(); waitFor("таймер: встала", 5000) { r.ends == 1 }
+            assertTrue(l.waiting); assertEquals(at + 1, l.pause())
+            assertTrue(l.resume()); assertEquals("место не вернулось к картинке", at + 1, l.pause())
+            r.end = CountDownLatch(1); assertTrue(l.resume()); r.await(60)
+            assertEquals(at + 1, r.starts().first { it >= at }); assertEquals("картинка прочитана один раз", 1, r.numbers.count { it == at })
+        }
+        standing("настройку сменили") { l, r ->
+            p.imageStop = 0; l.notesChanged(); waitFor("дальше", 8000) { r.starts().last() > at }
+        }
+    }
+
+    /** Абзацы из одних знаков молчат, и шаг назад их проходит, а не возвращается к тому же предложению. Картинка без подписи - место. */
+    @Test fun signsOnlyAreMuted() {
+        PlayerPrefs(ctx).apply { imageWords = 0; imageStop = 0 }
+        var at = 0
+        val ps = listOf("Собака лаяла.", "* * *", "", "...", "Утром пришел сосед.").map { t ->
+            Para(if (t.isEmpty()) ParaKind.IMAGE else ParaKind.TEXT, t, emptyList(), emptyList(), at).also { at += t.length + 1 } }
+        val (first, stars, image, dots, last) = ps.map { it.start }
+        val l = loop(BookDoc("t", "a", "ru", listOf(Chapter("", ps)), emptyMap(), null, mapOf(image to ImageRef("#u", ""))), Rec())
+        assertEquals(listOf(false, true, false, true, false), listOf(first, stars, image, dots, last).map(l::muted))
+        assertEquals("назад мимо точек", image, l.skipFrom(last, -1)); assertEquals("назад мимо звездочек", first, l.skipFrom(image, -1))
+        assertEquals("вперед", image, l.skipFrom(first, 1)); assertEquals(last, l.skipFrom(first, 2))
+        assertEquals("со звездочек назад", first, l.skipFrom(stars, -1))
+    }
+
     @Test fun underrunWaitsAndResumes() {
         val want = reference()
         for (delay in listOf(0f, 1.2f)) {   // 1.2: синтез медленнее звука, недоборы на каждом куске

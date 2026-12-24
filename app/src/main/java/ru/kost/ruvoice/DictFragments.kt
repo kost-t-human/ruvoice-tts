@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.accessibility.AccessibilityManager
 import androidx.core.os.ConfigurationCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.text.buildSpannedString
@@ -26,7 +27,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.descendants
 import androidx.core.view.doOnNextLayout
+import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,6 +45,7 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import ru.kost.ruvoice.reader.ChangesDialog
@@ -90,8 +94,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     protected open val sorted: Boolean = false
     protected open fun sortKey(parsed: Any): String = ""
 
-    /** Файл текущего списка. */
-    protected val file: File get() = prefs.current(kind)
+    /** Файл списка, который на экране: текущим другое окно тем временем могло выбрать не его. */
+    protected val file: File get() = opened ?: prefs.current(kind)
     /** Системный список и его удалённые: смотреть и смахивать строки можно, править и удалять — нет. */
     protected val readOnly: Boolean get() = Dicts.isSystem(Dicts.name(file))
     private val main = Handler(Looper.getMainLooper())
@@ -171,7 +175,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
 
     private fun launchExport(from: File, how: Export) {
         exporting = from to how
-        exportLauncher.launch(Dicts.name(from) + if (how == Export.REGEX) "-regex.txt" else ".txt")
+        requireView().picks { exportLauncher.launch(Dicts.name(from) + if (how == Export.REGEX) "-regex.txt" else ".txt") }
     }
 
     /** Записать список [from] в выбранный файл. В фоне: в списке бывает сто тысяч строк, а файл лежит и в облаке. */
@@ -231,11 +235,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         // шапка выше страницы (телефон лежа, крупный шрифт): поиск наверх, иначе он под нижним краем. Набирают - не трогать
         val head = v.findViewById<LinearLayout>(R.id.dictHead); val home = head.indexOfChild(filterLayout)
-        val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val at = if (head.height > v.height) 0 else home
+        halfHead(v, head) { tall ->
+            val at = if (tall) 0 else home
             if (head.indexOfChild(filterLayout) != at && !filterField.hasFocus()) head.post { if (!filterField.hasFocus()) { head.removeView(filterLayout); head.addView(filterLayout, at) } }
         }
-        v.addOnLayoutChangeListener(fit); head.addOnLayoutChangeListener(fit)
         nameField = v.findViewById(R.id.dictName)
         nameField.opensFromKeyboard()
         nameField.setOnItemClickListener { _, _, pos, _ ->
@@ -249,7 +252,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             val name = Dicts.name(file)
             val off = prefs.off(kind)
             if ((name in off) == !checked) return@setOnCheckedChangeListener // это loadLines выставил
-            prefs.setOff(kind, if (checked) off - name else off + name)
+            prefs.setOff(kind, if (checked) off - name else off + name); prefs.setCurrent(kind, name)
             loadLines(); warm()
         }
         recycler.layoutManager = LinearLayoutManager(requireContext())
@@ -283,28 +286,36 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     @VisibleForTesting internal var repeats: RepeatsDialog? = null; private set
     /** Убрать строки [drop] списка [name], каким он был при проверке ([was]). Прежний остается рядом, выключенный. */
     private fun clean(name: String, was: String, drop: Set<Int>) {
-        val ctx = requireContext(); val root = ctx.filesDir
-        fun reload() { if (view != null) { loadLines(); warm() } }
+        val ctx = requireContext(); val root = ctx.filesDir; val host = requireActivity()
+        // копия включена хоть в одном профиле - и там она перебьет сам список
+        fun off(change: (Set<String>) -> Set<String>) = Profiles(ctx).everywhere { ProfileData.off(it, kind, change) }
+        fun tab() = alive(host) as DictListFragment?
+        fun reload() { tab()?.run { loadLines(); warm() } }
         fun attempt(f: () -> Boolean): Boolean {
-            val done = try { f() } catch (e: java.io.IOException) { reload(); snack(getString(R.string.err_write_file)); return false }
-            reload(); if (!done) snack(getString(R.string.dict_changed))
+            val done = try { f() } catch (e: java.io.IOException) { reload(); tab()?.run { snack(getString(R.string.err_write_file)) }; return false }
+            reload(); if (!done) tab()?.run { snack(getString(R.string.dict_changed)) }
             return done
         }
         sheet.persist()   // правку, которая еще пишется, чистка увидит и не затрет
         var copy = ""
-        if (!attempt { Dicts.clean(root, kind, name, was, drop, getString(R.string.repeats_copy, ctx.dictLabel(name).take(40))) { prefs.setOff(kind, prefs.off(kind) + it) }?.also { copy = it } != null }) return
+        if (!attempt { Dicts.clean(root, kind, name, was, drop, getString(R.string.repeats_copy, ctx.dictLabel(name).take(40))) { off { l -> l + it } }?.also { copy = it } != null }) return
         snack(recycler, getString(R.string.repeats_removed, drop.size, copy), 10_000) {
             setTextMaxLines(5)
             setAnchorView(requireView().findViewById<View>(R.id.add))
             setAction(R.string.undo) {
-                if (attempt { Dicts.unclean(root, kind, name, was, DictClean.without(was, drop), copy) }) prefs.setOff(kind, prefs.off(kind) - copy)
+                if (attempt { Dicts.unclean(root, kind, name, was, DictClean.without(was, drop), copy) }) off { it - copy }
             }
             patient()
         }
     }
 
     /** Записать правку строки [line] ([was] - какой она была): удалась - она среди недавних. */
-    protected fun saveLine(line: String, was: String?) { refresh(); val name = Dicts.name(file); val root = requireContext().filesDir; commit { Dicts.remember(root, kind, name, line, was) } }
+    protected fun saveLine(line: String, was: String?) {
+        // чтец ушел в окно правки, и своей строки ему не вернуть: список обновлен. Поставить его на записанную
+        if (requireContext().getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) back = {
+            val p = parseLine(line); (0 until rowCount).firstOrNull { item(it) == (null to p) }?.let(recycler::speakRow)
+        }
+        refresh(); val name = Dicts.name(file); val root = requireContext().filesDir; commit { Dicts.remember(root, kind, name, line, was) } }
     /** Что ищет само приложение: по всем спискам, какую бы область ни выбрали на вкладке. */
     private var asked: String? = null
     private fun scope() = if (asked != null) Dicts.Scope.ALL else prefs.searchScope(kind)
@@ -312,12 +323,12 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     override fun save(v: View) { persist(quiet = true) }
 
     /** «Проверка» дописывает слова прямо в файл списка; правки вкладки уже записаны (onPause), так что перечитать безопасно. */
-    override fun onResume() { super.onResume(); if (view != null && !sheet.loading && !sheet.fresh(file)) loadLines() }
+    override fun onResume() { super.onResume(); if (view != null && !sheet.loading && !sheet.fresh(prefs.current(kind))) loadLines() }
     private var opened: File? = null
 
     /** Прочесть открытый список; [then] - когда он на экране. Ушли или открыли другой - не зовется. */
     private fun loadLines(then: () -> Unit = {}) {
-        val f = file; val again = opened == f; opened = f
+        val f = prefs.current(kind); val again = opened == f; opened = f
         others = ConcurrentHashMap()
         val off = prefs.off(kind)
         val names = prefs.dictFiles(kind).map { Dicts.name(it) }
@@ -342,7 +353,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
             if (view == null) return@open
             addButton.isEnabled = e == null
             emptyView.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
-            emptyView.text = e?.let(resources::errorText) ?: getString(if (name == Dicts.REMOVED) R.string.removed_empty_hint else emptyHintRes)
+            hint = e?.let(resources::errorText) ?: getString(if (name == Dicts.REMOVED) R.string.removed_empty_hint else emptyHintRes); emptyView.text = hint
             back = if (again) hold() else null
             refresh()
             if (e == null) then() else snack(resources.errorText(e))
@@ -355,6 +366,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
     }
 
+    /** Что сказать, когда список и правда пуст. */
+    private var hint: CharSequence = ""
     private var back: (() -> Unit)? = null
     /** Список перечитали: строка под чтецом, а без него верхняя, остается на своем месте, хотя номер у нее мог стать другим. */
     private fun hold(): (() -> Unit)? {
@@ -394,30 +407,42 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     protected fun addLine(line: String) = sheet.edit { insert(lines.size, line) }
     protected fun removeLine(index: Int) = sheet.edit { remove(index) }
 
-    /** Какими станут строки, если записать [line] на место [at] (null - в конец); [dup] - где то же слово уже есть, оно останется одно. [line] null -
-     * строку удалить. Сам список прежний. */
-    private fun edited(at: Int?, line: String?, dup: Int?): List<String> = sheet.rows.lines.toMutableList().apply {
-        when {
-            line == null -> removeAt(at!!)
-            at != null -> { set(at, line); if (dup != null && dup != at) removeAt(dup) }
-            dup != null -> set(dup, line)
-            else -> add(line)
-        }
+    /** То же слово или тот же ключ замены. */
+    protected abstract fun same(a: Any, b: Any): Boolean
+    /** Куда встанет строка [line], которую правят на месте [at] (null - новая; ответ null - в конец), и какие строки с тем же словом при этом
+     * уйдут, с последней. Действует из одинаковых последняя, так что остаться должна одна: иначе правка первой ничего бы не меняла. */
+    private fun spot(at: Int?, line: String): Pair<Int?, List<Int>> {
+        val p = parseLine(line); val twins = if (p == null) emptyList() else (0 until lineCount).filter { i -> parsedAny(i)?.let { same(it, p) } == true }
+        val to = at ?: twins.lastOrNull()
+        return to to twins.filter { it != to }.asReversed()
+    }
+    protected fun putLine(at: Int?, line: String) {
+        val (to, gone) = spot(at, line)
+        if (to == null) addLine(line) else setLine(to, line)
+        gone.forEach(::removeLine)
+    }
+    /** Какими станут строки, если записать [line] на место [at], см. [putLine]; [line] null - строку удалить. Сам список прежний. */
+    private fun edited(at: Int?, line: String?): List<String> = sheet.rows.lines.toMutableList().apply {
+        if (line == null) { removeAt(at!!); return@apply }
+        val (to, gone) = spot(at, line)
+        if (to == null) add(line) else set(to, line)
+        gone.forEach { removeAt(it) }
     }
     @VisibleForTesting internal var changes: ChangesDialog? = null; private set
-    /** Кнопки "Что изменится" в окне правки [box] строки [at] (null - новая). [line] - строка из полей окна и где в списке ее слово,
+    /** Кнопки "Что изменится" в окне правки [box] строки [at] (null - новая). [line] - строка из полей окна,
      * [ok] - кнопка "Сохранить" этого окна, [close] - закрыть его. */
-    protected fun showsChanges(box: View, at: Int?, line: () -> Pair<String, Int?>, ok: () -> Button?, close: () -> Unit) {
+    protected fun showsChanges(box: View, at: Int?, line: () -> String, ok: () -> Button?, close: () -> Unit) {
         fun show(button: Int, new: List<String>, save: () -> Unit) { changes = ChangesDialog(requireContext(), kind, Dicts.name(file), button, { new.joinToString("\n") }, save = save) }
         val was = at?.let(::line)
         /** [f] - с тем, где эта строка теперь. */
         fun here(f: (Int?) -> Unit) { if (at == null) { ready(); f(null) } else place(at, was!!)?.let(f) }
-        box.findViewById<View>(R.id.changes).setOnClickListener { here { i -> line().let { (l, dup) -> show(R.string.save, edited(i, l, dup)) { ok()?.performClick() } } } }
-        if (at != null) box.findViewById<View>(R.id.changesWithout).run { visibility = View.VISIBLE; setOnClickListener { here { i -> show(R.string.delete, edited(i, null, null)) { close(); deleteLine(at, was!!) } } } }
+        box.findViewById<View>(R.id.changes).setOnClickListener { here { i -> show(R.string.save, edited(i, line())) { ok()?.performClick() } } }
+        if (at != null) box.findViewById<View>(R.id.changesWithout).run { visibility = View.VISIBLE; setOnClickListener { here { i -> show(R.string.delete, edited(i, null)) { close(); deleteLine(at, was!!) } } } }
     }
 
     /** Пересчитать видимый список после изменения строк или фильтра. */
     protected fun refresh() {
+        if (view == null) return
         find?.drop()
         val rows = sheet.rows
         val query = filterField.text?.toString()?.trim().orEmpty()
@@ -438,6 +463,11 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     private fun show(f: Found) {
         found = f
         val empty = rowCount == 0
+        if (empty && !sheet.loading) {
+            val none = lineCount > 0 && !filterField.text.isNullOrBlank(); val say = if (none) getString(R.string.library_not_found) else hint
+            emptyView.accessibilityLiveRegion = if (none) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
+            if (emptyView.text.toString() != say.toString()) emptyView.text = say
+        }
         emptyView.visibility = if (empty) View.VISIBLE else View.GONE
         recycler.visibility = if (empty) View.GONE else View.VISIBLE
         recycler.adapter?.notifyDataSetChanged()
@@ -457,7 +487,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         box.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         box.findViewById<Button>(R.id.preview).setOnClickListener { btn -> text()?.let { (activity as SettingsActivity).preview(btn, it) } }
         box.findViewById<Button>(R.id.analyze).setOnClickListener { text()?.let { (activity as SettingsActivity).analyze(it) } }
-        MaterialAlertDialogBuilder(ctx).setTitle(R.string.check).setView(box).setPositiveButton(R.string.close, null).show()
+        MaterialAlertDialogBuilder(ctx).setTitle(R.string.check).setView(NestedScrollView(ctx).apply { addView(box) }).setPositiveButton(R.string.close, null).show()
     }
 
     /** TalkBack: подпись двойного тапа («Изменить» / «Открыть в своём списке») и действие смахивания
@@ -481,26 +511,35 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val name = Dicts.name(file)
         val root = requireContext().filesDir // Undo может сработать уже без контекста
         val lineIndex = place(shown, removed) ?: return
-        removeLine(lineIndex); refresh()
+        back = hold(); removeLine(lineIndex); refresh()
         commit { deleted(root, name, lineIndex, removed) }
     }
 
     private fun deleted(root: File, name: String, lineIndex: Int, removed: String) {
         moved(root, name, removed, away = true)
         if (view == null) return
+        val host = requireActivity()
         // якорь на FAB: иначе снекбар ложится под «+», и тап по «Отменить» открывает диалог
         snack(recycler, getString(when (name) { Dicts.SYSTEM -> R.string.system_disabled; Dicts.REMOVED -> R.string.system_restored; else -> R.string.deleted }),
             6000) { // LENGTH_LONG (2,75 с) не хватает, чтобы дотянуться до «Отменить»
             setAnchorView(requireView().findViewById<View>(R.id.add))
-            setAction(R.string.undo) {
-                // за 6 с могли открыть другой список — возвращаем строку туда, откуда убрали
-                if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
-                sheet.loaded()
-                sheet.edit { insert(lineIndex.coerceAtMost(lines.size), removed) }; refresh()
-                commit { moved(root, name, removed, away = false) }
-            }
+            setAction(R.string.undo) { (alive(host) as DictListFragment? ?: this@DictListFragment).putBack(host, root, name, lineIndex, removed) }
             patient()
         }
+    }
+
+    /** «Отменить» удаление строки [line]: она снова в списке [name], откуда ее убрали, хотя за это время могли открыть другой список и уйти со вкладки. */
+    private fun putBack(host: FragmentActivity, root: File, name: String, at: Int, line: String) {
+        fun say(text: Int) = snack(host.findViewById(R.id.root), host.getString(text))
+        if (!Dicts.file(root, kind, name).exists()) { say(R.string.dict_gone); return }   // переименовали или удалили
+        if (view == null) {
+            try { if (name != Dicts.SYSTEM) Dicts.insertLine(root, kind, name, at, line) } catch (e: IOException) { say(R.string.err_write_file); return }
+            return moved(root, name, line, away = false)
+        }
+        if (Dicts.name(file) != name) { prefs.setCurrent(kind, name); loadLines() }
+        sheet.loaded()
+        sheet.edit { insert(at.coerceAtMost(lines.size), line) }; refresh()
+        commit { moved(root, name, line, away = false) }
     }
 
     /** Вторая половина переноса между системным и удалёнными: [away] — строку [line] только что убрали
@@ -508,14 +547,16 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     private fun moved(root: File, name: String, line: String, away: Boolean) {
         if (name != Dicts.SYSTEM && name != Dicts.REMOVED) return
         if (name == Dicts.SYSTEM) {
-            if (away) Dicts.addRemoved(root, kind, line) else Dicts.dropRemoved(root, kind, line)
+            try { if (away) Dicts.addRemoved(root, kind, line) else Dicts.dropRemoved(root, kind, line) }
+            catch (e: IOException) { if (view != null) snack(getString(R.string.dict_not_saved)); return }
             forget(Dicts.REMOVED); refresh()
         }
         // Системный.txt — всегда полная копия минус удалённые, из строк вкладки он не пишется (см. loadLines).
         // Пересборка читает 4 МБ у ударений — не в UI-потоке.
         Thread {
-            Dicts.rebuildSystem(root, kind)
+            val done = try { Dicts.rebuildSystem(root, kind); true } catch (e: IOException) { false }   // ему нужно место еще на одну копию
             main.post {
+                if (!done && view != null) snack(getString(R.string.dict_not_saved))
                 forget(Dicts.SYSTEM)
                 if (view == null) return@post
                 // открыт системный: после его же свайпа строки уже такие, как на диске; иначе перечитать
@@ -578,8 +619,10 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                 }
                 R.id.dict_rename -> nameDialog(R.string.dict_rename, requireContext().dictLabel(name)) { newName ->
                     val to = Dicts.file(requireContext().filesDir, kind, newName)
+                    val fixes = prefs.fixDict(kind) == name   // и когда записан другой, но его уже нет
                     if (persist() && synchronized(Dicts.writing) { !to.exists() && Dicts.file(requireContext().filesDir, kind, name).renameTo(to) }) {
-                        prefs.off(kind).let { if (name in it) prefs.setOff(kind, it - name + newName) }
+                        Profiles(requireContext()).everywhere { ProfileData.renamed(it, kind, name, newName) }
+                        if (fixes) prefs.setFixDict(kind, newName)
                         Dicts.renamed(requireContext().filesDir, kind, name, newName)
                         prefs.setCurrent(kind, newName); loadLines(); warm()
                     }
@@ -590,14 +633,14 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
                         .setTitle(R.string.dict_delete_title)
                         .setMessage(getString(R.string.dict_delete_confirm, requireContext().dictLabel(name), count))
                         .setPositiveButton(R.string.delete) { _, _ ->
-                            if (Dicts.name(file) == name) prefs.setCurrent(kind, Dicts.MAIN)
+                            if (Dicts.name(prefs.current(kind)) == name) prefs.setCurrent(kind, Dicts.MAIN)
                             Dicts.file(requireContext().filesDir, kind, name).delete()
-                            prefs.setOff(kind, prefs.off(kind) - name)
+                            Profiles(requireContext()).everywhere { ProfileData.off(it, kind) { l -> l - name } }
                             loadLines(); warm()
                         }
                         .setNegativeButton(R.string.cancel, null).show()
                 }
-                R.id.dict_import -> importLauncher.launch(arrayOf("text/*", "*/*"))
+                R.id.dict_import -> requireView().picks { importLauncher.launch(arrayOf("text/*", "*/*")) }
                 R.id.dict_export -> { persist(); launchExport(file, Export.PLAIN) }
                 R.id.dict_export_demagog -> { persist(); launchExport(file, Export.DEMAGOG) }
             }
@@ -756,8 +799,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
         }
     }
 
-    private fun findLineIndexForWord(word: String): Int? =
-        (0 until lineCount).firstOrNull { parsed(it)?.first?.equals(word, ignoreCase = true) == true }
+    override fun same(a: Any, b: Any) = pair(a).first.equals(pair(b).first, ignoreCase = true)
 
     override fun showDialog(editIndex: Int?) {
         val ctx = requireContext()
@@ -840,6 +882,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             }
         }
 
+        (view.findViewById<View>(R.id.listenModel).parent as LinearLayout).stackIfTight()
         val dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(if (editIndex == null) R.string.add_stress else R.string.edit_stress)
             .setView(view)
@@ -847,19 +890,8 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
                 val word = wordField.text.toString().trim()
                 val pos = selectedPos()
                 if (word.isNotBlank() && pos != null) {
-                    val line = DictLines.formatStress(word, pos)
-                    val at = if (was == null) null.also { ready() } else place(editIndex!!, was) ?: return@setPositiveButton
-                    // ищем дубликат всегда, не только при добавлении: переименование слова в
-                    // диалоге редактирования могло совпасть с уже существующей записью
-                    val dupIndex = findLineIndexForWord(word)
-                    when {
-                        at != null -> {
-                            setLine(at, line)
-                            if (dupIndex != null && dupIndex != at) removeLine(dupIndex)
-                        }
-                        dupIndex != null -> setLine(dupIndex, line)
-                        else -> addLine(line)
-                    }
+                    val line = DictLines.formatStress(word, pos, was)
+                    putLine(if (was == null) null.also { ready() } else place(editIndex!!, was) ?: return@setPositiveButton, line)
                     saveLine(line, was)
                 }
             }
@@ -870,7 +902,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             posButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             updateSaveEnabled()
         }
-        showsChanges(view, editIndex, { wordField.text.toString().trim().let { DictLines.formatStress(it, selectedPos()!!) to findLineIndexForWord(it) } }, { posButton }, dialog::dismiss)
+        showsChanges(view, editIndex, { DictLines.formatStress(wordField.text.toString().trim(), selectedPos()!!, was) }, { posButton }, dialog::dismiss)
         dialog.show()
         dialog.keepButtons()
     }
@@ -894,6 +926,11 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
     override fun matches(parsed: Any, query: String): Boolean {
         val (key, value, _) = triple(parsed)
         return key.contains(query, ignoreCase = true) || value.contains(query, ignoreCase = true)
+    }
+
+    override fun same(a: Any, b: Any): Boolean {
+        fun key(p: Any) = triple(p).let { (k, _, regex) -> Replacements.sameKey(if (regex) "~$k" else k) }
+        return key(a) == key(b)
     }
 
     private fun isSkip(value: String) = value.isBlank() || value.equals("{skip}", ignoreCase = true)
@@ -927,6 +964,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             holder.play.contentDescription = getString(R.string.preview_word, value)
             // TalkBack без стрелки: «→» на слух — «стрелка вправо»
             holder.itemView.contentDescription = (if (skip) getString(R.string.replace_row_skip_desc, key) else getString(R.string.replace_row_desc, key, value)) +
+                (if (isRegex) ", " + getString(R.string.regex_tag) else "") +
                 (list?.let { ", " + requireContext().dictLabel(it) } ?: "")
             rowActions(holder.itemView, list, position)
         }
@@ -1055,13 +1093,14 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             if (text.isNotBlank()) (activity as SettingsActivity).preview(btn, text)
         }
 
+        listOf(stressToggle, regexSwitch).forEach { (it.parent as LinearLayout).stackIfTight() }
         val dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(if (editIndex == null) R.string.add_replace else R.string.edit_replace)
             .setView(view)
             .setPositiveButton(R.string.save) { _, _ ->
                 if (keyField.text?.isNotBlank() == true) {
                     val line = currentLine()
-                    if (was != null) setLine(place(editIndex!!, was) ?: return@setPositiveButton, line) else { ready(); addLine(line) }
+                    putLine(if (was == null) null.also { ready() } else place(editIndex!!, was) ?: return@setPositiveButton, line)
                     saveLine(line, was)
                 }
             }
@@ -1072,7 +1111,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             posButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             validate()
         }
-        showsChanges(view, editIndex, { currentLine() to null }, { posButton }, dialog::dismiss)
+        showsChanges(view, editIndex, ::currentLine, { posButton }, dialog::dismiss)
         valueField.submits { posButton }
         dialog.show()
         dialog.keepButtons()

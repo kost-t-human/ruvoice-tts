@@ -85,7 +85,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
     /** Дальше сейчас нельзя: сняли, читают книгу или пишут ее в файл, телефон греется или бережет заряд. */
     private val off get() = stopped || PlayerService.reading || BookRecording.running || hot || power.isPowerSaveMode
     /** Моделью чтеца и читалок только что пользовались. */
-    private val spoken get() = SileroModels.shared(app).let { it.gate.urgentHeld > 0 || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
+    private val spoken get() = SileroModels.shared(app).let { it.gate.spoken(QUIET_MS) || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
 
     /** Все, что успеется, на своем потоке. true - позвать еще раз; встали из-за чтения - позовет его пауза. */
     fun run(): Boolean = synchronized(AheadMaker) {

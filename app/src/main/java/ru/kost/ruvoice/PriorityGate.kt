@@ -14,9 +14,14 @@ class PriorityGate {
     @Volatile var waitingNormal = 0; private set
     @Volatile var waitingUrgent = 0; private set
 
+    private var endedAt: Long? = null
+
+    /** Чтец говорит или замолчал меньше [ms] назад, чьим бы голосом ни говорил: другой движок моделей не трогает. */
+    fun spoken(ms: Long) = lock.withLock { urgentHeld > 0 || endedAt?.let { System.nanoTime() - it < ms * 1_000_000 } == true }
+
     /** Задача чтеца целиком: от начала до finally. */
     fun urgentBegin() = lock.withLock { urgentHeld++ }
-    fun urgentEnd() = lock.withLock { if (urgentHeld > 0) urgentHeld--; free.signalAll() }
+    fun urgentEnd() = lock.withLock { if (urgentHeld > 0) urgentHeld--; endedAt = System.nanoTime(); free.signalAll() }
 
     fun <T> run(urgent: Boolean, block: () -> T): T {
         lock.withLock {

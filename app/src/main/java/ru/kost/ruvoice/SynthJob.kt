@@ -277,7 +277,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             onSegment()
             if (gone()) return null
             val voice = if (fg == null) Voices.load(context, wanted, tts, req.strictVoice) else wanted
-            if (fg != null && !foreign!!.down(fg.pkg)) tts.releaseVoice()
+            if (fg != null && !foreign!!.down(fg.pkg, screenReader)) tts.releaseVoice()
             val sym = voice.sym
             SileroModels.useThreads(context, if (rules.on("fast_cores")) SileroModels.fastCores else Runtime.getRuntime().availableProcessors())
             // Текстовый слой — по языку пака голоса (не по сборке): ru — прежний русский путь, be — белорусский
@@ -341,6 +341,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             // заготовка годится, если считана с тем же голосом, высотой и настройками; темп и громкость — при отдаче, а у другого движка они уже в звуке
             fun keyOf(t: String) = prefetchKey(noDict, auditNames, stamps, fg?.let { "${it.pkg} $rate $volume" }, sr, pitch, askedEnglish, screenReader, t)
             // запрос экранного чтеца заготовку книги не трогает
+            // заготовку читает другой движок со сроком книги: фраза чтеца стояла бы за ней в пуле
+            if (screenReader && prefs.fgOn && queue != null) synchronized(queue.queued) { queue.dropPrefetch() }
             val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))?.also { it.owner = { gone() } }
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);
             // ноль — как решит модель. Дефис/минус в пробелах Normalizer.punctuation уже свёл к «–».
@@ -398,7 +400,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
              * движок не ответил, читать голосу RuVoice. */
             fun foreignSegment(seg: Segment, engine: EnglishProxy.Engine, dead: () -> Boolean, live: LinkedBlockingQueue<Any>?): SegOut? {
                 if (dead()) return null
-                if (foreign!!.down(engine.pkg)) return SegOut.Missed
+                if (foreign!!.down(engine.pkg, screenReader)) return SegOut.Missed
                 beforePrepare?.invoke()
                 val text = try { foreignText(seg) } catch (e: Exception) { Log.e(SileroModels.TAG, "другой движок: текст не подготовлен", e); return SegOut.Missed }
                 if (text.isEmpty() || dead()) return null
@@ -523,9 +525,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 }
                 if (fg != null) {
                     val t = System.currentTimeMillis()
+                    // запись никто не слушает: паузу после сбоя не ждем, пробуем еще раз. И не частями: обрывок остался бы в файле
+                    val out = if (req.strictVoice) null else live
                     val p = try {
-                        // запись никто не слушает: паузу после сбоя не ждем, пробуем еще раз
-                        foreignSegment(seg, fg, { gone() }, live).let { if (it === SegOut.Missed && req.strictVoice && !gone()) { foreign!!.fail(null); foreignSegment(seg, fg, { gone() }, live) } else it }
+                        foreignSegment(seg, fg, { gone() }, out).let { if (it === SegOut.Missed && req.strictVoice && !gone()) { foreign!!.fail(null); foreignSegment(seg, fg, { gone() }, out) } else it }
                     } finally { synthMs.addAndGet(System.currentTimeMillis() - t) }
                     if (p !== SegOut.Missed && p !== SegOut.Cut) return p
                     if (gone()) return null

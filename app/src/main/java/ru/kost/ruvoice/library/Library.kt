@@ -108,9 +108,9 @@ object Library {
             val f = index.folders.firstOrNull { it.tree == tree } ?: return@execute
             index = index.remove(tree); save(app)
             // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги.
-            // Право папки, добавленной отдельно, остается у нее
+            // Право папки, добавленной отдельно, остается у нее, а той, куда пишется книга, - у записи, пока та не закончена
             for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
-                if ("$t" != PlacesFolder.tree(app) && !AccentBatch.keeps(app, "$t") && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
+                if ("$t" != PlacesFolder.tree(app) && !AccentBatch.keeps(app, "$t") && t != BookRecorder.borrowed(app) && !BookRecorder.keeps(app, "$t") && t.authority == LibRules.authority(tree) && LibRules.inside(id, f.id) && ("$t" == tree || index.holder("$t", id) == null))
                 try { app.contentResolver.releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
             }
             tell(); main.post { refresh(app) }

@@ -99,7 +99,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
 
     /** Своя фраза (не текст книги) голосом книги с паузой после нее; null - не вышло. */
     fun say(text: String): List<Chunk>? {
-        val q = AudioQueue(60_000, sr)
+        val q = AudioQueue(Int.MAX_VALUE, sr)   // читают ее после синтеза: предел запер бы длинную фразу навсегда
         val sink = PlayerSink(q, { -1 })
         // длинные паузы - для книги: ответа с ними не дождаться, а очередь, которую здесь никто не читает, встала бы полной
         val tone = player.tone.let { it.copy(sentenceMs = minOf(it.sentenceMs, PlayerPrefs.MAX_PAUSE), paragraphMs = minOf(it.paragraphMs, PlayerPrefs.MAX_PAUSE)) }

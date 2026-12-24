@@ -173,6 +173,18 @@ class BookRecorderDeviceTest {
         } finally { SynthJob.toModel = null; restorePrefs(live, saved); EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true).fail(null); EnglishProxy.releasePlayer(ctx) }
     }
 
+    /** Другого движка больше нет: остаток голосом RuVoice не пишем, запись встает, и ее можно продолжить. */
+    @Test fun otherEngineGone() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE })
+        val live = ctx.getSharedPreferences("ruvoice", android.content.Context.MODE_PRIVATE); val saved = HashMap(live.all)
+        try {
+            Prefs(ctx).apply { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgOn = true }
+            // пропал на заголовке второй главы: первая уже на месте
+            SynthJob.toModel = { if ("утро" in it.lowercase().replace(BookAccent.ACUTE.toString(), "").replace("+", "")) Prefs(ctx).fgEngine = "no.such.engine" }
+            isStopped(recorder(request(newFolder(), RecordSplit.CHAPTERS)).run(), RecordError.NO_VOICE, 1)
+        } finally { SynthJob.toModel = null; restorePrefs(live, saved); EnglishProxy.releasePlayer(ctx) }
+    }
+
     /** Те же сэмплы речи, что уходят в AudioTrack при чтении, в том же порядке, и ничего кроме. */
     @Test fun samePcmAsReading() {
         val target = newFile()
@@ -257,6 +269,30 @@ class BookRecorderDeviceTest {
         assertEquals(all, BookRecorder.recorded(ctx))
         docs.delete("out/Туман"); assertNull(handed(false)); assertNull(handed(true))
         BookRecorder.forget(ctx); assertEquals(listOf(tree), rights().map { it.first }); assertNull("записи не было", handed(true))
+    }
+
+    /** Вторая запись подряд в ту же папку: право читать не отдано ни на миг, оно по-прежнему наше, и новая запись в другое место его отдает. */
+    @Test fun secondIntoSameFolderKeepsRight() {
+        val read = { ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY && it.isReadPermission }.map { it.uri } }
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS)
+        for (i in 1..2) {
+            docs.pickToWrite("mem:out", tree = true)
+            assertEquals("$i", RecordState.Done(r, 2), recorder(r).run())
+            assertEquals("$i", listOf(tree), read()); assertEquals("$i", tree, BookRecorder.borrowed(ctx)); assertEquals("$i", 2, BookRecorder.recorded(ctx).size)
+        }
+        val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done); assertEquals(listOf(target), read()); clean()
+    }
+
+    /** Папку библиотеки, запись в которую не закончена, из библиотеки убрали: право остается, и запись дописывается. */
+    @Test fun removedFromLibraryStaysWritable() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); var rec: BookRecorder? = null
+        onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { Library.index.folders.any { it.tree == "$tree" } }
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 1)
+        assertNull("право было и до записи", BookRecorder.borrowed(ctx))
+        onMain { Library.remove(ctx, "$tree") }; docs.restart()   // ждет, пока библиотека управится
+        assertTrue("убрана", Library.now(ctx).folders.none { it.tree == "$tree" })
+        assertTrue("право отдано", ctx.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission })
+        assertEquals(RecordState.Done(r, 2), recorder(r, mode = RecordMode.RESUME).run()); assertEquals(setOf("01 Вечер.m4a", "02 Утро.m4a"), list(tree, "mem:out/Туман").keys)
     }
 
     @Test fun cancelKeepsReadyChaptersOnly() {
@@ -380,6 +416,62 @@ class BookRecorderDeviceTest {
         assertEquals(RecordState.Done(r.copy(target = other), 1), recorder(r.copy(target = other), mode = RecordMode.MOVE).run())
         assertTrue(duration(other) > 3000); assertTrue("$n ${chunks.size}", chunks.size - n in 1 until n); assertFalse("прежний пустой файл убран", exists(first)); clean()
     }
+
+    /** Выбрали другой файл, пустой или на замену, запись встала снова, раньше дневника, и процесс умер: поднимается она с новым местом, файл
+     * цел, и записанное уходит в него. А если пустой тем временем заполнили, чужое не затирается, сколько ни продолжай. */
+    @Test fun movedAndStoppedAgain() {
+        for (old in listOf("", "прежняя запись")) for (mode in listOf(RecordMode.SAVE, RecordMode.RESUME, RecordMode.MOVE)) {
+            val what = "$mode, \"$old\""; val first = newFile(); val other = movedTwice(first, old)
+            val s = BookRecorder.recalled(ctx)!!; assertEquals(what, other to null, s.request.target to s.reason)
+            assertTrue(what, BookRecorder.keeps(ctx, "$other")); assertFalse(what, BookRecorder.keeps(ctx, "$first"))
+            assertEquals(what, old, text(other)); assertFalse("прежний пустой файл убран", exists(first))
+            assertEquals(what, RecordState.Done(s.request, 1), recorder(s.request, mode = mode).run())
+            assertTrue(what, duration(other) > 2000); clean()
+        }
+        val other = movedTwice(newFile(), ""); docs.write("out/Другая.m4a", "чужое")
+        for (mode in listOf(RecordMode.RESUME, RecordMode.SAVE)) { isStopped(recorder(BookRecorder.recalled(ctx)!!.request, mode = mode).run(), RecordError.BUSY, 0); assertEquals("$mode", "чужое", text(other)) }
+        drop(); assertEquals("чужое", text(other)); clean()
+    }
+    /** Запись в [first] отменена, потом встала при переезде в другой файл с текстом [old]: на диске то же, что после смерти процесса. */
+    private fun movedTwice(first: Uri, old: String): Uri {
+        val r = request(first, RecordSplit.ONE); var rec: BookRecorder? = null
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 0)
+        docs.write("out/Другая.m4a", old); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false)
+        BookRecorder.testFree = 1000; val end = recorder(r.copy(target = other), mode = RecordMode.MOVE).run(); BookRecorder.testFree = null
+        isStopped(end, RecordError.NO_SPACE, 0); assertEquals("дневник о прежнем", "$first", BookRecorder.left(ctx)!!.head.target)
+        return other
+    }
+
+    private fun rights(uri: Uri) = ctx.contentResolver.persistedUriPermissions.filter { it.uri == uri }.map { it.isReadPermission to it.isWritePermission }.singleOrNull()
+
+    /** Вторая запись в ту же папку умерла, пока право читать числилось и за ней, и за прошлой: оно остается у прошлой, и ее главы открываются. */
+    @Test fun deathKeepsRightOfReadyOne() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); assertEquals(RecordState.Done(r, 2), recorder(r).run())
+        docs.pickToWrite("mem:out", tree = true); ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        work.mkdirs(); File(work, "job").writeText("$tree\n$tree\n\n\n$tree")
+        assertNull(BookRecorder.recalled(ctx)); assertFalse(work.exists())
+        assertEquals("читать - прошлой, писать некому", true to false, rights(tree)); assertEquals(2, BookRecorder.recorded(ctx).size)
+        docs.pickToWrite("mem:out", tree = true); assertEquals(RecordState.Done(r, 2), recorder(r).run()); assertEquals(true to false, rights(tree)); clean()
+    }
+
+    /** Умерла, когда все уже на месте, а свое не убрано: удалить - готовый файл и право на него целы, продолжить - итог без синтеза, а не "в файле чужое". */
+    @Test fun deathAfterLastFile() {
+        for (told in listOf(true, false)) for (go in listOf(false, true)) {
+            val target = newFile(); val r = request(target, RecordSplit.ONE); var log: RecordLog? = null
+            BookRecorder.testCopy = { log = BookRecorder.left(ctx) }; assertEquals(RecordState.Done(r, 1), recorder(r).run()); BookRecorder.testCopy = null
+            val done = File(ctx.noBackupFilesDir, "recorded"); val length = duration(target); val what = "$told $go"
+            if (!told) done.delete()   // раньше, чем запомнили готовое
+            ctx.grantBack(target); work.mkdirs(); File(work, "job").writeText("$target\n$target\n\n\n$target")
+            RecordLog.start(work, log!!.head, listOf(log!!.last.copy(frames = 0, whole = false, part = 1, files = 1)))
+            val s = BookRecorder.recalled(ctx)!!; chunks.clear()
+            if (go) assertEquals(what, RecordState.Done(s.request, 1), recorder(s.request, mode = RecordMode.RESUME).run()) else drop()
+            assertEquals(what, 0, chunks.size); assertEquals(what, if (told || go) true to false else null, rights(target))
+            if (told || go) { assertEquals(what, listOf(target), BookRecorder.recorded(ctx)); assertEquals(what, length, duration(target)) }
+            clean()
+        }
+    }
+    /** Право писать в готовый файл снова наше, как до конца записи; файл прежний. */
+    private fun android.content.Context.grantBack(target: Uri) { docs.pickToWrite("mem:out/Книга.m4a", tree = false); contentResolver.takePersistableUriPermission(target, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
 
     /** Записанное сохраняют как есть: без синтеза и без самой книги. */
     @Test fun savesAsIs() {

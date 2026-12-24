@@ -130,7 +130,7 @@ object PlacesFolder {
             try {
                 if (store.merge(if (s.edits) f.books else f.books.map(BooksFile::bare), auto = true, open = open) > 0) { news = true; fixes = true }
                 if (s.edits) for ((kind, there) in f.lines) if (lines(app, kind, there)?.second == true) fixes = true
-            } catch (e: IOException) { lost("слияние", e); continue }
+            } catch (e: IOException) { lost("слияние", e); if (PlayerService.full(app, e)) unread = R.string.places_folder_full; continue }
             // место открытой книги не бралось: после закрытия файл нужен еще раз
             val held = open?.let(store::get)?.content
             if (held == null || f.books.none { it.content == held }) seen[d.id] = stamp
@@ -159,7 +159,7 @@ object PlacesFolder {
             else { if (own != null) put(cr, uri(tree, own.id), bytes) else fresh(cr, tree, file(s), bytes); for (d in stale) DocumentsContract.deleteDocument(cr, uri(tree, d.id)) }
             save(app, Setup(s.id, s.tree, s.name, sum, s.edits))
             sentAt = SystemClock.elapsedRealtime(); unwritten = null
-        } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e) }
+        } catch (e: UserError) { unwritten = e.res } catch (e: Exception) { unwritten = lost("запись", e).let { if (PlayerService.full(app, e)) R.string.places_folder_full else it } }
     }
 
     /** Через временный файл: программа синхронизации половину не увезет. Не умеет провайдер переименовывать - запись целиком. */
@@ -215,9 +215,9 @@ object PlacesFolder {
     // --- настройка ---
 
     private const val RIGHTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    /** Папку могли добавить и в библиотеку: право читать ее тогда остается. А в очередь разметки - остаются оба. */
+    /** Папку могли добавить и в библиотеку: право читать ее тогда остается. А в очередь разметки или под запись книги - остаются оба. */
     private fun release(app: Context, tree: String) {
-        if (tree.isEmpty() || AccentBatch.keeps(app, tree)) return
+        if (tree.isEmpty() || AccentBatch.keeps(app, tree) || BookRecorder.keeps(app, tree)) return
         try { app.contentResolver.releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) { }
         Library.giveBack(app, Uri.parse(tree))
     }
@@ -229,9 +229,7 @@ object PlacesFolder {
     private fun read(f: File): Setup = try { JSONObject(f.readText()).run { Setup(getString("id"), getString("tree"), getString("name"), optString("sent"), optBoolean("edits", true)) } }
         catch (e: Exception) { Setup(UUID.randomUUID().toString().take(8), "", "", "") }
     private fun save(ctx: Context, s: Setup) {
-        val f = disk(ctx); val tmp = File(f.path + ".tmp")
-        tmp.writeText(JSONObject().put("id", s.id).put("tree", s.tree).put("name", s.name).put("sent", s.sent).put("edits", s.edits).toString())
-        if (!tmp.renameTo(f)) throw IOException("rename")
+        Dicts.replace(disk(ctx), JSONObject().put("id", s.id).put("tree", s.tree).put("name", s.name).put("sent", s.sent).put("edits", s.edits).toString())
         setup = s
     }
 

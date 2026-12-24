@@ -46,6 +46,12 @@ class RecordLogTest {
         file.writeBytes(whole.copyOf(ends[2]) + ByteArray(40) + '\n'.code.toByte() + whole.copyOfRange(ends[3], ends[4])); assertEquals(marks[1], read()!!.last)
     }
 
+    /** На диск сразу ложатся строки, после которых удаляют поток и собранный файл; строка на предложение не ждет. */
+    @Test fun firmBeforeDelete() {
+        val whole = mark(90, 30).copy(whole = true); val next = mark(90, 0, 1)
+        assertEquals(listOf(false, true, true, false), listOf(mark(5, 0), mark(90, 30), whole, next, mark(120, 8, 1)).zipWithNext { a, b -> RecordLog.firm(a, b) })
+    }
+
     /** Сами спрашиваем о незаконченной записи два раза, счет переживает процесс; запись продолжили - снова два. */
     @Test fun asksTwice() {
         fun asks() = List(3) { RecordLog.ask(dir.root) }
@@ -103,7 +109,7 @@ class RecordLogTest {
 
     /** Продолжать есть что, когда хоть кадр записан или хоть глава готова. */
     @Test fun worth() {
-        for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))
+        for ((m, want) in listOf(mark(5, 0) to false, mark(5, 1) to true, mark(5, 0, 1).copy(files = 0) to false, mark(5, 0, 1) to true, mark(5, 0).copy(whole = true) to true))
             assertEquals("$m", want, RecordLog.start(dir.root, head, listOf(m)).worth)
     }
 

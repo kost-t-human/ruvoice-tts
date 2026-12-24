@@ -1,16 +1,21 @@
 package ru.kost.ruvoice.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
+import java.io.File
 
 class BookRecordingTest {
+    @get:Rule val dir = TemporaryFolder()
     /** Главы: название и абзацы; название с "+" впереди - продолжение длинной главы. */
     private fun doc(vararg ch: Pair<String, List<String>>, title: String = "Туман", author: String = "Петров"): BookDoc {
         var at = 0
@@ -25,6 +30,24 @@ class BookRecordingTest {
         assertEquals("01 а б.m4a", name("а\n\u00A0<|>\\\tб"))
         assertEquals("01 Глава 1.m4a", name("Глава 1."))
         assertEquals("01.m4a", name("")); assertEquals("01.m4a", name(" ... ")); assertEquals("01.m4a", name("???"))
+    }
+
+    /** Процесс умер, и запись поднимают с диска: место из JOB, а оттуда же или нет - решает, цело ли начатое. Строки JOB - право писать,
+     * право читать, файл, папка, выбранное место; последней до 1.2.1 нет. */
+    @Test fun placeAfterDeath() {
+        val f = File(dir.root, "job"); val none: String? = null
+        fun job(vararg s: String?): List<String?> { f.writeText(s.joinToString("\n") { it.orEmpty() }); return BookRecorder.lines(f) }
+        /** Куда писали по дневнику [log] и [job], и цело ли начатое, когда туда же и продолжают. */
+        fun back(log: String, job: List<String?>) = BookRecorder.place(log, job).let { it to BookRecorder.same(it, log, job) }
+        assertEquals("обычная", "a" to true, back("a", job("a", "a", "a", none, "a")))
+        assertEquals("переезд раньше дневника", "b" to true, back("a", job("b", "b", "b", none, "b")))
+        assertEquals("права чужие, файл не пуст", "b" to true, back("a", job(none, none, none, none, "b")))
+        assertEquals("в папку", "b" to true, back("a", job("b", "b", none, "b/Туман", "b")))
+        f.delete(); assertEquals("прежнее место убрали, новое не записали", "a" to true, back("a", BookRecorder.lines(f)))
+        // от прежней версии
+        assertEquals("a" to true, back("a", job("a", "a", "a", none))); assertEquals("права чужие", "a" to true, back("a", job(none, none, "a/1", "a"))); assertEquals("переезд", "a" to false, back("a", job("b", "b", "b", none)))
+        assertFalse("переезд", BookRecorder.same("b", "a", job("a", "a", "a", none, "a"))); assertFalse("и снова", BookRecorder.same("c", "a", job("b", "b", "b", none, "b"))); assertFalse("переезд прежней", BookRecorder.same("b", "a", job("a", "a", "a", none)))
+        assertFalse("новая поверх старой", BookRecorder.same("a", null, job("a", "a", "a", none, "a")))
     }
 
     @Test fun longNamesFit() {

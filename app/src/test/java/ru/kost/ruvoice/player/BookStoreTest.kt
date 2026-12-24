@@ -203,7 +203,7 @@ class BookStoreTest {
         all.getJSONArray(1).put(3, 7).put(4, "вчера"); all.put(org.json.JSONArray("[60, 1, \"Да\", \"${"ы".repeat(900)}\", 99999999999999999]"))
         f.writeText("[$o]")
         val got = s.get("content://a")!!.bookmarks
-        assertEquals(noted.copy(note = "", noteAt = 0), got[1]); assertEquals(Place.MAX_NOTE, got[3].note.length); assertTrue(got[3].noteAt <= System.currentTimeMillis())
+        assertEquals(noted.copy(note = "", noteAt = 0), got[1]); assertEquals(Place.MAX_NOTE, got[3].note.length); assertEquals("время битое", Fixes.MAX, got[3].noteAt)
     }
 
     /** Плеер пишет место, экран книги в это время правки: ни то ни другое не теряется. */

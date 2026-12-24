@@ -29,6 +29,10 @@ internal object Pairs {
             """(?<!\p{L})(?:сете|тайме|гейме|матче)\s[^.!?;\d]{0,30}(?:дов[её]л|дош[её]?л|сравня|увелич)\p{L}*\s[^.!?;\d]{0,15}до\s+$""", RegexOption.IGNORE_CASE)
     /** Счет без предлога: время и так прочло бы два числа, а настройка "Время" или "Отношение" - нет. */
     private val scoreWordRe = Regex("""(?<!\p{L})(?:сч[её]т(?:а|у|ом|е)?|вничью|ничья)\s*[,:]?\s+(?:(?:стал|был)\s+)?["«“„]?$""", RegexOption.IGNORE_CASE)
+    /** "проиграли 0: 3", "счет был 1: 0": слово счета прямо перед парой. */
+    private val closeRe = Regex(scoreWordRe.pattern + "|(?<!\\p{L})(?:$SCORE)\\s+$", RegexOption.IGNORE_CASE)
+    /** "Курс 2: 15 лекций". */
+    private val courseRe = Regex("""(?<!\p{L})курс(?:а|у|ом|е)?\s+$""", RegexOption.IGNORE_CASE)
     private val favourRe = Regex("""^["»”]?\s+(?:не\s+)?в\s+(?:\p{L}+\s+)?пользу(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val setAheadRe = Regex("""^\s+в\s+(?:\p{L}+\s+)?(?:сете|тайме|гейме|матче|тай-брейке)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val dayPartRe = Regex("""^\s*(?:утра|утром|дня|вечера|ночи|час|мин)""", RegexOption.IGNORE_CASE)
@@ -105,6 +109,8 @@ internal object Pairs {
             ratioNearRe.find(r.behind)?.let { if (it.groupValues[2].isEmpty() || r.value.startsWith("1:")) return Kind.RATIO }
             return Kind.SCORE.takeIf { if (r.prep == null) scoreWordRe.find(r.behind) != null else r.prep != "в" && (scoreNearRe.find(r.behind) != null || setAheadRe.find(r.after) != null) }
         }
+        // "Победили в 2018: 3 золота": с пробелом это пара, только когда слово стоит вплотную, иначе двоеточие
+        if (r.loose) return ratioNearRe.find(r.behind)?.let { Kind.RATIO.takeIf { _ -> !courseRe.containsMatchIn(r.behind) || r.value.startsWith("1:") } } ?: Kind.SCORE.takeIf { closeRe.containsMatchIn(r.behind) && r.parts.none { it.length > 3 } }
         // не время: ближнее слово решает, счет или отношение
         val near = r.behind.takeLast(70)
         val ratio = ratioBehindRe.findAll(near).lastOrNull()?.range?.last ?: -1

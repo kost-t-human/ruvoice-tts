@@ -37,6 +37,9 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     private val io = Executors.newSingleThreadExecutor { Thread(it, "book-search") }
     private var rows = emptyList<Row>()
     private val stem = word?.let(WordForms::stem)
+    /** Найденное до места чтения и после него и откуда продолжать в каждую сторону; null - там больше нет. */
+    private val behind = ArrayList<Row>(); private val front = ArrayList<Row>()
+    private var backAt: Int? = null; private var aheadAt: Int? = null
     /** Самое раннее совпадение, для [word]: во всех порциях оно одно, вверху. */
     private var first: BookSearch.Hit? = null
     /** Номер запроса: ответ на прежний не показывается, сам он бросает работу. */
@@ -57,7 +60,8 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         dialog.show(); if (word == null) field.requestFocus() else search()
     }
 
-    private fun clear() { id++; rows = emptyList(); first = null; list.adapter!!.notifyDataSetChanged(); found.text = "" }
+    /** Слово, с которого открыли, дальше по книге не ищется: на него и нажали. */
+    private fun clear() { id++; rows = emptyList(); behind.clear(); front.clear(); backAt = null; aheadAt = if (word == null) from else from + 1; first = null; list.adapter!!.notifyDataSetChanged(); found.text = "" }
 
     private fun search() { clear(); if (field.text.isNotBlank()) more(ahead = false, at = from) }
 
@@ -75,21 +79,22 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     }
 
     private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean, me: Int, top: BookSearch.Hit?) {
-        val old = rows.filter { it.hit != null }
-        val new = if (first == null) listOfNotNull(top) + hits else hits
+        val again = rows.any { it.hit != null } || ahead; val new = hits.map { Row(it) }
+        if (first == null && top != null) behind += Row(top)
         first = top
-        rows = old + new.map { Row(it) } + listOfNotNull(
-            if (rest) Row(null, R.string.reader_search_more) { more(ahead, hits.last().offset.let { if (ahead) it + 1 else it }) } else null,
-            if (!ahead) Row(null, R.string.reader_search_ahead) { more(true, from) } else null)
+        if (ahead) { front += new; aheadAt = if (rest) hits.last().offset + 1 else null } else { behind += new; backAt = if (rest) hits.last().offset else null }
+        rows = behind + listOfNotNull(backAt?.let { at -> Row(null, R.string.reader_search_more) { more(false, at) } }) + front +
+            listOfNotNull(aheadAt?.let { at -> Row(null, if (front.isEmpty()) R.string.reader_search_ahead else R.string.reader_search_more) { more(true, at) } })
         list.adapter!!.notifyDataSetChanged()
-        if (old.isNotEmpty() || ahead) {   // нажатой кнопки больше нет: фокус чтеца на первое новое, а без него - на "не найдено"
-            if (hits.isNotEmpty()) list.scrollToPosition(old.size)
+        if (again) {   // нажатой кнопки больше нет: фокус чтеца на первое новое, а без него - на "не найдено"
+            val at = rows.indexOf(new.firstOrNull())
+            if (at >= 0) list.scrollToPosition(at)
             list.postDelayed({
-                if (id == me) (if (hits.isEmpty()) found else list.findViewHolderForAdapterPosition(old.size)?.itemView)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                if (id == me) (if (at < 0) found else list.findViewHolderForAdapterPosition(at)?.itemView)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
             }, 200)
         }
         // вместе с прежними порциями, но в каждую сторону свой счет
-        val n = rows.count { r -> r.hit != null && (r.hit.offset >= from) == ahead }
+        val n = (if (ahead) front else behind).size
         found.text = when {
             n == 0 -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else if (word != null) R.string.reader_was_none else R.string.reader_found_none)
             ahead -> ctx.getString(if (rest) R.string.reader_found_ahead_near else R.string.reader_found_ahead, n)

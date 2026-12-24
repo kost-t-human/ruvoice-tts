@@ -19,6 +19,7 @@ class RulesActivity : AppCompatActivity() {
     }
     override fun onResume() { super.onResume(); profileWatch.resume() }
     override fun onPause() { profileWatch.pause(); super.onPause() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (!hasFocus) saveFields() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)

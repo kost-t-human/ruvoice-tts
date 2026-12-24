@@ -880,6 +880,7 @@
     <string name="places_folder_set">Папка с местами теперь «%1$s»</string>
     <string name="places_folder_stopped">Места в папку больше не сохраняются. Файл в ней остался</string>
     <string name="places_folder_lost">Общая папка мест недоступна: её удалили, отключили или в неё нельзя писать. Места на этом телефоне целы</string>
+    <string name="places_folder_full">Память телефона или карты заполнена, места и закладки через общую папку не ходят</string>
     <plurals name="library_books">
         <item quantity="one">%1$d книга</item>
         <item quantity="few">%1$d книги</item>
@@ -1337,6 +1338,7 @@
     <string name="dict_loading">Читаю список…</string>
     <string name="dict_not_saved">Правка не записалась: возможно, на телефоне нет места. Она пока только на экране, запись повторится со следующей правкой.</string>
     <string name="dict_changed">Список изменили в другом окне. Показан новый, правку повторите.</string>
+    <string name="dict_gone">Этого списка уже нет, строка не возвращена</string>
     <string name="changes_title">Что изменится</string>
     <string name="changes_without">Что изменится без неё</string>
     <string name="changes_counting">Проверяю главу: %d %%. Записать можно, не дожидаясь.</string>
@@ -1419,7 +1421,7 @@
     <string name="rec_done">Аудиофайл записан</string>
     <string name="rec_failed">Запись не закончена</string>
     <string name="rec_no_space">На телефоне не хватило места</string>
-    <string name="rec_no_voice">Голос не загрузился</string>
+    <string name="rec_no_voice">Голос не загрузился. Если книгу читает другой движок, проверьте, что он есть на телефоне</string>
     <string name="rec_no_access">Не получилось сохранить в выбранное место</string>
     <string name="rec_busy">Файл занят другой программой, выберите другой</string>
     <string name="rec_changed">Книга или программа с тех пор изменились, дописать запись нельзя</string>

@@ -105,8 +105,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // После импорта окно создаётся заново (finish + startActivity), поэтому Snackbar
-        // «Настройки импортированы» показываем здесь, а не в месте вызова.
-        val going = change
+        // «Настройки импортированы» показываем здесь, а не в месте вызова. Окно, которое ждет импорта, еще живо (это второе) - дождется само.
+        val going = change?.takeIf { it.window.isDestroyed }
         if (going != null) { going.window = this; going.wait = null; intent.putExtra(EXTRA_IMPORT_DONE, true); root.post { if (change === going && !isFinishing) going.wait = settingsWait() } }
         else if (intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) {
             intent.removeExtra(EXTRA_IMPORT_DONE)
@@ -144,11 +144,11 @@ class SettingsActivity : AppCompatActivity() {
                 R.id.about -> { startActivity(Intent(this, AboutActivity::class.java)); true }
                 R.id.export_settings -> {
                     saveAllVisiblePages()
-                    exportLauncher.launch("ruvoice-settings.json")
+                    root.picks { exportLauncher.launch("ruvoice-settings.json") }
                     true
                 }
                 R.id.import_settings -> {
-                    importLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                    root.picks { importLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
                     true
                 }
                 else -> false
@@ -177,6 +177,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); now.start(); PlayerService.recheck() }
     override fun onResume() { super.onResume(); if (!intent.getBooleanExtra(EXTRA_IMPORT_DONE, false)) profileWatch.resume() }   // посреди импорта - нет, см. replacing
     override fun onPause() { profileWatch.pause(); super.onPause() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (!hasFocus) saveFields() }
     override fun onStop() { now.stop(); PlayerService.recheck(); super.onStop() }
 
     /** После смены профиля: prefs другие целиком — окно заново, как после импорта, на той же вкладке. */
@@ -257,7 +258,7 @@ class SettingsActivity : AppCompatActivity() {
 
     @VisibleForTesting internal fun exportTo(uri: Uri) = busy({
         val json = prefs.exportJson().toByteArray()
-        contentResolver.openOutputStream(uri)?.use { it.write(json) } ?: throw IllegalStateException(getString(R.string.err_write_file))
+        contentResolver.openOutputStream(uri, "wt")?.use { it.write(json) } ?: throw IllegalStateException(getString(R.string.err_write_file))
     }) { showSnackbar(getString(R.string.export_done)) }
 
     /** Настройки меняет [work]; потом окно заново. Пока он идет, поля страниц уже прежние: не сохранять их и смену профиля не ловить.
@@ -274,12 +275,12 @@ class SettingsActivity : AppCompatActivity() {
     private class Change(var window: SettingsActivity) { var wait: AlertDialog? = null }
 
     @VisibleForTesting internal fun importFrom(uri: Uri) = busy({
-        contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw IllegalStateException(getString(R.string.err_open_file))
-    }) { text ->
+        contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }?.let { t -> t to (runCatching { SettingsJson.parse(t).books }.getOrNull() == null) } ?: throw IllegalStateException(getString(R.string.err_open_file))
+    }) { (text, noBooks) ->
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.import_title)
             // плеер в файле - с версии 1.2: о старом сказать сразу, а не когда настройки не нашлись
-            .setMessage(getString(R.string.import_confirm) + if (runCatching { SettingsJson.parse(text).books }.getOrNull() == null) "\n\n" + getString(R.string.import_no_books) else "")
+            .setMessage(getString(R.string.import_confirm) + if (noBooks) "\n\n" + getString(R.string.import_no_books) else "")
             .setPositiveButton(R.string.import_confirm_yes) { _, _ ->
                 saveAllVisiblePages()
                 replacing(Intent().putExtra(EXTRA_IMPORT_DONE, true)) {
@@ -371,7 +372,8 @@ class SettingsActivity : AppCompatActivity() {
                     override fun onError(utteranceId: String?) { button.post { release(button) } }
                     override fun onStop(utteranceId: String?, interrupted: Boolean) { button.post { release(button) } }
                 })
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "preview")
+                // длиннее система не берет вовсе
+                if (tts?.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, params, "preview") == TextToSpeech.ERROR) button.post { release(button) }
             } else button.post {
                 showSnackbar(getString(R.string.preview_failed, status.toString()))
                 release(button)
@@ -399,11 +401,14 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private var analyzing = false
     // «Разбор» с «Голоса» и из окна «Проверить» на вкладках списков: по сегментам — текст после
     // замен и то, что уходит в модель после нормализации и всех ударений (→, ударения над
     // буквой), тем же путём, что в SileroTtsService.synthSegment. Словари и модели читаются с диска — считаем в
     // фоновом потоке, диалог показываем на UI-потоке.
     fun analyze(text: String) {
+        if (analyzing) return   // второе касание, пока считает, дало бы второе окно
+        analyzing = true
         val ctx = applicationContext
         Thread {
             val report = try {
@@ -462,6 +467,7 @@ class SettingsActivity : AppCompatActivity() {
                 e.toString()
             }
             runOnUiThread {
+                analyzing = false
                 // экран могли закрыть, пока считали — окно без Activity уронит show()
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 MaterialAlertDialogBuilder(this)
@@ -527,7 +533,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             list.addView(row)
         }
-        v.findViewById<Button>(R.id.packsInstall).setOnClickListener { packLauncher.launch(arrayOf("application/zip", "*/*")) }
+        v.findViewById<Button>(R.id.packsInstall).setOnClickListener { it.picks { packLauncher.launch(arrayOf("application/zip", "*/*")) } }
         packsDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.packs_title).setView(v)
             .setPositiveButton(R.string.close, null).show()
     }

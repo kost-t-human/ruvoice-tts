@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.kost.ruvoice.audio.Pcm
 
 class SpokenTest {
     private fun tone(n: Int) = ShortArray(n) { if (it % 40 < 20) 8000 else -8000 }
@@ -39,5 +40,18 @@ class SpokenTest {
         got += s.end()!!.pcm.asList()
         assertArrayEquals(ShortArray(20_000) { (x[it + 5000] / 2).toShort() }, got.subList(5000, 25_000).toShortArray())
         assertEquals(30_000, got.size)
+    }
+
+    /** Громче обычного: ограничитель усиливает части так же, как целый звук, без ступенек на стыках. */
+    @Test fun loudPartsAddUp() {
+        val x = ShortArray(30_000) { (20_000 * Math.sin(it * 0.05) * (0.2 + 0.8 * Math.abs(Math.sin(it * 0.0007)))).toInt().toShort() }
+        val whole = Pcm.toFloat(x).also { Pcm.gain(it, 3f, 24000) }.let { Pcm.toPcm16(it) }
+        for (apart in listOf(false, true)) {
+            val s = Spoken("раз", 24000, 1f, 3f, apart); val parts = ArrayList<SynthJob.SegOut.Proxied?>()
+            for (i in 0 until 30) parts += s.add(x.copyOfRange(i * 1000, i * 1000 + 1000), 24000)
+            val got = all(parts + s.end()).also { assertTrue("частей ${it.size}", it.size > 2) }.flatMap { it.pcm.asList() }
+            assertEquals(30_000, got.size)
+            for (i in 200 until 29_800) assertTrue("$apart, $i: ${got[i]} вместо ${whole[i]}", Math.abs(got[i] - whole[i]) <= 1)
+        }
     }
 }

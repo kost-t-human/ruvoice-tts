@@ -19,6 +19,7 @@ import android.content.Context
 import java.util.Locale
 import androidx.core.os.ConfigurationCompat
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
 import com.google.android.material.card.MaterialCardView
@@ -29,6 +30,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
+import kotlin.reflect.KMutableProperty0
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Rules
@@ -49,22 +51,46 @@ abstract class PageFragment(layout: Int) : Fragment(layout) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) { view.markHeadings(); loadedGen = Profiles(requireContext()).gen; load(view) }
     override fun onPause() {
-        // recreate() после импорта (Task 25) сначала распускает старые фрагменты — им нельзя
-        // затирать только что импортированный файл своими устаревшими полями.
-        if (activity?.intent?.getBooleanExtra(SettingsActivity.EXTRA_IMPORT_DONE, false) != true && sameProfile()) view?.let { save(it) }
+        saveNow()
         super.onPause()
     }
+    /** Пока окна не было впереди, показанное сменили в другом окне RuVoice: построить заново, поля все из настроек. */
+    override fun onResume() { super.onResume(); if (mine() && fields.values.any { it.get() != it.was }) requireActivity().recreate() }
+
+    /** Поля - от нынешних настроек. recreate() после импорта (Task 25) сначала распускает старые фрагменты — им нельзя
+     * затирать только что импортированный файл своими устаревшими полями. */
+    private fun mine() = activity?.intent?.getBooleanExtra(SettingsActivity.EXTRA_IMPORT_DONE, false) == false && sameProfile()
+
+    /** [shown] - что в поле, [was] - что при этом в настройках. */
+    private class Field(val shown: Any, val was: Any, val get: () -> Any)
+    private val fields = HashMap<String, Field>()
+    private var noting = false
+    /** Записать поле настройки [name], если его сменили здесь: нетронутое затерло бы то, что записало другое окно RuVoice. */
+    protected fun <T : Any> keep(name: String, now: T, get: () -> T, set: (T) -> Unit) {
+        if (!noting) { if (fields[name]?.shown == now) return; set(now) }
+        fields[name] = Field(now, get(), get)
+    }
+    protected fun <T : Any> keep(p: KMutableProperty0<T>, now: T) = keep(p.name, now, p, p::set)
+    /** Поля заполнены из настроек: с этого места [keep] видит, что сменили. */
+    protected fun note(v: View) { noting = true; save(v); noting = false }
 
     /** Принудительно сохранить поля в Prefs, не дожидаясь onPause — нужно перед экспортом
      * настроек, чтобы в файл попали несохранённые правки текущей (видимой) вкладки. */
-    fun saveNow() { if (sameProfile()) view?.let { save(it) } }
+    fun saveNow() { view?.let { if (mine()) save(it) } }
 
     /** Поле сменили: записать, не дожидаясь ухода с вкладки. Книга, которая сейчас читается, перейдет на новое сама (PlayerService). */
     protected fun saveSoon(ms: Long = 300) { view?.run { removeCallbacks(late); postDelayed(late, ms) } }
     private val late = Runnable { if (isResumed) saveNow() }
 
     protected fun EditText.str() = text.toString()
+
+    /** Эта же вкладка, какая она сейчас в окне [host]: плашка переживает вкладку, а ту убирают и строят заново. null - ее нет. */
+    protected fun alive(host: FragmentActivity): PageFragment? =
+        if (view != null) this else host.supportFragmentManager.fragments.firstOrNull { it.javaClass == javaClass && it.view != null } as PageFragment?
 }
+
+/** Окно перестало быть впереди, а паузы не будет: шторка, где плиткой меняют профиль, унесла бы несохраненное. Списки слов пишут правки сами. */
+internal fun FragmentActivity.saveFields() = supportFragmentManager.fragments.forEach { if (it is PageFragment && it !is DictListFragment) it.saveNow() }
 
 /** Язык интерфейса (выбранный в «Язык и тема» или системный): для чисел и названий языков на экране. */
 internal val Context.uiLocale: Locale get() = ConfigurationCompat.getLocales(resources.configuration)[0] ?: Locale.getDefault()
@@ -88,6 +114,7 @@ internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: Int
     fun format(v: Float) = words(v) ?: "×%.2f".format(Locale.ROOT, v)
     val head = valueView.parent as LinearLayout
     return findViewById<Slider>(sliderId).apply {
+        isSaveEnabled = false   // число ставят из настроек, а восстановленное было бы прежним и записалось поверх них
         contentDescription = context.getString(label)
         spoken { words(it) ?: "%.2f".format(context.uiLocale, it) }
         put(raw)
@@ -176,7 +203,7 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             setOnClickListener { (activity as? SettingsActivity)?.showSetupHelp() }
         }
         val previewText = v.findViewById<EditText>(R.id.previewText)
-        if (previewText.text.isEmpty()) previewText.setText(prefs.previewText.ifEmpty { getString(R.string.preview_text) })
+        previewText.setText(prefs.previewText.ifEmpty { getString(R.string.preview_text) })
 
         foreign = ForeignBlock(this, prefs, v.findViewById(R.id.foreignBox)) { on -> if (!voiceKept) voiceView.missing(null, ""); if (on) voiceView.helper(getString(R.string.fe_spare)) else if (!voiceKept) nameOf(voiceView.str())?.let { voiceView.bound(it) } }
 
@@ -191,16 +218,17 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             save(v)
             (activity as SettingsActivity).analyze(previewText.str().ifBlank { getString(R.string.preview_text) })
         }
+        note(v)
     }
 
     override fun save(v: View) {
         val main = nameOf(v.findViewById<TextView>(R.id.voice).str()) ?: prefs.voice
-        if (main in voices && !voiceKept) prefs.voice = main
-        rateItems.indexOf(v.findViewById<TextView>(R.id.sampleRate).str()).let { if (it >= 0) prefs.sampleRate = rates[it] }
-        prefs.rate = v.findViewById<Slider>(R.id.rate).value
-        prefs.pitch = v.findViewById<Slider>(R.id.pitch).value
-        prefs.volume = v.findViewById<Slider>(R.id.volume).value
-        prefs.previewText = v.findViewById<EditText>(R.id.previewText).str()
+        if (main in voices && !voiceKept) keep(prefs::voice, main)
+        rateItems.indexOf(v.findViewById<TextView>(R.id.sampleRate).str()).let { if (it >= 0) keep(prefs::sampleRate, rates[it]) }
+        keep(prefs::rate, v.findViewById<Slider>(R.id.rate).value)
+        keep(prefs::pitch, v.findViewById<Slider>(R.id.pitch).value)
+        keep(prefs::volume, v.findViewById<Slider>(R.id.volume).value)
+        keep(prefs::previewText, v.findViewById<EditText>(R.id.previewText).str())
     }
 
     private fun TextView.str() = text.toString()
@@ -251,6 +279,7 @@ class PausesFragment : PageFragment(R.layout.fragment_pauses) {
         // «Не выгружать, пока работает экранный чтец» — то же правило, что в «Чтение с экрана»: пишем сразу,
         // save() его не трогает — иначе старое значение вкладки затёрло бы правку с экрана правил
         v.findViewById<MaterialSwitch>(R.id.srKeepLoaded).apply { isChecked = Rules(prefs.rulesOff).on("sr_keep_loaded") }.setOnCheckedChangeListener { sw, on -> if (sw.tag !== SYNC) prefs.setRule("sr_keep_loaded", on) }
+        note(v)
     }
 
     // экран правил мог переключить то же правило, пока вкладка стояла в фоне
@@ -263,12 +292,12 @@ class PausesFragment : PageFragment(R.layout.fragment_pauses) {
     }
 
     override fun save(v: View) {
-        prefs.sentencePauseMs = v.int(R.id.pauseSentence, 0).coerceAtLeast(0)
-        prefs.paragraphPauseMs = v.int(R.id.pauseParagraph, 300).coerceAtLeast(0)
-        prefs.commaPauseMs = v.int(R.id.pauseComma, 100).coerceAtLeast(0)
-        prefs.dashPauseMs = v.int(R.id.pauseDash, 150).coerceAtLeast(0)
-        prefs.idleMinutes = v.int(R.id.idleMinutes, 5).coerceAtLeast(1)
-        prefs.idleOn = v.findViewById<MaterialSwitch>(R.id.idleOn).isChecked
+        keep(prefs::sentencePauseMs, v.int(R.id.pauseSentence, 0).coerceAtLeast(0))
+        keep(prefs::paragraphPauseMs, v.int(R.id.pauseParagraph, 300).coerceAtLeast(0))
+        keep(prefs::commaPauseMs, v.int(R.id.pauseComma, 100).coerceAtLeast(0))
+        keep(prefs::dashPauseMs, v.int(R.id.pauseDash, 150).coerceAtLeast(0))
+        keep(prefs::idleMinutes, v.int(R.id.idleMinutes, 5).coerceAtLeast(1))
+        keep(prefs::idleOn, v.findViewById<MaterialSwitch>(R.id.idleOn).isChecked)
     }
 
     private fun View.int(id: Int, default: Int) = findViewById<EditText>(id).str().toIntOrNull() ?: default
@@ -285,8 +314,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
     private val entries = ArrayList<Entry>()
     /** Страница «Английский» из меню ⋮ — только секция english; в «Настройках» её нет. */
     private val english get() = arguments?.getBoolean(ARG_ENGLISH) == true
-    /** Тумблеры этой страницы: остальные ключи rulesOff сохраняются как были. */
-    private val shownKeys = HashSet<String>()
     /** Язык вкладки (код пака): какие правила видны и чьи подсказки. Нигде не хранится — при открытии язык голоса. */
     private var lang = "ru"
     /** Вкладка до пересоздания окна (поворот): та же, а не снова язык голоса. */
@@ -343,12 +370,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         val list = v.findViewById<LinearLayout>(R.id.rulesList)
         list.removeAllViews()
         entries.clear()
-        shownKeys.clear()
         var group = -1
         val rules = Rules(prefs.rulesOff)
         val inflater = LayoutInflater.from(v.context)
         for ((key, head) in Rules.rows(Layers.of(lang), english)) {
-            shownKeys += key
             head?.let { section ->
                 val header = TextView(v.context, null, 0, R.style.Section).apply { setText(res("rules_section_$section")); asHeading() }
                 list.addView(header,
@@ -444,6 +469,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         }
         // поиск — внутри вкладки; «Найдено N» живой области обновится и на новой вкладке
         filter(v, v.findViewById<EditText>(R.id.rulesFilter).text.toString())
+        note(v)
     }
 
     /** Идет проба темпа ([SrSpeed.start]): на ползунках пробные числа, в настройки они не идут, пока не нажали «Оставить». */
@@ -455,8 +481,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         tryingSpeed = trial != null
         val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, trial?.rate ?: prefs.srRate, R.string.sr_rate)
         val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, trial?.max ?: prefs.srMaxRate, R.string.sr_max_rate, 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
-        // ползунок вспомнил бы пробные числа и после конца пробы, а уход с экрана записал бы их в настройки
-        for (s in listOf(rate, max)) s.isSaveEnabled = false
         val now = box.findViewById<TextView>(R.id.srNow)
         val button = box.findViewById<Button>(R.id.srTry)
         fun show() {
@@ -539,9 +563,9 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         val voices = quoteVoices()
         val label = v.findViewById<TextView>(R.id.quoteVoice).text.toString()
         // без голосов (lite до пака) выпадашка пустая — не затирать голос прямой речи из prefs
-        if (voices.isNotEmpty() && !quoteKept) prefs.quoteVoice = voices.firstOrNull { Speaker.label(it) == label } ?: ""
-        prefs.quoteRate = v.findViewById<Slider>(R.id.quoteRate).value
-        prefs.quotePitch = v.findViewById<Slider>(R.id.quotePitch).value
+        if (voices.isNotEmpty() && !quoteKept) keep(prefs::quoteVoice, voices.firstOrNull { Speaker.label(it) == label } ?: "")
+        keep(prefs::quoteRate, v.findViewById<Slider>(R.id.quoteRate).value)
+        keep(prefs::quotePitch, v.findViewById<Slider>(R.id.quotePitch).value)
     }
 
     /** Поиск: правило видно, если в названии или подписи есть все слова запроса; заголовок — если
@@ -622,7 +646,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 .setMessage(R.string.en_engine_none).setPositiveButton(R.string.close, null).show()
             return
         }
-        var accepted = false
+        var accepted = false; asking = toggle
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.en_proxy_confirm_title)
             .setMessage(getString(R.string.en_proxy_confirm, engine.label))
@@ -633,9 +657,11 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 refreshEnglish()
             }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { if (!accepted) toggle.isChecked = false }
+            .setOnDismissListener { asking = null; if (!accepted) toggle.isChecked = false }
             .show()
     }
+    /** Тумблер, про который еще спрашивают: до согласия не пишется. */
+    private var asking: MaterialSwitch? = null
 
     private fun message(title: Int, text: String) =
         MaterialAlertDialogBuilder(requireContext()).setTitle(title).setMessage(text).setPositiveButton(R.string.close, null).show()
@@ -763,39 +789,39 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
     override fun save(v: View) {
         val list = v.findViewById<LinearLayout>(R.id.rulesList)
         // тумблеры правил помечены ключом; у строк «Кто читает через движок» тега нет
-        prefs.rulesOff = prefs.rulesOff.filterTo(HashSet()) { it !in shownKeys } +
-            (0 until list.childCount).mapNotNull { list.getChildAt(it).findViewById<MaterialSwitch>(R.id.toggle) }
-            .filter { it.tag is String }
-            .filter { it.isChecked == (it.tag in Rules.DEFAULT_OFF) }.map { it.tag as String }
-        if (!english) prefs.maxLen = (v.findViewById<EditText>(R.id.maxLen).str().toIntOrNull() ?: Rules.MAX_LEN_DEFAULT)
-            .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX)
+        for (i in 0 until list.childCount) list.getChildAt(i).findViewById<MaterialSwitch>(R.id.toggle)?.let { sw ->
+            val key = sw.tag as? String
+            if (key != null && sw !== asking) keep(key, sw.isChecked, { Rules(prefs.rulesOff).on(key) }) { prefs.setRule(key, it) }
+        }
+        if (!english) keep(prefs::maxLen, (v.findViewById<EditText>(R.id.maxLen).str().toIntOrNull() ?: Rules.MAX_LEN_DEFAULT)
+            .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX))
         if (!english) saveQuote(v)
-        if (!english) prefs.srMaxLen = (v.findViewById<EditText>(R.id.srMaxLen).str().toIntOrNull() ?: Rules.SR_MAX_LEN_DEFAULT)
-            .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX)
+        if (!english) keep(prefs::srMaxLen, (v.findViewById<EditText>(R.id.srMaxLen).str().toIntOrNull() ?: Rules.SR_MAX_LEN_DEFAULT)
+            .coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX))
         if (!tryingSpeed) {
-            v.findViewById<Slider>(R.id.srRate)?.let { prefs.srRate = it.value }
-            v.findViewById<Slider>(R.id.srMaxRate)?.let { prefs.srMaxRate = it.value }
+            v.findViewById<Slider>(R.id.srRate)?.let { keep(prefs::srRate, it.value) }
+            v.findViewById<Slider>(R.id.srMaxRate)?.let { keep(prefs::srMaxRate, it.value) }
         }
-        v.findViewById<Slider>(R.id.srPitch)?.let { prefs.srPitch = it.value }
-        v.findViewById<Slider>(R.id.srVolume)?.let { prefs.srVolume = it.value }
-        v.findViewById<EditText>(R.id.enMinWords)?.let { prefs.enMinWords = (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
-        v.findViewById<EditText>(R.id.enMinWordsSr)?.let { prefs.enMinWordsSr = (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
+        v.findViewById<Slider>(R.id.srPitch)?.let { keep(prefs::srPitch, it.value) }
+        v.findViewById<Slider>(R.id.srVolume)?.let { keep(prefs::srVolume, it.value) }
+        v.findViewById<EditText>(R.id.enMinWords)?.let { keep(prefs::enMinWords, (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS)) }
+        v.findViewById<EditText>(R.id.enMinWordsSr)?.let { keep(prefs::enMinWordsSr, (it.str().toIntOrNull() ?: English.MIN_WORDS).coerceIn(English.MIN_WORDS, English.MAX_WORDS)) }
         v.findViewById<EditText>(R.id.enSrTimeout)?.let {
-            prefs.enSrTimeoutMs = (it.str().toIntOrNull() ?: EnglishProxy.SR_TIMEOUT_DEFAULT).coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX)
+            keep(prefs::enSrTimeoutMs, (it.str().toIntOrNull() ?: EnglishProxy.SR_TIMEOUT_DEFAULT).coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX))
         }
-        v.findViewById<Slider>(R.id.enRate)?.let { prefs.enRate = it.value }
-        v.findViewById<Slider>(R.id.enPitch)?.let { prefs.enPitch = it.value }
-        v.findViewById<Slider>(R.id.enVolume)?.let { prefs.enVolume = it.value }
+        v.findViewById<Slider>(R.id.enRate)?.let { keep(prefs::enRate, it.value) }
+        v.findViewById<Slider>(R.id.enPitch)?.let { keep(prefs::enPitch, it.value) }
+        v.findViewById<Slider>(R.id.enVolume)?.let { keep(prefs::enVolume, it.value) }
         // стёрто всё — исходный список (так и сказано в подсказке)
         v.findViewById<EditText>(R.id.srEditMarkers)?.let { e ->
-            prefs.srEditMarkers = e.str().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { Rules.EDIT_FIELD_MARKERS }
+            keep(prefs::srEditMarkers, e.str().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { Rules.EDIT_FIELD_MARKERS })
         }
-        v.findViewById<EditText>(R.id.capsNote)?.let { prefs.capsNote = it.str() }
-        v.findViewById<EditText>(R.id.capsPart)?.let { prefs.capsPart = it.str() }
-        v.findViewById<EditText>(R.id.quoteOpen)?.let { prefs.quoteOpen = it.str() }
-        v.findViewById<EditText>(R.id.quoteClose)?.let { prefs.quoteClose = it.str() }
-        v.findViewById<EditText>(R.id.focusLevel)?.let { prefs.focusLevel = (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
-            .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
+        v.findViewById<EditText>(R.id.capsNote)?.let { keep(prefs::capsNote, it.str()) }
+        v.findViewById<EditText>(R.id.capsPart)?.let { keep(prefs::capsPart, it.str()) }
+        v.findViewById<EditText>(R.id.quoteOpen)?.let { keep(prefs::quoteOpen, it.str()) }
+        v.findViewById<EditText>(R.id.quoteClose)?.let { keep(prefs::quoteClose, it.str()) }
+        v.findViewById<EditText>(R.id.focusLevel)?.let { keep(prefs::focusLevel, (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
+            .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX)) }
     }
 
     companion object {

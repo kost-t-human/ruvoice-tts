@@ -26,6 +26,15 @@ class DictsAppendTest {
         assertEquals("берег б+ерег\nмука мук+а\n", f.readText())
     }
 
+    /** «Отменить» удаление, когда вкладки уже нет: строка на прежнем месте, а списка нет - и не появляется. */
+    @Test fun lineReturnsToItsPlace() {
+        val k = Dicts.Kind.STRESS; val f = Dicts.file(tmp.root, k, Dicts.MAIN); f.parentFile!!.mkdirs()
+        f.writeText("берег б+ерег\nмука мук+а\n")
+        Dicts.insertLine(tmp.root, k, Dicts.MAIN, 1, "замок зам+ок"); assertEquals("берег б+ерег\nзамок зам+ок\nмука мук+а", f.readText())
+        Dicts.insertLine(tmp.root, k, Dicts.MAIN, 9, "ворон в+орон"); assertEquals("список стал короче - в конец", "ворон в+орон", f.readLines().last())
+        Dicts.insertLine(tmp.root, k, "Другой", 0, "замок зам+ок"); assertFalse(Dicts.file(tmp.root, k, "Другой").exists())
+    }
+
     /** Недавние правки: свежие первыми, файл списка они не трогают и списком не считаются. */
     @Test fun recentEdits() {
         val k = Dicts.Kind.STRESS; val f = Dicts.file(tmp.root, k, "Мой"); f.parentFile!!.mkdirs()

@@ -204,7 +204,7 @@ class PageFixes(ctx: Context, private val ready: () -> Unit) {
             for (p in todo) {
                 if (id != me) return@execute
                 val r = try { (why ?: BookWhy(app, d, PlayerService.store(app).get(uri)?.edits.orEmpty(), PlayerService.mute).also { why = it }).marks(p) }
-                    catch (e: Exception) { Log.w("RuVoice", "исправления страницы: ${e.javaClass.simpleName}"); emptyList() }   // в сообщении бывает текст книги
+                    catch (e: Throwable) { Log.w("RuVoice", "исправления страницы: ${e.javaClass.simpleName}"); emptyList() }   // в сообщении бывает текст книги
                 main.post { if (id == me) { known[p.start] = r; if (p === todo.last()) { page = IntRange.EMPTY; ready() } } }
             }
         }

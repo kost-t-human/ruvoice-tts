@@ -1046,6 +1046,16 @@ class ReaderActivityTest : BookScreen() {
         pressBack()
     }
 
+    /** "Где было раньше", а потом дальше по книге: слова, на которое нажали, среди найденного нет. */
+    @Test fun searchAheadSkipsPressedWord() = reader(file("s4.fb2", fb2("Поиск", listOf(listOf("Красный флаг подняли.", "Белый флаг сняли.", "Синий флаг забыли."))))) {
+        val at = doc.chapters[0].paras.first { "флаг" in it.text }.let { it.start + it.text.indexOf("флаг") }
+        val d = main { SearchDialog(a, doc, at, "флаг") {}.dialog }
+        tapOn(withText(R.string.reader_search_ahead), isDialog())
+        waitFor("найдено дальше") { main { d.findViewById<TextView>(R.id.found)!!.text.toString() } == str(R.string.reader_found_ahead, 2) }
+        onView(withText("Красный флаг подняли.")).inRoot(isDialog()).check(doesNotExist())
+        main { d.dismiss() }
+    }
+
     /** Слова сменили: прежнего найденного нет сразу, а не когда придет ответ. */
     @Test fun searchForgetsOldAnswerAtOnce() = reader(file("s2.fb2", fb2("Поиск", listOf(listOf("Раньше был красный флаг.") + paras(4), paras(4, seed = 2))))) {
         seek(doc.chapters[1].start)
@@ -1589,6 +1599,23 @@ class ReaderActivityTest : BookScreen() {
         tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.cancel), isDialog()); assertEquals(1, marks().size)
         tapOn(withId(R.id.remove), isDialog()); tapOn(withText(R.string.delete), isDialog())
         waitFor("удалена") { marks().isEmpty() && main { pv.ribbons }.isEmpty() }
+    }
+
+    /** Удаление не записалось: следующая правка заметки не выдается чтецу за удаление, а удалось - сказано один раз. */
+    @Test fun removedMarkIsToldOnlyWhenGone() = reader {
+        putMark(1); putMark(2); val e = store.all().single(); val asked = ArrayList<Place>()
+        val said = java.util.concurrent.CopyOnWriteArrayList<String>(); val gone = str(R.string.reader_mark_removed)
+        ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
+        try {
+            val t = main { TocDialog(a, doc, {}, null, { "" }, {}, {}, {}, { asked += it }, {}, {}).also { it.entry = e } }
+            main { t.dialog.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!!.run { selectTab(getTabAt(1)) } }
+            fun remove() { val n = asked.size; waitFor("удаление") { main { t.dialog.findViewById<RecyclerView>(R.id.lines)!!.getChildAt(0)?.findViewById<View>(R.id.remove)?.performClick() }; asked.size > n } }
+            remove(); main { t.entry = e.copy(bookmarks = e.bookmarks.map { it.copy(note = "Сторож") }) }
+            Thread.sleep(1000); assertFalse("$said", gone in said)
+            main { t.entry = e }; remove(); main { t.entry = e.copy(bookmarks = e.bookmarks - asked.last()) }
+            waitFor("сказано") { gone in said }; Thread.sleep(500); assertEquals(1, said.count { it == gone })
+            main { t.dialog.dismiss() }
+        } finally { ins.uiAutomation.setOnAccessibilityEventListener(null) }
     }
 
     /** Телефон выгрузил программу, пока писали заметку: окно возвращается с текстом. Как после смерти процесса, [ReaderActivity.kept]

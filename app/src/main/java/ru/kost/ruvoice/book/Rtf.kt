@@ -317,7 +317,7 @@ internal class Rtf(private val file: File) : HtmlConverter {
         private val f = RandomAccessFile(file, "r"); val size = f.length(); private val buf = ByteArray(1 shl 16); private var base = 0L; private var n = 0; private var i = 0
         var num: Int? = null
         val pos get() = base + i
-        fun read(): Int { if (i >= n) { base += n; i = 0; n = maxOf(0, f.read(buf)); if (n == 0) return -1 }; return buf[i++].toInt() and 255 }
+        fun read(): Int { if (i >= n) { checkStop(); base += n; i = 0; n = maxOf(0, f.read(buf)); if (n == 0) return -1 }; return buf[i++].toInt() and 255 }
         fun seek(p: Long) { if (p >= base && p <= base + n) i = (p - base).toInt() else { f.seek(p); base = p; n = 0; i = 0 } }
         /** Стоит ли дальше [w] (через пробелы и переводы строк); если нет, место не меняется. */
         fun match(w: String): Boolean {

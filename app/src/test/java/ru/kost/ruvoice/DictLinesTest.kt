@@ -117,4 +117,21 @@ class DictLinesTest {
         assertEquals(Triple(3, 3, 'о'), DictLines.syllable("Молоко", 5))
         assertEquals(Triple(1, 1, 'ё'), DictLines.syllable("Ёж", 0))
     }
+
+    /** Открыли строку и сохранили как есть: "ё" и второе ударение на месте. */
+    @Test fun untouchedLineStays() {
+        assertEquals("еще ещ+ё", DictLines.formatStress("еще", 2, "еще ещ+ё"))
+        assertEquals("северо-запад с+еверо-з+апад", DictLines.formatStress("северо-запад", 1, "северо-запад с+еверо-з+апад"))
+        assertEquals("сменили ударение - \"ё\" осталась", "еще +ещё", DictLines.formatStress("еще", 0, "еще ещ+ё"))
+        assertEquals("сменили слово", "замки замк+и", DictLines.formatStress("замки", 4, "замок з+амок"))
+        assertEquals("замок зам+ок", DictLines.formatStress("замок", 3, null))
+        assertEquals(listOf(1, 2), DictLines.vowelPositions("моє")); assertEquals(listOf(0, 2), DictLines.vowelPositions("їжа"))
+    }
+
+    /** Ключ с "#" не становится комментарием. */
+    @Test fun hashKey() {
+        val line = DictLines.formatReplace("#тег", "хештег", false)
+        assertEquals("##тег", DictLines.parseReplace(line)!!.first); assertEquals(line, DictLines.formatReplace("##тег", "хештег", false))
+        assertEquals("тут хештег", ru.kost.ruvoice.text.Replacements.parse(listOf(line)).apply("тут #тег"))
+    }
 }

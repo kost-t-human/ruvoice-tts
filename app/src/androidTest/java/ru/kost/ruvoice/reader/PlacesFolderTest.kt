@@ -95,6 +95,16 @@ class PlacesFolderTest : BookScreen() {
         assertEquals("файл остался", 500, written()!!["a"])
     }
 
+    /** Кончилось место: так и сказано, а не что папки нет. */
+    @Test fun fullStorageIsSaid() {
+        store.put(entry("a", 1000, 100)); share()
+        try {
+            PlayerService.fullForTest = true; docs.stuck(true)
+            store.update("content://x/a") { it.copy(position = 300) }; PlacesFolder.push(ctx); waitFor("сказано", 5000) { PlacesFolder.trouble == R.string.places_folder_full }
+        } finally { PlayerService.fullForTest = false; docs.stuck(false) }
+        PlacesFolder.push(ctx); waitFor("место нашлось", 5000) { PlacesFolder.trouble == null && written()?.get("a") == 300 }
+    }
+
     /** Файл телефона, которым полгода не пользуются: при выборе папки берется, а дальше убранную книгу не возвращает. */
     @Test fun oldPhoneOnlyOnChoose() {
         theirs(entry("b", 1000, 700)); docs.age("Sync/$other", System.currentTimeMillis() - PlayerRules.GONE_MS - 86_400_000)
@@ -132,7 +142,7 @@ class PlacesFolderTest : BookScreen() {
         store.update(e.uri) { it.copy(edits = listOf(own), skips = emptyList()) }; PlacesFolder.push(ctx); waitFor("снятое в папке", 5000) { "зам+ок" !in mine() && "editsAt" in mine() }
         docs.write("Sync/$other", docs.read("Sync/$other") + " "); pull(); assertEquals("файл с ними еще лежит", listOf(own) to emptyList<SkipRule>(), store.get(e.uri)!!.run { edits to skips })
 
-        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); mine().let { f -> for (w in listOf("ост\"", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); mine().let { f -> for (w in listOf("м+ост", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
         PlacesFolder.resetForTest(setup, every = 50); assertFalse("выбор помнится", PlacesFolder.edits(ctx)); assertEquals(listOf(own), store.get(e.uri)!!.edits)
         wait<Result<Unit>> { PlacesFolder.setEdits(ctx, true, it) }.getOrThrow(); assertTrue("м+ост" in mine())
     }

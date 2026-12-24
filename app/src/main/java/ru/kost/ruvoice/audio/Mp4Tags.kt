@@ -3,6 +3,7 @@ package ru.kost.ruvoice.audio
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
@@ -57,16 +58,18 @@ object Mp4Tags {
         true
     }
 
-    /** Где в файле moov и сколько в нем байт; null - нет его или файл обрезан. */
+    /** Где в файле moov и сколько в нем байт; null - файл устроен иначе. Обрезан - исключение: место кончилось, а сборщик промолчал. */
     private fun moov(f: RandomAccessFile): Pair<Long, Long>? {
         var at = 0L; var found: Pair<Long, Long>? = null
         while (at + 8 <= f.length()) {
             f.seek(at); val size = f.readInt().toLong() and 0xFFFFFFFFL; val type = f.readInt()
             val n = if (size == 1L) f.readLong() else size
-            if (n < 8 || at + n > f.length()) return null
+            if (n < 8) return null
+            if (at + n > f.length()) throw IOException("файл обрезан")
             if (type == 0x6D6F6F76) { if (found != null || size < 8 || size > Int.MAX_VALUE) return null; found = at to size }
             at += n
         }
+        if (found == null) throw IOException("файл не дописан")
         return found.takeIf { at == f.length() }
     }
 

@@ -13,6 +13,7 @@
         android:hint="@string/quote_open">
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/quoteOpen"
+            android:saveEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:maxLength="60"
@@ -27,6 +28,7 @@
         app:helperText="@string/quote_note_empty">
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/quoteClose"
+            android:saveEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:maxLength="60"

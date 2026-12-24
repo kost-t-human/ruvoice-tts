@@ -24,7 +24,7 @@ internal class OfficeLimit : RuntimeException("предел размера кн�
  */
 internal class Budget(private var memory: Long = 24_000_000, private var steps: Long = 200_000_000) {
     fun mem(n: Int) { memory -= n; if (memory < 0) throw OfficeLimit() }
-    fun work(n: Int) { steps -= n; if (steps < 0) throw OfficeLimit() }
+    fun work(n: Int) { checkStop(); steps -= n; if (steps < 0) throw OfficeLimit() }
 }
 
 /** Подписи, описания и имена длиннее нескольких сотен знаков - это порча или вредный файл. */
@@ -381,10 +381,19 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
     /** Что то прочиталось не до конца. */
     var damaged = false; private set
     private var torn = false; private var part = MAX_PART
+    /** Кодировку имен архиву говорят с Android 7; на компьютере в тестах версия 0. */
+    private val charsets = android.os.Build.VERSION.SDK_INT !in 1..23
     /** Название и автор: распаковывается немного. Прочитанное не до конца описание не в счет, в нем может не быть автора. */
     fun brief(about: () -> Triple<String, String, String>): Pair<String, String> { scanLeft = 64L shl 20; part = 4L shl 20; val (title, author) = about(); return if (torn) "" to "" else title to author }
-    private val zip: ZipFile? = try { ZipFile(file) } catch (e: IOException) { null } catch (e: IllegalArgumentException) { null }
-    private val names: Map<String, String> = HashMap<String, String>().also { m -> zip?.entries()?.asSequence()?.take(MAX_NAMES)?.filter { !it.isDirectory }?.forEach { m.getOrPut(norm(it.name)) { it.name } } }
+    private val names = HashMap<String, String>()
+    // имя записи не в UTF-8 (перепаковали архиватором) система узнает, только дойдя до него: тогда имена байтами, само содержимое то же
+    private val zip: ZipFile? = opened { ZipFile(file) } ?: if (charsets) opened { ZipFile(file, Charsets.ISO_8859_1) } else null
+    private fun opened(open: () -> ZipFile): ZipFile? {
+        val z = try { open() } catch (e: IOException) { return null } catch (e: IllegalArgumentException) { return null }
+        names.clear()
+        return try { list(z, names); z } catch (e: IllegalArgumentException) { z.close(); null }
+    }
+    private fun list(z: ZipFile, m: HashMap<String, String>) { z.entries().asSequence().take(MAX_NAMES).filter { !it.isDirectory }.forEach { m.getOrPut(norm(it.name)) { it.name } } }
 
     init { if (zip == null) damaged = true }
 
@@ -408,11 +417,12 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
     private var scanned: Set<String>? = null   // имена обрезанного архива, если он уже пройден до конца
     /** Имена и первые байты всего, что нашлось в обрезанном архиве: один проход вместо прохода на каждую картинку. */
     private val heads: Map<String, ByteArray> by lazy(LazyThreadSafetyMode.NONE) { HashMap<String, ByteArray>().also { h -> try { scan(null, h)?.close() } catch (e: IOException) {} } }
+    private var latin = false                  // имя не в UTF-8 уже встретилось
     private var scanLeft = 1L shl 30           // сколько еще можно распаковать, пропуская чужие записи
     /** Поиск записи подряд. Пропущенное тоже распаковывается, поэтому у пропуска свой предел: на один проход и на все вместе. */
     private fun scan(n: String?, heads: HashMap<String, ByteArray>? = null): InputStream? {
         if (n != null && scanned?.contains(n) == false) return null
-        val z = ZipInputStream(file.inputStream().buffered()); val seen = HashSet<String>(); val buf = ByteArray(1 shl 16)
+        val z = file.inputStream().buffered().let { if (latin) ZipInputStream(it, Charsets.ISO_8859_1) else ZipInputStream(it) }; val seen = HashSet<String>(); val buf = ByteArray(1 shl 16)
         var left = minOf(MAX_PART, scanLeft)
         try {
             while (seen.size < MAX_NAMES) {
@@ -425,7 +435,9 @@ internal class OfficeZip(private val file: File, private val norm: (String) -> S
                     left -= k; scanLeft -= k; if (left < 0) { z.close(); return null }
                 }
             }
-        } catch (e: IOException) {} catch (e: IllegalArgumentException) {} catch (e: InterruptedException) { z.close(); throw e }
+        } catch (e: IOException) {} catch (e: IllegalArgumentException) {
+            if (!latin && charsets) { latin = true; z.close(); heads?.clear(); return scan(n, heads) }
+        } catch (e: InterruptedException) { z.close(); throw e }
         scanned = seen; z.close(); return null
     }
 

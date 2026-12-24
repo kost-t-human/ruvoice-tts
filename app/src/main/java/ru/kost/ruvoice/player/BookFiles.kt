@@ -30,7 +30,8 @@ import java.security.MessageDigest
  * другая книга), [images] - картинки, null у книги без них. [damaged] - файл испорчен, прочлось не все; про книгу из кэша
  * уже говорили, как и про [gap] - скольких глав из скольких в файле нет. [name] - имя файла. [updated] - файл сменился на новую версию той же книги, и об этом еще не сказано. */
 class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images: BookImageSource?, private val tmp: File?,
-                 var damaged: Boolean = false, val name: String = "", var updated: Boolean = false, var gap: Pair<Int, Int>? = null) : Closeable {
+                 var damaged: Boolean = false, val name: String = "", var updated: Boolean = false, var gap: Pair<Int, Int>? = null,
+                 /** Разбор оборвался: конца книги нет, и в другой раз она прочтется дальше. */ val cut: Boolean = false) : Closeable {
     override fun close() { images?.close(); tmp?.delete() }
 }
 
@@ -74,11 +75,11 @@ object BookFiles {
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name, gap = opened?.gap)
+            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name, gap = opened?.gap, cut = opened?.draft == true)
         } catch (e: Throwable) {
             if (own == null) snap.delete()
             // отменили - ее же могут открыть снова, а отданное право второй раз не берется
-            if (own == null && stays && !had && e !is InterruptedException) release(ctx, source)
+            if (own == null && stays && !had && e !is InterruptedException && !Thread.currentThread().isInterrupted) release(ctx, source)
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
                 else if (e is IOException && e !is FileNotFoundException && dir(ctx).usableSpace < 1 shl 20) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }

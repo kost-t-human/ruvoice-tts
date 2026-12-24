@@ -116,7 +116,12 @@ class BooksActivity : AppCompatActivity() {
     /** Только память телефона и карта: в облачной папке каждое название пришлось бы скачивать. */
     private val folder: ActivityResultLauncher<Uri?> = registerForActivityResult(PickFolder(local = true)) { if (it != null) library.added(it) }
     @VisibleForTesting internal val covers by lazy { Covers(this) }
-    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, covers, { choose { folder.launch(null) } }, { b, e -> acts(e, b) }) { count(1, R.string.library_tab, it) } }
+    @VisibleForTesting internal val library by lazy { LibraryPane(this, io, covers, { choose { folder.launch(null) } }, { b, e -> acts(e, b) }) { n ->
+        count(1, R.string.library_tab, n)
+        val now = Library.index.folders.map { it.tree }; if (folders != null && folders != now) load(); folders = now
+    } }
+    /** Папки библиотеки: с ними приходит и уходит право открывать последние книги из них. */
+    private var folders: List<String>? = null
     private val tabs by lazy { findViewById<TabLayout>(R.id.tabs) }
 
     private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { if (it != null) savePlaces(it) }
@@ -142,6 +147,7 @@ class BooksActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) { if (kept.picked != null) endPick() else if (tabs.selectedTabPosition == 0 && shelf.query.isNotEmpty()) shelf.clearQuery() else { PlayerService.leave(); finish() } }
         // itemAnimator null: строка меняется на месте, и фокус чтеца остается на ней
         findViewById<RecyclerView>(R.id.books).let { it.layoutManager = LinearLayoutManager(this); it.adapter = adapter; it.itemAnimator = null }
+        adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY   // поворот: строки приходят позже экрана
         findViewById<LinearLayout>(R.id.buttons).stackIfTight()
         findViewById<View>(R.id.open).setOnClickListener { choose { many.launch(arrayOf("*/*")) } }
         toolbar.menu.run {
@@ -283,7 +289,7 @@ class BooksActivity : AppCompatActivity() {
     }
 
     /** Работа с файлом не на главном потоке; [then] - на главном, если экран еще открыт. */
-    private fun <T> disk(work: () -> T, then: (T) -> Unit) = io.execute {
+    private fun <T> disk(work: () -> T, then: (T) -> Unit) = files.execute {
         val r = runCatching(work)
         runOnUiThread { if (!isDestroyed) r.fold(then) { snack(errorText(it)) } }
     }
@@ -440,7 +446,7 @@ class BooksActivity : AppCompatActivity() {
                 store.edit { l -> PlayerRules.marked(l, uri, fresh, System.currentTimeMillis(), PlayerService.openUri).also { n -> gone = l.map { it.uri } - n.mapTo(HashSet()) { it.uri } } }
                 gone.forEach { BookFiles.delete(app, Uri.parse(it)) }
             } else if (!BookRules.atEnd(e)) change(R.string.books_unmark) {
-                store.update(uri) { it.copy(finishedAt = 0, unfinishedAt = System.currentTimeMillis()) }
+                store.update(uri) { it.copy(finishedAt = 0, unfinishedAt = maxOf(System.currentTimeMillis(), it.finishedAt)) }
             } else null,
             if (e != null && e.position > 0) R.string.books_restart to {
                 PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }
@@ -537,6 +543,8 @@ class BooksActivity : AppCompatActivity() {
         /** Имена файлов, за которыми пришлось сходить к их программам, по uri; только для потока [io]. */
         private val names = HashMap<String, String>()
         private val io = Executors.newSingleThreadExecutor { Thread(it, "books-list") }
+        /** Чтение книги целиком и файл мест, он бывает в облаке: списки этого не ждут. */
+        private val files = Executors.newSingleThreadExecutor { Thread(it, "books-files") }
 
         /** День словами: сегодня, вчера или дата. */
         fun day(ctx: Context, at: Long): String = when (BookRules.day(at, System.currentTimeMillis())) {

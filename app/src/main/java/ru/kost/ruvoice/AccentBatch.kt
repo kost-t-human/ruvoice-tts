@@ -186,7 +186,7 @@ object AccentBatch {
     }
 
     /** Моделью чтеца и читалок только что пользовались. */
-    private fun spoken(app: Context) = SileroModels.shared(app).let { it.gate.urgentHeld > 0 || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
+    private fun spoken(app: Context) = SileroModels.shared(app).let { it.gate.spoken(QUIET_MS) || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
 
     // --- права ---
 
@@ -224,7 +224,7 @@ object AccentBatch {
     private fun leave(app: Context, q: AccentQueue) {
         if (q.folder.isEmpty()) return
         val u = Uri.parse(q.folder)
-        if (BookRecorder.left(app)?.head?.target == q.folder || (BookRecording.state.value as? RecordState.Running)?.request?.target == u) return
+        if (BookRecorder.keeps(app, q.folder)) return
         if (BookRecorder.borrowed(app) != u) Library.giveBack(app, u, own = q.ownRead)
         if (PlacesFolder.tree(app) != q.folder) release(app, u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
