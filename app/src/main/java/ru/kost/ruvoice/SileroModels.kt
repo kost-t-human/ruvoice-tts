@@ -71,7 +71,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
     /** Акцентор голоса [pack] (null — штатная модель: русский из assets) и у русских голосов BERT — без загрузки
      * тройки, чтобы не трогать её; «Книга с ударениями» зовёт заранее, пока в окне «загрузка». */
-    @Synchronized fun ensureStress(pack: Pack? = null) = loadStress(pack)
+    @Synchronized fun ensureStress(pack: Pack? = null) { stressAt = android.os.SystemClock.elapsedRealtime(); loadStress(pack) }
+    /** Когда ударения считали без голоса (читает другой движок): акцентор тогда нужен, хоть тройки в памяти и нет. */
+    private var stressAt = 0L
 
     /** Под монитором, но бывает и на помощнике того, кто его держит ([ensureLoaded] ждет его). */
     private fun loadStress(pack: Pack?) {
@@ -171,7 +173,9 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         return true
     }
 
-    @Synchronized private fun releaseStress() { if (mel == null && holds.get() == 0) release() }
+    @Synchronized private fun releaseStress() {
+        if (mel == null && holds.get() == 0 && !resident && (stressAt == 0L || android.os.SystemClock.elapsedRealtime() - stressAt > VOICE_IDLE_MS)) release()
+    }
 
     /** Выгрузка по простою плеера: под тем же монитором, что synthesize, еще раз проверяет, что модель не держит
      * экранный чтец (resident) и что ей не пользовались последние [idleMs]. */

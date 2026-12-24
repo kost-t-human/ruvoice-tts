@@ -54,7 +54,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         val on = prefs.fgOn
         asking = true; toggle.isChecked = on; asking = false
         hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs) == null) R.string.fe_gone else R.string.fe_hint_on)
-        for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).text = value() }
+        for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).put(value()) }
         onState(on)
     }
 
@@ -101,6 +101,9 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     }
 }
 
+/** Подпись - живая область: тот же текст чтец объявил бы заново. */
+private fun TextView.put(s: String) { if (text.toString() != s) text = s }
+
 /** Остальное про чужой движок: ударения, что в тексте оставить ему, темп, голос прямой речи, экранный чтец. Все пишется сразу. */
 class ForeignFragment : Fragment() {
     private val prefs by lazy { Prefs(requireContext()) }
@@ -115,7 +118,7 @@ class ForeignFragment : Fragment() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (24 * resources.displayMetrics.density).toInt() })
         fun pick(title: Int, value: () -> String, shown: () -> Boolean = { true }, open: () -> Unit): View = pickerRow(inflater, list, title, R.string.fe_pick).also { v ->
             list.addView(v); v.setOnClickListener { open() }
-            values += { v.findViewById<TextView>(R.id.hint).text = value(); v.visibility = if (shown()) View.VISIBLE else View.GONE }
+            values += { v.findViewById<TextView>(R.id.hint).put(value()); v.visibility = if (shown()) View.VISIBLE else View.GONE }
         }
         fun toggle(title: Int, hint: Int, get: () -> Boolean, shown: () -> Boolean = { true }, set: (Boolean) -> Unit) {
             val v = inflater.inflate(R.layout.item_rule, list, false).also(list::addView); val sw = v.findViewById<MaterialSwitch>(R.id.toggle)
@@ -142,7 +145,9 @@ class ForeignFragment : Fragment() {
 
         section(R.string.fe_section_sound)
         val sliders = inflater.inflate(R.layout.item_fg_sliders, list, false).also(list::addView)
-        fun slider(id: Int, valueId: Int, now: Float, label: Int, to: Float, set: (Float) -> Unit) {
+        val gen = Profiles(ctx).gen
+        fun slider(id: Int, valueId: Int, now: Float, label: Int, to: Float, put: (Float) -> Unit) {
+            val set = { v: Float -> if (Profiles(ctx).gen == gen) put(v) }   // сменили профиль - страницу убирают, а значение было от прежнего
             val s = sliders.rateSlider(id, valueId, now, label, to = to); val save = Runnable { set(s.value) }
             // на каждое движение книга начинала бы фразу заново
             s.addOnChangeListener { _, _, _ -> s.removeCallbacks(save); s.postDelayed(save, 300) }
