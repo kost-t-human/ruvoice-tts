@@ -258,8 +258,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
-    /** Пока нас не было, голос могли сменить в настройках RuVoice, а темп на экране книги или в шторке. */
-    override fun onRestart() { super.onRestart(); sync() }
+    /** Пока нас не было, голос могли сменить в настройках RuVoice, темп на экране книги или в шторке, а из файла настроек приходит и вид страницы. */
+    override fun onRestart() { super.onRestart(); sync(); window.bright(look); if (!nightWithBook() && seen) relayout() }
 
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
@@ -889,7 +889,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         // у тем с контуром фон ровный всегда; строка одна, той половины, что сейчас на странице
         fun picture(title: Int, key: String, night: Boolean, get: () -> String, set: (String) -> Unit) =
             pick(title, { getString(if (Paper.file(Paper.dir(this), get()) == null) R.string.ps_warn_none else R.string.ps_paper_own) }, keys(key),
-                other(if (r.theme.outline) R.string.ps_theme else R.string.reader_night) { !r.theme.outline && r.night(systemNight()) == night }, { getString(R.string.ps_paper_hint) }) {
+                other(if (r.theme.outline) R.string.ps_theme else if (r.night(systemNight())) R.string.ps_paper_night else R.string.ps_paper_day) { !r.theme.outline && r.night(systemNight()) == night }, { getString(R.string.ps_paper_hint) }) {
                 fun find() = try { (if (night) nightPicker else dayPicker).launch(arrayOf("image/*")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
                 if (Paper.file(Paper.dir(this), get()) == null) find()
                 else choose(title, listOf(R.string.ps_warn_none, R.string.ps_paper_own).map { getString(it) }, 1, { if (it == 0) set("") }) { setNeutralButton(R.string.ps_paper_pick) { _, _ -> find() } }
@@ -1239,14 +1239,15 @@ class PlayerSettingsActivity : AppCompatActivity() {
     // --- звук между главами ---
 
     @VisibleForTesting internal fun addPaper(uri: Uri, night: Boolean) {
-        val app = applicationContext; val keep = setOf(look.paperDay, look.paperNight) + undo?.values.orEmpty().filterIsInstance<String>()
-        Thread {
-            val r = runCatching { Paper.add(app, Paper.dir(app), uri, keep) }
-            main.post {
-                r.onSuccess { if (night) look.paperNight = it else look.paperDay = it }   // и если экран за это время ушел
-                if (!isDestroyed) r.onSuccess { change {} }.onFailure { snack(errorText(it)) }
+        val app = applicationContext; val back = undo?.values.orEmpty()
+        Paper.queue {
+            val r = runCatching {
+                val now = ReadingPrefs(app); val keep = listOf(now.paperDay, now.paperNight) + back + last?.undo?.values.orEmpty()
+                Paper.add(app, Paper.dir(app), uri, keep.filterIsInstance<String>().toSet()).also { if (night) now.paperNight = it else now.paperDay = it }
             }
-        }.start()
+            // экран за это время могли повернуть или закрыть
+            main.post { last?.run { r.onSuccess { change {} }.onFailure { snack(errorText(it)) } } }
+        }
     }
 
     private val sounds by lazy { ChapterSound.dir(this) }
@@ -1317,7 +1318,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         if (b != null) b.relayout(pv.textWidth, pv.textHeight)
         else pages = BookPages(sample, pv.textWidth, pv.textHeight, look, TextPaint(), ::shown).also { it.pageAt(0) }
         pv.invalidate()
-        val d = window.decorView; Paper.sheet(this, look.colors(systemNight()).paper, d.width, d.height) { if (!isDestroyed) pv.sheet = it }
+        val d = window.decorView; val want = look.colors(systemNight()).paper; val w = d.width
+        Paper.sheet(this, want, w, d.height) { if (!isDestroyed && d.width == w && look.colors(systemNight()).paper == want) pv.sheet = it }
     }
 
     private fun shown() {

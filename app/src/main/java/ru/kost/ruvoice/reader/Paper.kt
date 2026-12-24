@@ -44,7 +44,8 @@ object Paper {
         val pic = try { read(ctx, uri, short, long) } catch (e: Exception) { throw bad() } catch (e: OutOfMemoryError) { throw bad() }
         val name = toned(pic).run { listOf(mid, low, high).joinToString("-") { "%06x".format(it and 0xFFFFFF) } } + "-${System.currentTimeMillis()}.jpg"
         dir.mkdirs(); val tmp = File(dir, "tmp")
-        try { tmp.outputStream().use { pic.compress(Bitmap.CompressFormat.JPEG, 92, it) }; if (!tmp.renameTo(File(dir, name))) throw bad() } finally { tmp.delete(); pic.recycle() }
+        // false - кончилось место: обрезок картинкой не станет
+        try { if (!tmp.outputStream().use { pic.compress(Bitmap.CompressFormat.JPEG, 92, it) } || !tmp.renameTo(File(dir, name))) throw bad() } finally { tmp.delete(); pic.recycle() }
         dir.list()?.forEach { if (it != name && it !in keep) File(dir, it).delete() }
         return name
     }
@@ -78,10 +79,13 @@ object Paper {
     }
 
     private val worker by lazy { Executors.newSingleThreadExecutor() }   // по одному: ползунок шлет подряд, последним остается последний
+    /** Очередь, в которой картинки добавляют: две подряд не сотрут друг друга, и остается выбранная последней. */
+    fun queue(job: () -> Unit) = worker.execute(job)
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var last: Pair<Any, WeakReference<Bitmap>>? = null
 
-    /** Лист [look] размером с окно [w] на [h] отдать в [done], оба на главном потоке; только что показанный - сразу. null - картинки нет. */
+    /** Лист [look] размером с окно [w] на [h] отдать в [done], оба на главном потоке; только что показанный - сразу, поэтому ответ на прежнюю
+     * просьбу может прийти после нынешнего: хозяин сверяет, та ли картинка ему еще нужна. null - картинки нет. */
     fun sheet(ctx: Context, look: Look?, w: Int, h: Int, done: (Bitmap?) -> Unit) {
         val f = look?.let { file(dir(ctx), it.name) }
         if (f == null || w <= 0 || h <= 0) return done(null)

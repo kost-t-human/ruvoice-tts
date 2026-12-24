@@ -483,8 +483,8 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Своя картинка под страницей - фон всего окна; пока она читается с диска, на его месте ее средний цвет. */
     private fun sheet() {
-        val d = window.decorView
-        Paper.sheet(this, theme().paper, d.width, d.height) { b -> if (b != null && !isDestroyed) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
+        val d = window.decorView; val want = theme().paper; val w = d.width
+        Paper.sheet(this, want, w, d.height) { b -> if (b != null && !isDestroyed && d.width == w && theme().paper == want) { pv.sheet = b; window.setBackgroundDrawable(BitmapDrawable(resources, b)) } }
     }
 
     /** Шапка и панель цветом страницы: экран выглядит одним листом. Лист - фон окна ([bars]), своего у них нет. */

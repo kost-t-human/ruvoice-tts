@@ -211,6 +211,27 @@ class BooksActivityTest : BookScreen() {
         } }
     }
 
+    /** Настоящий палец: список "Последние" едет за ним, касание строки открывает ее книгу. Поверх списка лежала невидимая прокрутка. */
+    @Test fun fingerReachesRows() {
+        val b = opened("a.fb2", "Старый мост"); store.update(b.uri) { it.copy(openedAt = 1) }
+        for (i in 1..30) store.put(entry("content://gone/$i.fb2", "Книга $i", 1000L + i))
+        fun send(act: Int, x: Float, y: Float, down: Long) = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), act, x, y, 0).let { it.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; assertTrue(ins.uiAutomation.injectInputEvent(it, true)); it.recycle() }
+        ActivityScenario.launch(BooksActivity::class.java).use { sc ->
+            waitFor("строки") { rows(sc).size > 3 }; assertFalse(rows(sc).any { it.first == "Старый мост" })
+            lateinit var a: BooksActivity; sc.onActivity { a = it }; val list = main { a.findViewById<RecyclerView>(R.id.books) }
+            val at = main { IntArray(2).also(list::getLocationOnScreen) }; val x = at[0] + main { list.width } / 2f
+            for (n in 1..20) {
+                if (rows(sc).any { it.first == "Старый мост" }) break
+                val h = main { android.graphics.Rect().also(list::getGlobalVisibleRect).height() }; val t = android.os.SystemClock.uptimeMillis(); var y = at[1] + h * 0.85f
+                send(android.view.MotionEvent.ACTION_DOWN, x, y, t); repeat(10) { y -= h * 0.07f; send(android.view.MotionEvent.ACTION_MOVE, x, y, t) }; send(android.view.MotionEvent.ACTION_UP, x, y, t); Thread.sleep(700)
+            }
+            assertTrue("список не едет", rows(sc).any { it.first == "Старый мост" }); Thread.sleep(700)
+            val row = main { (0 until list.childCount).map(list::getChildAt).single { it.findViewById<TextView>(R.id.title).text.toString() == "Старый мост" }.findViewById<TextView>(R.id.title).let { v -> IntArray(2).also(v::getLocationOnScreen).let { (l, t) -> l + v.width / 4f to t + v.height / 2f } } }
+            val t = android.os.SystemClock.uptimeMillis(); send(android.view.MotionEvent.ACTION_DOWN, row.first, row.second, t); Thread.sleep(60); send(android.view.MotionEvent.ACTION_UP, row.first, row.second, t)
+            waitFor("книга открыта") { resumed() is ReaderActivity }; main { resumed()?.finish() }
+        }
+    }
+
     @Test fun emptyListInvites() {
         ActivityScenario.launch(BooksActivity::class.java).use {
             waitFor("пусто") { runCatching { onView(withId(R.id.empty)).check(matches(isDisplayed())) }.isSuccess }

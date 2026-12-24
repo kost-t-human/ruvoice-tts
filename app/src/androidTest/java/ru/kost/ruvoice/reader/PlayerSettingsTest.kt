@@ -983,6 +983,21 @@ class PlayerSettingsTest : BookScreen() {
                 pick(R.string.ps_paper_day, 0); assertEquals("", r.paperDay); waitFor("ровный фон") { sheet() == null }; r.paperDay = first
                 main { row(R.string.ps_paper_day).performLongClick() }; assertEquals("", r.paperDay); undo(); waitFor("вернулась") { r.paperDay == first && sheet() != null }
             }
+            // подряд: обе целы, из двух для одной строки остается последняя; экран пересоздали, пока копировали, - новый все равно узнает
+            settings(SCREEN) { sc ->
+                val (red, green, blue) = listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF).mapIndexed { i, c -> file("$i.png", png(c.toInt())) }
+                main { a.addPaper(red, night = true); a.addPaper(green, night = false); a.addPaper(blue, night = false) }
+                waitFor("последняя") { Paper.tones(r.paperDay)?.mid?.and(255)?.let { it > 200 } == true }
+                assertTrue(Paper.file(dir, r.paperDay) != null && Paper.file(dir, r.paperNight) != null); assertEquals(2, dir.list()!!.size); waitFor("на образце") { sheet() != null }
+                main { a.addPaper(file("bad.png", "это не картинка"), night = false) }; sc.recreate(); sc.onActivity { a = it }; told(str(R.string.ps_paper_bad))
+                // плитку включили и выключили: лист от прежней просьбы не остается
+                r.paperTile = true; sc.recreate(); sc.onActivity { a = it }; Thread.sleep(500); flip(R.string.ps_paper_tile); flip(R.string.ps_paper_tile); flip(R.string.ps_paper_tile); assertFalse(r.paperTile)
+                // вид страницы сменили, пока экрана не было видно
+                waitFor("лист") { sheet() != null }; sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); r.paperDay = ""; sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); waitFor("образец прежний") { sheet() == null }
+            }
+            // в темной теме поиск ведет не на спрятанную строку светлой, а на ту, что видна
+            r.theme = ReaderTheme.BLACK
+            settings(SCREEN) { tapOn(sameInstance(search(str(R.string.ps_paper_day)).of(R.string.ps_paper_day)), isDialog()); inView(R.string.ps_paper_night) }
         } finally { Paper.testDir = null; dir.deleteRecursively() }
     }
 

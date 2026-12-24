@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  *  пальцем и по свитку: кадры (мс до сдачи кадра), сколько из них позже срока, на сколько кадров картинка вставала. Метка PROBE. */
 @RunWith(AndroidJUnit4::class)
 class TurnPerfTest : BookScreen() {
-    private class Frame(val vsync: Long, val total: Long, val ui: Long, val draw: Long, val render: Long, val gpu: Long)
+    private class Frame(val vsync: Long, val total: Long, val ui: Long, val draw: Long, val render: Long, val gpu: Long, val parts: List<Long>)
     private val frames = CopyOnWriteArrayList<Frame>()
     private lateinit var a: ReaderActivity
     private val period by lazy { 1e9 / main { @Suppress("DEPRECATION") a.windowManager.defaultDisplay.refreshRate } }
@@ -47,7 +47,11 @@ class TurnPerfTest : BookScreen() {
         fun List<Double>.at(k: Double) = "%.1f".format(this[((size - 1) * k).toInt()])
         say("$name: кадров ${all.size}, мс p50 ${t.at(0.5)} p90 ${t.at(0.9)} p99 ${t.at(0.99)} макс ${t.at(1.0)}; главный поток p50 ${u.at(0.5)} p90 ${u.at(0.9)} макс ${u.at(1.0)}; из него рисует p50 ${d.at(0.5)} p90 ${d.at(0.9)}; поток отрисовки p50 ${c.at(0.5)} p90 ${c.at(0.9)}; GPU p50 ${g.at(0.5)} p90 ${g.at(0.9)}; " +
             "дольше ${"%.1f".format(period / 1e6)} мс: ${all.count { it.total > period }}; пропущено ${gaps.sum()} (подряд до ${gaps.maxOrNull() ?: 0}); первый кадр ${runs.mapNotNull { r -> r.firstOrNull()?.let { it.total / 1e6 } }.sorted().at(0.5)}")
+        say("$name, самые долгие: ${worst(runs)}")
     }
+    /** Три кадра, дольше всего занявшие главный поток: в котором движении, каким по счету и на чем стояли. */
+    private fun worst(runs: List<List<Frame>>) = runs.flatMapIndexed { i, r -> r.mapIndexed { k, f -> Triple(i, k, f) } }.sortedByDescending { it.third.ui }.take(3)
+        .joinToString("; ") { (i, k, f) -> "движение $i кадр $k из ${runs[i].size}: ждал, касание, анимация, верстка, рисование ${f.parts.map { it / 1_000_000 }}, до видеокарты ${f.render / 1_000_000}" }
     private fun say(s: String) { Log.i("PROBE", s) }
 
     @Test fun turns() {
@@ -65,7 +69,8 @@ class TurnPerfTest : BookScreen() {
         val take = Window.OnFrameMetricsAvailableListener { _, m, _ ->
             fun v(k: Int) = m.getMetric(k)
             frames += Frame(v(FrameMetrics.INTENDED_VSYNC_TIMESTAMP), v(FrameMetrics.TOTAL_DURATION), listOf(FrameMetrics.UNKNOWN_DELAY_DURATION, FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION, FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION).sumOf(::v), v(FrameMetrics.DRAW_DURATION), v(FrameMetrics.SYNC_DURATION) + v(FrameMetrics.COMMAND_ISSUE_DURATION),
-                if (android.os.Build.VERSION.SDK_INT >= 31) v(FrameMetrics.GPU_DURATION) else 0)
+                if (android.os.Build.VERSION.SDK_INT >= 31) v(FrameMetrics.GPU_DURATION) else 0,
+                listOf(FrameMetrics.UNKNOWN_DELAY_DURATION, FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION, FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION).map(::v))
         }
         fun open(test: () -> Unit) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
             sc.onActivity { a = it; it.window.addOnFrameMetricsAvailableListener(take, Handler(thread.looper)) }
@@ -80,6 +85,8 @@ class TurnPerfTest : BookScreen() {
                     r.turnLook = TurnLook.NONE; main { a.pv.page = a.pv.book!!.pageAt(a.pv.book!!.length / 3) }   // подряд уходят далеко вперед
                     r.turnLook = look
                     repeat(3) { tap(0.9f); SystemClock.sleep(600) }   // разогреть
+                    // как читают: страницу листают раз в полминуты, и видеокарта за это время свою память уже отдала
+                    if (args.getString("slow") != null) { measure("$look, палец после паузы", rest = 6500) { if (it % 2 == 0) drag(0.85f, 0.5f, 0.15f, 0.5f, 450) else drag(0.15f, 0.5f, 0.85f, 0.5f, 450) }; continue }
                     measure("$look, касание") { tap(if (it % 2 == 0) 0.9f else 0.1f) }
                     measure("$look, касания подряд") { repeat(4) { tap(0.9f); SystemClock.sleep(160) } }
                     measure("$look, палец") { if (it % 2 == 0) drag(0.85f, 0.5f, 0.15f, 0.5f, 450) else drag(0.15f, 0.5f, 0.85f, 0.5f, 450) }
