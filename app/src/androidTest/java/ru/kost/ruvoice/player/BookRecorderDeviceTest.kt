@@ -82,7 +82,7 @@ class BookRecorderDeviceTest {
     }
     @After fun tearDown() {
         drop(); BookRecorder.forget(ctx); BookRecorder.forgetMissed(ctx)
-        BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null
+        BookRecorder.testPcm = null; BookRecorder.testFree = null; BookRecorder.testCopy = null; BookRecorder.testBegin = null
         packDir.deleteRecursively()
         PlayerService.storeFileForTest = null; storeFile.delete(); books.deleteRecursively()
         ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY && it.isWritePermission }.forEach { ctx.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -405,6 +405,24 @@ class BookRecorderDeviceTest {
             assertEquals("синтезировать нечего", 0, chunks.size); clean()
         }
         val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done); assertTrue(duration(target) > 3000); clean()
+    }
+
+    /** Выбранный пустым файл заполнили, едва запись началась или переехала в него: он чужой, и ни первая попытка, ни продолжение его не затирают. */
+    @Test fun filledAtBeginIsNotOverwritten() {
+        for (move in listOf(false, true)) {
+            var target = newFile(); var path = "out/Книга.m4a"
+            if (move) {
+                val r = request(target, RecordSplit.ONE); var rec: BookRecorder? = null
+                rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 0)
+                path = "out/Другая.m4a"; docs.write(path, ""); target = docs.pickToWrite("mem:$path", tree = false)
+            }
+            val r = request(target, RecordSplit.ONE); BookRecorder.testBegin = { docs.write(path, "чужое") }
+            isStopped(recorder(r, mode = if (move) RecordMode.MOVE else RecordMode.NEW).run(), RecordError.BUSY, 0); BookRecorder.testBegin = null
+            assertEquals("$move", "чужое", text(target)); assertTrue(BookRecorder.left(ctx)!!.run { head.blank && last.whole })
+            isStopped(recorder(BookRecorder.recalled(ctx)!!.request, mode = RecordMode.RESUME).run(), RecordError.BUSY, 0); assertEquals("$move", "чужое", text(target))
+            // а выбрали его же снова - это уже осознанная замена
+            assertEquals(RecordState.Done(r, 1), recorder(r, mode = RecordMode.MOVE).run()); assertTrue(duration(target) > 3000); clean()
+        }
     }
 
     /** Продолжают в другом месте: непустой файл там человек выбрал сам, чтобы заменить. */

@@ -310,21 +310,25 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             val held = cr.persistedUriPermissions.filter { it.uri == r.target }; val writes = held.any { it.isWritePermission }; val reads = held.any { it.isReadPermission }
             write = was[0] != null || !writes; read = mine || was[1] != null || !reads
             folder = was[3]
-            file = was[2] ?: r.target.takeIf { !tree && blank(app, it) }   // умрем здесь - потом не узнать, что выбрали пустым
-            save()   // раньше самих прав: процесс могут убить и здесь
-            if (mine) File(app.noBackupFilesDir, DONE).delete()   // право записано уже в [JOB]
-            write = write && (writes || take(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)); read = read && (reads || take(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             // начатый файл, а выбранный пустым - начатый и без записи в [JOB]: чужому в нем взяться можно было когда угодно. Дневник
             // о прежнем файле про новый этого не говорит, а о готовом - что в нем уже наше
-            (was[2] ?: r.target.takeIf { !tree && old?.head?.blank == true && old.head.target == "$it" && old.last.part == 0 })?.takeIf { tree || !picked }?.let { f ->
+            val begun = if (tree) was[2] else if (old == null || picked) null else was[2] ?: r.target.takeIf { old.head.blank && old.head.target == "$it" && old.last.part == 0 }
+            // пуст ли выбранный, смотрим один раз и сразу: появится в нем что то позже - оно чужое, и [put] его не тронет
+            file = begun ?: r.target.takeIf { !tree && void(app, it) }
+            save()   // раньше самих прав: процесс могут убить и здесь
+            testBegin?.invoke()
+            if (mine) File(app.noBackupFilesDir, DONE).delete()   // право записано уже в [JOB]
+            write = write && (writes || take(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)); read = read && (reads || take(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            begun?.let { f ->
                 val c = copied(app, f)
                 ready = c == true
                 if (tree) { if (c == false) delete(app, f) }
                 else if (c == null) throw Busy()   // в [JOB] он остается начатым: и после смерти процесса чужое в нем не затереть
                 else if (c == false) cr.openOutputStream(f, "wt")!!.close()
             }
-            file = file?.takeIf { tree && ready }   // глава скопирована, а дневник о ней не знает: пока не узнает, помнить ее, иначе после нового обрыва она вышла бы второй раз
-            if (!tree && (cr.openAssetFileDescriptor(r.target, "r") ?: throw FileNotFoundException()).use { it.length } == 0L) file = r.target
+            // глава скопирована, а дневник о ней не знает: пока не узнает, помнить ее, иначе после нового обрыва она вышла бы второй раз.
+            // А недописанная удалена, и один файл, если он готов, начатым уже не числится
+            if (tree != ready) file = null
             save()
         }
         private fun take(flag: Int) = try { cr.takePersistableUriPermission(r.target, flag); true } catch (e: SecurityException) { false } catch (e: IllegalArgumentException) { false }
@@ -449,8 +453,10 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             while (same) { val n = f.read(a); if (n < 0) break; some = true; p.readFully(b, 0, n); same = ByteBuffer.wrap(a, 0, n) == ByteBuffer.wrap(b, 0, n) }
             return if (same) some && p.read() < 0 else null
         }
+        /** Пуст ли файл: чтением, длину знает не всякий провайдер. */
+        private fun void(app: Context, uri: Uri): Boolean = (app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException()).use { it.read() < 0 }
         /** Не прочитать - не пуст. */
-        private fun blank(app: Context, uri: Uri): Boolean = runCatching { app.contentResolver.openInputStream(uri)!!.use { it.read() < 0 } }.getOrDefault(false)
+        private fun blank(app: Context, uri: Uri): Boolean = runCatching { void(app, uri) }.getOrDefault(false)
         private fun delete(app: Context, uri: Uri) {
             runCatching { if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(app.contentResolver, uri) }
                 .onFailure { SileroTtsService.note("запись: недописанный файл не удален: ${it.javaClass.simpleName}") }
@@ -480,6 +486,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         @VisibleForTesting @Volatile var testFree: Long? = null
         /** Каждый кусок перед темпом и кодировщиком. */
         @VisibleForTesting @Volatile var testPcm: ((Chunk) -> Unit)? = null
+        /** Место записано в [JOB], а начатое в нем еще не сверено. */
+        @VisibleForTesting @Volatile var testBegin: (() -> Unit)? = null
         /** Готовый файл начали копировать на место: прежнего там уже нет. */
         @VisibleForTesting @Volatile var testCopy: (() -> Unit)? = null
     }
