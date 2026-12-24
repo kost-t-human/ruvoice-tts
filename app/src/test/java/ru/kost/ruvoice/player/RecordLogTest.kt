@@ -32,6 +32,13 @@ class RecordLogTest {
         assertTrue(head.fits(head.copy(kbps = 128))); assertFalse(head.fits(head.copy(tempo = 1f)))
     }
 
+    /** Чем читали, в дневнике есть, а дописывать не мешает: движок можно вернуть. Дневник прошлой версии об этом молчит. */
+    @Test fun otherEngine() {
+        for (fg in listOf("", "com.engine|ru-1|")) { RecordLog.start(dir.root, head.copy(fg = fg), listOf(mark(5, 0))); assertEquals(fg, read()!!.head.fg) }
+        file.writeText(file.readText().replace(",\"fg\":\"com.engine|ru-1|\"", "")); assertFalse("\"fg\"" in file.readText()); assertNull(read()!!.head.fg); assertEquals(head, read()!!.head)
+        assertTrue(head.copy(fg = "").fits(head.copy(fg = "com.engine||")))
+    }
+
     /** Обрыв на любом байте: место - из последней целой строки, а без целого начала дневника нет. */
     @Test fun tornAnywhere() {
         val marks = listOf(mark(5, 0), mark(40, 12), mark(90, 30), mark(123, 456))

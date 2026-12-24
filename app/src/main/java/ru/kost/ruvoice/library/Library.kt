@@ -120,12 +120,18 @@ object Library {
     /** Отдать право читать [tree], взятое не библиотекой: человек мог тем временем добавить папку и в нее, тогда право остается. [own] нет -
      * взял не тот, кто отдает: остается и у папки внутри добавленной, см. [remove]. */
     fun giveBack(app: Context, tree: Uri, own: Boolean = true) = synchronized(rights) {
-        val i = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
+        val i = known(app)
         if ("$tree" != PlacesFolder.tree(app) && i?.folders.orEmpty().none { it.tree == "$tree" } && (own || i?.holder("$tree", DocumentsContract.getTreeDocumentId(tree)) == null)) try { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { }
     }
 
+    private fun known(app: Context) = if (loaded) index else try { disk(app).useLines { LibIndex.parse(it) } } catch (e: IOException) { null }
+
+    /** Держит ли библиотека право читать [u]: папка ее или внутри ее. Индекс не прочесть или это не папка - считаем, что держит. */
+    fun needs(app: Context, u: Uri): Boolean = !isTree(u) || synchronized(rights) { known(app)?.let { it.holder("$u", DocumentsContract.getTreeDocumentId(u)) != null } ?: true }
+    private fun isTree(u: Uri) = u.pathSegments.run { size == 2 && get(0) == "tree" }
+
     /** Папки, которые есть постоянное право читать. isTreeUri только с Android 7. */
-    private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.filter { it.pathSegments.run { size == 2 && get(0) == "tree" } }
+    private fun granted(app: Context) = app.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.filter(::isTree)
 
     fun uri(b: LibBook): Uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(b.tree), b.id)
 
