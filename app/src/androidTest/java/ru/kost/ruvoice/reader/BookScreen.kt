@@ -83,8 +83,10 @@ abstract class BookScreen {
     }
     private val worn = HashSet<Resources>()
 
+    protected fun undress() = @Suppress("DEPRECATION") main { for (r in worn) r.updateConfiguration(Resources.getSystem().configuration, null) }
+
     @After fun tearDownScreen() {
-        @Suppress("DEPRECATION") main { for (r in worn) r.updateConfiguration(Resources.getSystem().configuration, null) }
+        undress()
         ctx.stopService(Intent(ctx, PlayerService::class.java))
         try { waitFor("сервис остановлен", 10_000) { !PlayerService.runningForTest } } finally {
             unwatch?.invoke()

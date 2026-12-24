@@ -79,6 +79,7 @@ class MenuFitTest : BookScreen() {
     private fun everyLook(intent: Intent, ready: () -> Boolean, test: () -> Unit) {
         for (l in looks) {
             look = l
+            undress(); Thread.sleep(1000)   // вид прошлого экрана общий на процесс: с ним новый на боку оставался без размера, 0 на 0
             ReadingPrefs(ctx).orientation = if (l.land) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT
             ActivityScenario.launch<Activity>(intent).use { sc ->
                 val side = if (l.land) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

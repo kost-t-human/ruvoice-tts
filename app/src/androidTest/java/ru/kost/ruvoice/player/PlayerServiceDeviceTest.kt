@@ -2146,7 +2146,7 @@ class PlayerServiceDeviceTest {
             open(file("a.fb2", "Туман", p("Раз и два."), ch2))
             onMain { controller.setPlaybackSpeed(1.5f) }
             waitFor("вместе ×3") { svc.loop!!.tempo == 3f }
-            assertEquals("на кнопке свой темп", 1.5f, now.tempo)
+            waitFor("на кнопке свой темп") { now.tempo == 1.5f }
             onMain { engine.rate = 6f }; waitFor("не дальше ×6") { svc.loop!!.tempo == 6f }
             onMain { engine.rate = 1f }; waitFor("снова свой") { svc.loop!!.tempo == 1.5f }
         } finally { engine.rate = was }
