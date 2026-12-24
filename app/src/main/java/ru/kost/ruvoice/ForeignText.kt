@@ -21,6 +21,7 @@ object ForeignText {
     /** Правила подготовки для чужого движка: [rules] голоса RuVoice с поправками из его настроек. */
     fun rules(prefs: Prefs, rules: Rules) = rules.with("hard_e", prefs.fgHardE).let { if (prefs.fgAbbr) it.with("spell_cyr", false).with("spell_lat", false) else it }
 
+    private const val QUOTES = "«»\"“”„()[]"
     private const val INSIDE = "-'’+"
     private val wordRe = Regex("\\S+")
     private const val KNOWN = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіўїєґ"
@@ -44,11 +45,13 @@ object ForeignText {
         return out.append(side(text.substring(from), look, accent)).toString().trim().start()
     }
 
-    /** Кусок с его пробелами по краям и знаком после латиницы; без букв и цифр - как есть. */
+    /** Кусок между латиницей: его знаки и пробелы по краям как были (подготовка срезала бы их, как у целой фразы), кавычки и скобки не нужны. */
     private fun side(t: String, look: Look, accent: (String) -> String): String {
-        if (t.none { it.isLetterOrDigit() }) return t
-        val lead = t.takeWhile { it.isWhitespace() || it in ",.;:!?…" }
-        return lead + piece(t.substring(lead.length), look, accent) + t.takeLastWhile { it.isWhitespace() }
+        fun edge(c: Char) = c.isWhitespace() || c in ",.;:!?…–—" || c in QUOTES
+        fun bare(s: String) = s.filter { it !in QUOTES }
+        val lead = t.takeWhile(::edge); if (lead.length == t.length) return bare(t)
+        val tail = t.takeLastWhile(::edge)
+        return bare(lead) + piece(t.substring(lead.length, t.length - tail.length), look, accent) + bare(tail)
     }
 
     private fun piece(src: String, look: Look, accent: (String) -> String): String {

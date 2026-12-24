@@ -116,7 +116,7 @@ class PlacesFolderTest : BookScreen() {
     /** Правки и "не читать" ходят в обе стороны, книга при этом читается и берет их сразу; снятое не возвращается, а выключенные правки
      * из файла уходят. */
     @Test fun fixesTravel() {
-        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); PlayerService.open(ctx, uri, null, true); waitFor("читает", 20_000) { states.lastOrNull()?.playing == true }
+        val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); PlayerService.open(ctx, uri, null, true); waitFor("читает", 20_000) { states.lastOrNull()?.playing == true }; waitFor("книга в списке") { store.all().size == 1 }
         val e = store.all().single(); val at = System.currentTimeMillis()
         val word = ParaEdit(ParaEdit.BOOK, 0, 0, "зам+ок", "замок"); val own = ParaEdit(ParaEdit.BOOK, 0, 0, "м+ост", "мост"); val rule = SkipRule.Brackets(true)
         store.update(e.uri) { it.copy(edits = listOf(own)) }; share(); waitFor("своя правка в папке", 5000) { "м+ост" in docs.read("Sync/${ours()}") }
