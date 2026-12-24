@@ -40,7 +40,11 @@ object ForeignText {
         val out = StringBuilder(); var from = 0
         for (m in latinRe.findAll(text)) {
             if (romanRe.matches(m.value)) continue
-            out.append(side(text.substring(from, m.range.first), look, accent)).append(m.value); from = m.range.last + 1
+            out.append(side(text.substring(from, m.range.first), look, accent)); from = m.range.last + 1
+            // "5G", "mp3": число станет словом, вплотную оно срослось бы с латиницей. И "GPT-4": без своего слова слева дефис прочелся бы минусом
+            if (text.getOrNull(m.range.first - 1)?.isDigit() == true) out.append(' ')
+            out.append(m.value); if (text.getOrNull(from) == '-' && text.getOrNull(from + 1)?.isDigit() == true) from++
+            if (text.getOrNull(from)?.isDigit() == true) out.append(' ')
         }
         return out.append(side(text.substring(from), look, accent)).toString().trim().start()
     }

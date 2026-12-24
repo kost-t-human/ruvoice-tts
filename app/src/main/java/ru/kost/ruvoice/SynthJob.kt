@@ -416,7 +416,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     (req.pitch / 100f * fgPitch).coerceIn(0.5f, 2f) * pitchOf(seg), fgLimits, EnglishProxy.Live({ pcm, hz -> give(spoken.add(pcm, hz)) }, spoken::word), dead)
                     ?: return if (dead()) null else if (some && live != null) SegOut.Cut else SegOut.Missed
                 give(spoken.end()); fgCount++
-                return if (live != null) SegOut.Streamed else SegOut.Proxied(got.flatMap { it.pcm.asList() }.toShortArray(), got.flatMap { it.words })
+                return if (live != null) SegOut.Streamed else SegOut.Proxied(joined(got.map { it.pcm }), got.flatMap { it.words })
             }
             // плеер — под монитором своей тройки, мимо гейта; гейт делят запросы сервиса на общей тройке
             fun <T> gated(block: () -> T): T = when {
@@ -695,7 +695,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (!voiced.begun) { voiced.begin(res.synth.durs, res.synth.audio.size / (sr / 80), res.tokens); if (!voiced.add(res.synth.audio)) return null }
                 }
                 if (seg.breakMs > 0) {
-                    val n = sr * seg.breakMs / 1000
+                    val n = samples(sr, seg.breakMs)
                     if (pauseMin) { owed += (n - trail).coerceAtLeast(0); trail = 0; cutNext = !dash(segments.getOrNull(si + 1)?.text.orEmpty()) }
                     else { val sil = ShortArray(n); recorder?.audio(sil); giving(n); if (!sink.silence(sil.size)) return null; written += sil.size }
                 }
@@ -743,6 +743,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
 
     companion object {
         private val END = Any()
+        /** Сэмплов в [ms]: пауза бывает и больше 44 с (SSML - до минуты), в Int произведение не влезает. */
+        internal fun samples(sr: Int, ms: Int): Int = (sr.toLong() * ms / 1000).toInt()
+        /** Части подряд одним массивом. */
+        internal fun joined(parts: List<ShortArray>): ShortArray { val out = ShortArray(parts.sumOf { it.size }); var at = 0; for (p in parts) { p.copyInto(out, at); at += p.size }; return out }
         private fun level(was: Float, now: Float) = if (was == 0f) now else was * 0.8f + now * 0.2f
         /** Окно меньше не окупает своих полей. */
         private const val MIN_WINDOW = 40

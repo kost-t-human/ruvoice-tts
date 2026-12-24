@@ -64,6 +64,8 @@ class ForeignTextTest {
         assertEquals("Never give up, п+овторял дед, Wi-Fi, сл+абый.", one("«Never give up», повторял дед, Wi-Fi, слабый.", ForeignText.Look(latin = true)))
         assertEquals("Стр+аница – Google – +или MacBook, пять штук.", one("Страница – Google – или MacBook, 5 штук.", ForeignText.Look(latin = true)))
         assertEquals("Mail, д+ядя.", one("Mail, дядя.", ForeignText.Look(latin = true)))
+        assertEquals("Сеть пять G, mp три, Windows +одиннадцать, B два B, сто Mb.", one("Сеть 5G, mp3, Windows11, B2B, 100Mb.", ForeignText.Look(latin = true)))
+        assertEquals("GPT ч+етыре, F ш+естнадцать.", one("GPT-4, F-16.", ForeignText.Look(latin = true)))
     }
 
     @Test fun probe() {

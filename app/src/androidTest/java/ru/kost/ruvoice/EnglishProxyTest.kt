@@ -180,16 +180,20 @@ class EnglishProxyTest {
         } finally { p.release() }
     }
 
-    /** Движок на каждую фразу говорит "начал" и молчит, а чтеца перебивают раньше срока: через два срока - пауза. */
+    /** Движок молчит, а чтеца перебивают раньше срока: пауза через два срока, а если на каждую фразу говорит "начал" - через четыре. */
     @Test fun startWithoutSoundIsNoAnswer() = silent { p, own ->
         assumeTrue("до Android 7 о звуке не говорят", android.os.Build.VERSION.SDK_INT >= 24)
-        assertNotNull("клиент не поднялся", p.voices(own)); var n = 0
         val sr = EnglishProxy.Timeouts(init = 1500, base = 1500, perChar = 0, total = true)
-        while (n < 30 && !p.down(own, true)) {
-            val t = SystemClock.elapsedRealtime(); n++
-            assertNull(p.synth("Фраза $n.", own, "", 1f, 1f, sr) { p.listener.onStart(null); SystemClock.elapsedRealtime() - t > 300 })
+        fun phrases(begins: Boolean): Int {
+            p.fail(null); assertNotNull("клиент не поднялся", p.voices(own)); var n = 0
+            while (n < 30 && !p.down(own, true)) {
+                val t = SystemClock.elapsedRealtime(); n++
+                assertNull(p.synth("Фраза $n.", own, "", 1f, 1f, sr) { if (begins) p.listener.onStart(p.asking); SystemClock.elapsedRealtime() - t > 300 })
+            }
+            assertTrue("паузы нет за $n фраз, начал: $begins", p.down(own, true)); return n
         }
-        assertTrue("паузы нет за $n фраз", p.down(own, true)); assertTrue("пауза уже на $n фразе", n > 3)
+        val silent = phrases(false); val begun = phrases(true)
+        assertTrue("пауза уже на $silent фразе", silent > 3); assertTrue("начавшего ждут дольше: $begun и $silent", begun > silent * 3 / 2)
     }
 
     @Test fun serviceReadsMixedTextAndClaimsEnglish() {

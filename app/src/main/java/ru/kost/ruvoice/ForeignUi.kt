@@ -173,7 +173,10 @@ class ForeignFragment : Fragment() {
         return NestedScrollView(ctx).apply { addView(list); layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT) }
     }
 
+    /** Ушли в настройки движка. Экран за это время могут пересоздать (поворот, нехватка памяти). */
     private var away = false
+    override fun onCreate(state: Bundle?) { super.onCreate(state); away = state?.getBoolean("away") == true }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("away", away) }
     /** Вернулись из настроек движка: голос могли сменить там. */
     override fun onStart() { super.onStart(); if (away) { away = false; prefs.fgEpoch++; EnglishProxy.releaseLater() } }
     override fun onStop() { sample?.shutdown(); sample = null; super.onStop() }
@@ -233,7 +236,7 @@ class ForeignFragment : Fragment() {
         val ctx = requireContext(); val pkg = prefs.fgEngine
         val own = runCatching { settingsOf(ctx, pkg) }.getOrNull()?.let { Intent().setClassName(pkg, it) }
         for (i in listOfNotNull(own, ctx.packageManager.getLaunchIntentForPackage(pkg))) if (runCatching { startActivity(i) }.isSuccess) { away = true; return }
-        ctx.openSysTtsSettings(anchor)
+        away = true; ctx.openSysTtsSettings(anchor)   // оттуда тоже попадают в настройки движка
     }
 
     /** Экран настроек, который движок назвал системе. */
