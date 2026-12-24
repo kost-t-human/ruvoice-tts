@@ -39,6 +39,7 @@ class BackboneCopyTest {
         fun whole(x: ByteArray): Boolean { f.writeBytes(x); return SileroModels.whole(f) }
         assertTrue(whole(b)); assertFalse("обрезан", whole(b.copyOf(99))); assertFalse("одни нули", whole(ByteArray(100))); assertFalse("пуст", whole(ByteArray(0)))
         assertFalse("нет файла", SileroModels.whole(File(dir, "gone")))
+        assertFalse("длина больше любого файла", whole(b.copyOf().also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(32, Long.MAX_VALUE) }))
         File("src/full/assets/silero/backbone.pte").let { if (it.isFile) assertTrue("штатный", SileroModels.whole(it)) }
     }
 

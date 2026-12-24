@@ -84,7 +84,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     private fun <T> aside(f: () -> T): () -> Result<T> {
         val nice = android.os.Process.getThreadPriority(android.os.Process.myTid()); var r: Result<T>? = null
         // нет памяти на поток - грузим здесь: брошенный помощник дописал бы модуль уже после release()
-        val t = try { Thread({ android.os.Process.setThreadPriority(nice); r = runCatching(f) }, "load").apply { start() } } catch (e: OutOfMemoryError) { runCatching(f).let { return { it } } }
+        val t = try { Thread({ r = runCatching { android.os.Process.setThreadPriority(nice); f() } }, "load").apply { start() } } catch (e: OutOfMemoryError) { runCatching(f).let { return { it } } }
         return {
             var stopped = false
             while (true) try { t.join(); break } catch (e: InterruptedException) { stopped = true }
@@ -411,7 +411,8 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             val b = ByteArray(40)
             try { java.io.DataInputStream(f.inputStream()).use { it.readFully(b) } } catch (e: java.io.IOException) { return false }
             val n = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN); val head = String(b, 4, 8, Charsets.ISO_8859_1)
-            return head == "ET12eh00" && n.getLong(24) > 0 && n.getLong(32) > 0 && f.length() >= n.getLong(24) + n.getLong(32)
+            val from = n.getLong(24); val size = n.getLong(32)
+            return head == "ET12eh00" && from > 0 && size > 0 && from <= f.length() && size <= f.length() - from   // сумма двух Long переполнилась бы
         }
 
         /** Копия штатного бэкбона в filesDir. Одной длины мало: у вокодера 1.0 (общий, ru_voices) она та же, что у штатного

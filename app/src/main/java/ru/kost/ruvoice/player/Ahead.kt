@@ -99,7 +99,7 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
         fun key(t: TtsText, sound: List<Any?>): String = BookFiles.hash((listOf(t.text, (0..t.text.length).map(t::toSource)) + sound + FORMAT).joinToString("\u0001").toByteArray())
 
         /** Сменился вид файла - прежние не подходят. */
-        private const val FORMAT = "aac"
+        private const val FORMAT = "aac2"
         // Файл: CRC32 остального, мс звука, запаздывание AAC (-1 - звук без потерь, у каждого куска свой), частота, поток AAC, число кусков, куски
         private const val CRC = 4
 
@@ -112,7 +112,7 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
                 if (clip != null) { writeInt(clip.bytes.size); write(clip.bytes) }
                 writeInt(chunks.size)
                 for (c in chunks) {
-                    writeBoolean(c.speech); writeInt(c.sourceStart); writeInt(c.para)
+                    writeBoolean(c.speech); writeBoolean(c.part); writeInt(c.sourceStart); writeInt(c.para)
                     writeInt(c.ranges.size); for ((at, s, e) in c.ranges) { writeInt(at); writeInt(s); writeInt(e) }
                     writeInt(c.pcm.size); if (clip != null) writeBoolean(AacClip.silent(c.pcm)) else pack(c.pcm).let { writeInt(it.size); write(it) }
                 }
@@ -130,14 +130,14 @@ class Ahead(private val root: File, private val doc: BookDoc, private val limit:
                     val lag = readInt(); val sr = readInt(); val clip = if (lag < 0) null else AacClip(ByteArray(readInt()).also { readFully(it) }, lag, sr)
                     var from = 0; var on = false; var place = 0
                     repeat(readInt()) {
-                        val speech = readBoolean(); val start = readInt(); val para = readInt()
+                        val speech = readBoolean(); val part = readBoolean(); val start = readInt(); val para = readInt()
                         val ranges = List(readInt()) { Triple(readInt(), readInt(), readInt()) }
                         val n = readInt(); val quiet = clip != null && readBoolean(); val z = if (clip == null) ByteArray(readInt()).also { readFully(it) } else null
                         val at = from; from += n; place = maxOf(place, start, para)
                         if (!on && pass(start, ranges)) return@repeat
                         on = true
                         val pcm = if (z != null) unpack(z, n) else if (quiet) ShortArray(n) else try { clip!!.read(at, n) } catch (e: IOException) { drop(); throw Spoiled(place, e) }
-                        yield(Chunk(pcm, speech, ranges, start, para = para))
+                        yield(Chunk(pcm, speech, ranges, start, para = para, part = part))
                     }
                 }
             }

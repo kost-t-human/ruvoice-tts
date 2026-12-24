@@ -97,6 +97,16 @@ class AheadDeviceTest {
         assertFalse("времянки", File(root.parentFile, "ahead.aac").exists())
     }
 
+    /** Поток кончился раньше куска: ошибка, а не тишина вместо конца речи. */
+    @Test fun shortStreamIsError() {
+        val a = ShortArray(sr * 2) { (9000 * kotlin.math.sin(it * 0.03) * (1 + it % 7000 / 7000.0) / 2).toInt().toShort() }
+        val c = AacClip.pack(listOf(a), sr, File(ctx.cacheDir, "short.aac"))!!
+        assertTrue(AacClip.alike(a, 0, c.read(0, a.size), 0, a.size) > 0.95)
+        val cut = AacClip(c.bytes.copyOf(c.bytes.size * 3 / 4), c.lag, sr)
+        assertEquals(sr, cut.read(0, sr).size)
+        assertTrue(runCatching { cut.read(sr, sr) }.exceptionOrNull() is java.io.IOException)
+    }
+
     /** Предел мал - готово только ближнее; книгу забросили - ничего; удалили кнопкой - ничего, пока ее не слушают. */
     @Test fun limitAndAge() {
         entry(); p.aheadMb = 10; make(); assertEquals(starts(), ready())
@@ -108,7 +118,7 @@ class AheadDeviceTest {
         assertFalse(root.exists()); assertTrue(ctx.getSystemService(android.app.job.JobScheduler::class.java).allPendingJobs.none { it.id == AheadJob.ID || it.id == AheadJob.OLD })
     }
 
-    /** Телефон не отдал сжатый кусок: дальше озвучивает само чтение, без повтора и без дыры. */
+    /** Телефон не отдал сжатый кусок: дальше озвучивает само чтение, без дыры. */
     @Test fun spoiledClipIsRead() {
         entry(); make(); val want = read()
         val f = root.walk().single { it.isFile && it.name.startsWith("${starts()[0]}.") }; val b = f.readBytes()
@@ -117,7 +127,9 @@ class AheadDeviceTest {
         val crc = java.util.zip.CRC32().apply { update(b, 4, b.size - 4) }.value.toInt(); java.nio.ByteBuffer.wrap(b).putInt(crc); f.writeBytes(b)
         val (got, n) = mels { read() }
         assertTrue("считали: $n", n > 0); assertFalse("испорченный удален", f.exists())
-        assertEquals(want.flatMap { it.ranges.map { r -> r.second } }, got.flatMap { it.ranges.map { r -> r.second } })
+        fun at(l: List<Chunk>) = l.flatMap { it.ranges.map { r -> r.second } }
+        val note = at(want).groupBy { it }.filter { it.value.size > 1 }.keys   // у слов сноски место одно: испорченная посередине звучит с начала
+        assertEquals(at(want).filter { it !in note }, at(got).filter { it !in note }); assertEquals(at(got).sorted(), at(got)); assertEquals(at(want).distinct(), at(got).distinct())
     }
 
     /** Что слышно, сменилось - готовое не подходит, а остальное цело. */

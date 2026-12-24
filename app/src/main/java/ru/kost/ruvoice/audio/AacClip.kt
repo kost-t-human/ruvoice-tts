@@ -19,13 +19,14 @@ class AacClip(val bytes: ByteArray, val lag: Int, private val sampleRate: Int) {
     private val at = ArrayList<Int>().also { a -> a += 0; AdtsFile.read(ByteArrayInputStream(bytes), sampleRate) { _, size -> a += a.last() + size; true } }
 
     /** [n] сэмплов с [from]. Свой декодер на каждый вызов: бросить чтение на полпути можно в любой момент, и закрывать нечего. */
-    fun read(from: Int, n: Int): ShortArray = raw(from + lag, n)
+    fun read(from: Int, n: Int): ShortArray = raw(from + lag, n, n)
 
-    private fun raw(from: Int, n: Int): ShortArray {
+    /** Меньше [least] сэмплов - ошибка: хвост остался бы тишиной, а речь потерялась бы молча. */
+    private fun raw(from: Int, n: Int, least: Int): ShortArray {
         val first = (from / AdtsFile.FRAME - WARM).coerceIn(0, at.size - 1); val end = ((from + n) / AdtsFile.FRAME + 1 + WARM).coerceAtMost(at.size - 1)
         val skip = from - first * AdtsFile.FRAME; val out = ShortArray(n)
         val got = try { decode(first, end, out, skip) } catch (e: IllegalStateException) { throw IOException(e) } catch (e: IllegalArgumentException) { throw IOException(e) }
-        if (got <= skip && n > 0) throw IOException("декодер отдал $got сэмплов из ${skip + n}")
+        if (got < skip + least) throw IOException("декодер отдал $got сэмплов из ${skip + n}")
         return out
     }
 
@@ -84,7 +85,7 @@ class AacClip(val bytes: ByteArray, val lag: Int, private val sampleRate: Int) {
                 val bytes = tmp.readBytes(); val starts = parts.runningFold(0) { s, p -> s + p.size }
                 // громкое место самого громкого куска
                 val p = parts[big]; val w = (0..p.size - WINDOW step WINDOW / 2).maxByOrNull { i -> (i until i + WINDOW).sumOf { abs(p[it].toInt()) } }!!
-                val heard = AacClip(bytes, 0, sampleRate).raw(starts[big] + w, WINDOW + MAX_LAG)
+                val heard = AacClip(bytes, 0, sampleRate).raw(starts[big] + w, WINDOW + MAX_LAG, 1)   // за концом звука может быть короче
                 val lag = (0..MAX_LAG).maxByOrNull { alike(p, w, heard, it, WINDOW) }!!
                 val clip = AacClip(bytes, lag, sampleRate)
                 return clip.takeIf { parts.indices.all { i -> loud(parts[i]) <= QUIET || alike(parts[i], 0, clip.read(starts[i], parts[i].size), 0, parts[i].size) >= ALIKE } }

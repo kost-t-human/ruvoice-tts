@@ -30,13 +30,13 @@ class AheadTest {
         // размах во всю шкалу: вторая разность не помещается в 16 бит
         Chunk(ShortArray(999) { if (it % 2 == 0) Short.MIN_VALUE else Short.MAX_VALUE }, true, emptyList(), 110, para = 100),
         Chunk(ShortArray(5_000) { rnd.nextInt(-32768, 32768).toShort() }, true, listOf(Triple(7, 111, 115)), 111, para = 100),
-        Chunk(ShortArray(0), true, emptyList(), 116, para = 100))
+        Chunk(ShortArray(0), true, emptyList(), 116, para = 100, part = true))
 
     private fun same(want: List<Chunk>, got: List<Chunk>) {
         assertEquals(want.size, got.size)
         for ((a, b) in want.zip(got)) {
             assertArrayEquals(a.pcm, b.pcm); assertEquals(a.ranges, b.ranges)
-            assertEquals(listOf(a.speech, a.sourceStart, a.para, a.paraEnd, a.last, a.skip), listOf(b.speech, b.sourceStart, b.para, b.paraEnd, b.last, b.skip))
+            assertEquals(listOf(a.speech, a.sourceStart, a.para, a.paraEnd, a.last, a.skip, a.part), listOf(b.speech, b.sourceStart, b.para, b.paraEnd, b.last, b.skip, b.part))
         }
     }
 
