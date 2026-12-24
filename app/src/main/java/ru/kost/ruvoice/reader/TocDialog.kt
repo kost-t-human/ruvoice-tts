@@ -84,7 +84,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
 
-    private fun offerSend() { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (tabs.selectedTabPosition == 1 && !entry?.bookmarks.isNullOrEmpty()) View.VISIBLE else View.GONE }
+    private fun offerSend() { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (tabs.selectedTabPosition == 1 && !entry?.bookmarks.isNullOrEmpty()) View.VISIBLE else View.GONE; dialog.keepButtons() }
 
     private fun top() = (current - if (low) 0 else 2).coerceAtLeast(0)
 

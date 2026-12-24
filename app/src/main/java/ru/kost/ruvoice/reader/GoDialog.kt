@@ -122,5 +122,5 @@ class GoDialog(private val ctx: Context, private val length: Int, private val pa
 
 /** Кнопки друг под другом (крупный шрифт): окно оставляет место только под верхнюю, а тесниться должно содержимое. */
 internal fun AlertDialog.keepButtons() = getButton(AlertDialog.BUTTON_POSITIVE).let { ok ->
-    ok.post { (ok.parent as? LinearLayout)?.takeIf { it.orientation == LinearLayout.VERTICAL }?.let { (it.parent as View).minimumHeight = it.height } }
+    ok.post { (ok.parent as? LinearLayout)?.let { (it.parent as View).minimumHeight = if (it.orientation == LinearLayout.VERTICAL) it.height else 0 } }
 }

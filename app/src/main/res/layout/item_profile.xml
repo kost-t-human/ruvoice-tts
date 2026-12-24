@@ -33,6 +33,6 @@
         style="@style/SectionHint"
         android:text="@string/profile_autosave" />
     <Button android:id="@+id/profileBind" style="@style/Widget.Material3.Button.TextButton"
-        android:layout_marginStart="24dp"
+        android:layout_marginStart="24dp" android:gravity="start|center_vertical"
         android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/profile_bind" />
 </LinearLayout>

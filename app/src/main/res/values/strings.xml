@@ -1539,8 +1539,8 @@
     <string name="ps_from_other_hint">Другое место: кнопка \"%s\" в книге.</string>
     <string name="ps_shake">Встряхивание</string>
     <string name="ps_shake_hint">Сильное движение телефона заводит таймер сна заново, а сразу после остановки продолжает чтение</string>
-    <string name="ps_shake_wait">Сколько ждать встряхивания после остановки</string>
-    <string name="ps_shake_wait_hint">Встряхнули за это время - чтение продолжится с того же места</string>
+    <string name="ps_shake_wait">Сколько ждать встряхивания</string>
+    <string name="ps_shake_wait_hint">Встряхнули за это время после остановки - чтение продолжится с того же места</string>
     <string name="ps_power">Сила встряхивания</string>
     <string name="ps_power_light">Слегка</string>
     <string name="ps_power_normal">Обычно</string>
@@ -1630,7 +1630,7 @@
     <string name="ps_tone_hint">Выключите, чтобы у книг были свои: они зазвучат со следующего предложения.</string>
     <string name="ps_tempos">Кнопки темпа</string>
     <string name="ps_tempos_about">Готовые значения в окне темпа и здесь под ползунком</string>
-    <string name="ps_tempos_hint">Числа через точку с запятой</string>
+    <string name="ps_tempos_hint">Через точку с запятой</string>
     <string name="ps_tempos_bad">Нужны числа от 0,5 до 6, не больше 8</string>
     <string name="ps_tempo_step">Шаг кнопок плюс и минус</string>
     <string name="ps_tempo_step_hint">На столько меняют темп кнопки в окне темпа. Здесь, в настройках, шаг всегда самый мелкий.</string>

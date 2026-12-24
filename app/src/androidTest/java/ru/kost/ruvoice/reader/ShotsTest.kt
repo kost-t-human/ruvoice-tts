@@ -110,7 +110,10 @@ class ShotsTest : BookScreen() {
         }
         File(out, "${args.getString("only").orEmpty()}list.txt").writeText(log.toString())
     }
-    private fun crawl(name: String, intent: Intent) = crawl(name, Class.forName(intent.component!!.className), { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }, SystemClock.elapsedRealtime() + (args.getString("min")?.toLong() ?: 15) * 60_000)
+    private fun crawl(name: String, intent: Intent) {
+        crawl(name, Class.forName(intent.component!!.className), { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }, SystemClock.elapsedRealtime() + (args.getString("min")?.toLong() ?: 15) * 60_000)
+        main { for (st in Stage.values()) ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(st).toList().forEach { it.finish() } }   // открытая книга держит службу
+    }
 
     private fun book() = file("b.fb2", fb2("Старый мост над рекой, или Записки смотрителя", listOf(paras(14) + "Сноска тут<a l:href=\"#n1\" type=\"note\">[1]</a> и дальше.", listOf("<image l:href=\"#p.png\"/>") + paras(20, seed = 2), paras(30, seed = 4)),
         "<body name=\"notes\"><section id=\"n1\"><p>Пояснение к слову, довольно длинное.</p></section></body>", "<binary id=\"p.png\" content-type=\"image/png\">$PNG</binary>"))

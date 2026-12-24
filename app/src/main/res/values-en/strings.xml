@@ -1477,8 +1477,8 @@
     <string name="ps_from_other_hint">Another place: the \"%s\" button in the book.</string>
     <string name="ps_shake">Shaking</string>
     <string name="ps_shake_hint">A strong movement of the phone restarts the sleep timer, and right after it stops the book, resumes reading</string>
-    <string name="ps_shake_wait">How long to wait for a shake after the stop</string>
-    <string name="ps_shake_wait_hint">Shake the phone within this time, and reading goes on from the same place</string>
+    <string name="ps_shake_wait">How long to wait for a shake</string>
+    <string name="ps_shake_wait_hint">Shake the phone within this time after the stop, and reading goes on from the same place</string>
     <string name="ps_power">Shake strength</string>
     <string name="ps_power_light">Light</string>
     <string name="ps_power_normal">Normal</string>
@@ -1562,7 +1562,7 @@
     <string name="ps_tone_hint">Turn off to give books their own. They apply from the next sentence.</string>
     <string name="ps_tempos">Speed buttons</string>
     <string name="ps_tempos_about">Ready values in the speed window and here under the slider</string>
-    <string name="ps_tempos_hint">Numbers, separated by semicolons</string>
+    <string name="ps_tempos_hint">Separated by semicolons</string>
     <string name="ps_tempos_bad">Enter numbers from 0.5 to 6, 8 at most</string>
     <string name="ps_tempo_step">Step of the plus and minus buttons</string>
     <string name="ps_tempo_step_hint">How much the buttons in the speed window change the speed. Here in the settings the step is always the smallest.</string>

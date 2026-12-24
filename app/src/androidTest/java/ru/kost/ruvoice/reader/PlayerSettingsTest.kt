@@ -1002,7 +1002,12 @@ class PlayerSettingsTest : BookScreen() {
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val tall = ArrayList<String>()
         // после поворота строки на телефоне докладываются не сразу, и первая прокрутка бывает мимо
-        fun more() { waitFor("кнопка на виду") { runCatching { onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo()) }.isSuccess }; onView(withId(R.id.more_settings)).perform(click()) }
+        fun more() {
+            val b = { main { a.findViewById<View>(R.id.more_settings).let { v -> val r = android.graphics.Rect(); "${ctx.resources.configuration.fontScale} ${a.resources.configuration.orientation} вкладка ${a.findViewById<TabLayout>(R.id.tabs).selectedTabPosition} фокус окна ${a.hasWindowFocus()} видно ${v.isShown} ${v.getGlobalVisibleRect(r)} $r, ${v.width}x${v.height}, прокрутка ${a.findViewById<View>(R.id.scroll).let { "${it.scrollY} из ${a.findViewById<View>(R.id.rows).height}, окно ${it.height}" }}" } } }
+            val end = System.currentTimeMillis() + 10_000; var e: Throwable? = null
+            while (true) { e = runCatching { onView(withId(R.id.more_settings)).perform(androidx.test.espresso.action.ViewActions.scrollTo()) }.exceptionOrNull() ?: break; assertTrue("${b()}\n${e.cause ?: e}", System.currentTimeMillis() < end) }
+            onView(withId(R.id.more_settings)).perform(click())
+        }
         val scale = sh("settings get system font_scale")
         try {
             for (s in listOf("1.0", "2.0")) {

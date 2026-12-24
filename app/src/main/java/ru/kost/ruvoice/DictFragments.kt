@@ -46,6 +46,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import ru.kost.ruvoice.reader.ChangesDialog
 import ru.kost.ruvoice.reader.RepeatsDialog
+import ru.kost.ruvoice.reader.keepButtons
 import ru.kost.ruvoice.text.Replacements
 
 /** Имя списка для показа: встроенные (Dicts.MAIN, SYSTEM, REMOVED, NAMES) на диске по-русски, на экране — на языке интерфейса.
@@ -418,6 +419,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val box = LayoutInflater.from(ctx).inflate(R.layout.preview_box, null)
         val pad = (12 * resources.displayMetrics.density).toInt(); box.setPadding(pad, pad, pad, 0)
         val field = box.findViewById<TextInputEditText>(R.id.previewText).apply { setText(prefs.dictPreviewText) }
+        box.findViewById<TextInputLayout>(R.id.previewBox).hint = getString(R.string.replace_sample)   // короче: в окне при крупном шрифте прежняя подсказка обрезалась
         // пустое поле — ничего: подставлять пример, как на «Голосе», здесь сбивает с толку
         fun text() = field.text.toString().also { prefs.dictPreviewText = it }.takeIf { it.isNotBlank() }
         box.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
@@ -855,6 +857,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
         }
         showsChanges(view, editIndex, { wordField.text.toString().trim().let { DictLines.formatStress(it, selectedPos()!!) to findLineIndexForWord(it) } }, { posButton }, dialog::dismiss)
         dialog.show()
+        dialog.keepButtons()
     }
 }
 
@@ -1057,5 +1060,6 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
         showsChanges(view, editIndex, { currentLine() to null }, { posButton }, dialog::dismiss)
         valueField.submits { posButton }
         dialog.show()
+        dialog.keepButtons()
     }
 }

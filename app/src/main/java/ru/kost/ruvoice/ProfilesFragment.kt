@@ -2,7 +2,9 @@ package ru.kost.ruvoice
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import androidx.appcompat.app.AlertDialog
@@ -90,6 +92,8 @@ class ProfilesFragment : Fragment(R.layout.fragment_profiles) {
                 }
             }
             list.addView(row)
+            // крупный шрифт: имя рвалось по буквам, кнопки уходят под него, вровень с "Привязать к голосу"
+            ((row as ViewGroup).getChildAt(0) as LinearLayout).stackIfTight((row.findViewById<View>(R.id.profileBind).layoutParams as ViewGroup.MarginLayoutParams).marginStart)
         }
     }
 
