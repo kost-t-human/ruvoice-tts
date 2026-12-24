@@ -25,6 +25,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.uiLocale
+import ru.kost.ruvoice.spoken
 
 /** Листы экрана книги: темп и таймер сна. */
 object ReaderSheets {
@@ -36,7 +37,7 @@ object ReaderSheets {
         val value = d.findViewById<TextView>(R.id.tempoValue)!!
         fun format(v: Float) = ReaderRules.tempo(v, ctx.uiLocale)
         slider.contentDescription = ctx.getString(R.string.reader_tempo)
-        slider.setLabelFormatter { format(it) }
+        slider.spoken { format(it) }
         slider.value = ReaderRules.snapTempo(from)
         value.text = "×${format(from)}"   // введенный числом бывает и между делениями
         val total = d.findViewById<TextView>(R.id.tempoTotal)!!

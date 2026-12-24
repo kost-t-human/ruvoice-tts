@@ -11,6 +11,7 @@ import android.widget.Switch
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -1090,6 +1091,7 @@ class PlayerSettingsTest : BookScreen() {
             else if ((1 until v.lineCount).map { v.layout.getLineStart(it) }.any { v.text[it - 1].isLetter() && v.text[it].isLetter() }) bad += "слово разорвано: ${v.text}"
         for (s in all(rows, Slider::class.java)) if (s.isShown) {
             if (s.contentDescription.isNullOrEmpty()) bad += "ползунок без названия"
+            if (s.accessibilityNodeProvider != null || AccessibilityNodeInfoCompat.wrap(s.createAccessibilityNodeInfo()).stateDescription.isNullOrEmpty()) bad += "у ползунка два узла или нет значения: ${s.contentDescription}"
             val head = (s.parent.parent as ViewGroup).getChildAt(0)
             if (all(head, TextView::class.java).any { it.isImportantForAccessibility }) bad += "у ползунка второй узел: ${s.contentDescription}"
         }

@@ -111,6 +111,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
      * наш; ошибка делегатов здесь приходит исключением Java, а из forward роняет процесс (tools/build_executorch_aar.sh). */
     private fun loadBackbone(): org.pytorch.executorch.Module {
         val f = packDir?.let { File(it, "backbone.pte") } ?: builtinBackbone(context)
+        if (!whole(f)) throw java.io.IOException("файл бэкбона обрезан: $f, ${f.length()} байт")
         return normalNice {
             val m = org.pytorch.executorch.Module.load(f.absolutePath, if (resident) org.pytorch.executorch.Module.LOAD_MODE_FILE else org.pytorch.executorch.Module.LOAD_MODE_MMAP, threads.takeIf { it > 0 } ?: fastCores)
             try { m.loadMethod("forward") } catch (e: Throwable) { m.destroy(); throw e }
@@ -403,6 +404,16 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             try { return block() } finally { Process.setThreadPriority(was) }
         }
 
+        /** Программа ExecuTorch на месте целиком. Обрезанную библиотека встречает исключением C++, а оно до Java не доходит, и процесс
+         * падает (tools/build_executorch_aar.sh). Заголовок (runtime/executor/program.cpp, extended_header): "ET12" с 4-го байта, "eh00"
+         * с 8-го, начало сегментов с 24-го, их длина с 32-го, числа little endian. */
+        internal fun whole(f: File): Boolean {
+            val b = ByteArray(40)
+            try { java.io.DataInputStream(f.inputStream()).use { it.readFully(b) } } catch (e: java.io.IOException) { return false }
+            val n = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN); val head = String(b, 4, 8, Charsets.ISO_8859_1)
+            return head == "ET12eh00" && n.getLong(24) > 0 && n.getLong(32) > 0 && f.length() >= n.getLong(24) + n.getLong(32)
+        }
+
         /** Копия штатного бэкбона в filesDir. Одной длины мало: у вокодера 1.0 (общий, ru_voices) она та же, что у штатного
          * 17.09, и обновившиеся оставались со старым бэкбоном при новых head и tts_mel. Поэтому время файла ставим равным
          * времени установки APK и сверяем на равенство (в секундах: до Android 8 точнее не отдают), а не с часами телефона.
@@ -411,6 +422,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
         private fun builtinBackbone(context: Context): File = synchronized(backboneLock) {
             val f = File(context.filesDir, "backbone.pte")
             val len = context.assets.openFd("silero/backbone.pte").use { it.length }
+            if (!whole(f)) f.delete()   // длина и время те же, а внутри не то: копируем заново
             refreshCopy(f, len, Prefs.installTime(context), context.filesDir.usableSpace) { context.assets.open("silero/backbone.pte") }
             f
         }

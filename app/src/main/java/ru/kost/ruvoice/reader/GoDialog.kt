@@ -20,6 +20,7 @@ import ru.kost.ruvoice.book.PrintPage
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.player.Skipped
 import ru.kost.ruvoice.submits
+import ru.kost.ruvoice.spoken
 
 /** "Перейти": ползунок, процент и страница показывают одно и то же место, прыжок - только кнопкой. Открыто на странице [here],
  * [place] - место на ней; [printed] - страницы бумажного издания, нет их - нет и поля;
@@ -52,7 +53,7 @@ class GoDialog(private val ctx: Context, private val length: Int, private val pa
         // точка и запятая: какую из них рисует клавиатура, зависит от нее
         percent.keyListener = DigitsKeyListener.getInstance("0123456789.,")
         percent.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        slider.setLabelFormatter { ctx.getString(R.string.books_percent, it.toInt()) }
+        slider.spoken { ctx.getString(R.string.books_percent, it.toInt()) }
         val n = pages.number(here)?.first
         if (n == null) pageBox.visibility = View.GONE   // сколько страниц в книге, пока не ясно
         paperBox.visibility = if (printed.isEmpty()) View.GONE else View.VISIBLE

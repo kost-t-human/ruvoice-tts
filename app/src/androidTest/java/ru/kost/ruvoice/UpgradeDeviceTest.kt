@@ -34,7 +34,7 @@ class UpgradeDeviceTest {
         p.setOff(Dicts.Kind.REPLACE, setOf("Старые"))
         val word = Dicts.file(ctx.filesDir, Dicts.Kind.STRESS, Dicts.SYSTEM).useLines { l -> l.first { it.isNotBlank() && !it.startsWith("#") } }
         Dicts.addRemoved(ctx.filesDir, Dicts.Kind.STRESS, word); Dicts.rebuildSystem(ctx.filesDir, Dicts.Kind.STRESS)
-        p.voice = pack.speakers.keys.first()
+        p.voice = pack.id + "/" + pack.speakers.keys.first()
         p.rate = 1.3f; p.pitch = 0.9f; p.paragraphPauseMs = 700; p.commaPauseMs = 50; p.volume = 1.5f; p.srRate = 1.4f; p.quoteOn = true; p.quoteRate = 0.9f
         p.idleMinutes = 20; p.setRule("symbol_names", true); p.setRule("yo", false); p.srForce = setOf("com.example.reader")
         val books = pr.add("Книги"); p.rate = 0.8f; pr.bind(books.id, p.voice)

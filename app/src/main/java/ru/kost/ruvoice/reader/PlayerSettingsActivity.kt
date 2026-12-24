@@ -101,6 +101,7 @@ import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Signs
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.wholeTitle
+import ru.kost.ruvoice.spoken
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -458,7 +459,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
         v.findViewById<TitleValue>(R.id.head).widest = listOf(from(), to, wide).maxOf { value.paint.measureText(format(it)) }
         s.contentDescription = getString(title)
-        s.setLabelFormatter { format(it) }
+        s.spoken { format(it) }
         s.valueFrom = from(); s.valueTo = to; s.stepSize = step; s.value = s.valueFrom
         syncs += {
             s.valueFrom = from(); s.value = snap(get(), from(), to, step)

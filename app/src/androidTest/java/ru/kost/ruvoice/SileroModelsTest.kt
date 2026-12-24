@@ -219,6 +219,18 @@ class SileroModelsTest {
         } finally { m.release(); pack.dir.deleteRecursively() }
     }
 
+    /** Файл бэкбона обрезан, остальные модули целы: ошибка, а не падение процесса; штатный с испорченным началом копируется заново. */
+    @Test fun cutBackboneIsException() {
+        val m = SileroModels.player(ctx); m.release(); val pack = brokenPack(0)
+        fun cut(f: java.io.File, change: (java.io.RandomAccessFile) -> Unit) = java.io.RandomAccessFile(f, "rw").use(change)
+        try {
+            cut(java.io.File(pack.dir, "backbone.pte")) { it.setLength(it.length() / 2) }; assertBroken(m, pack)
+            m.ensureLoaded(); val ref = synth(m); m.release(); SileroModels.shared(ctx).release()
+            val at = backbone.lastModified(); cut(backbone) { it.write(ByteArray(64)) }; assertTrue(backbone.setLastModified(at))
+            m.ensureLoaded(); assertArrayEquals(ref, synth(m), 0f)
+        } finally { m.release(); pack.dir.deleteRecursively() }
+    }
+
     /** Загрузка бэкбона плеера сорвалась на первом, среднем или последнем делегате, а чтец загружен: его следующий forward
      * дает тот же звук. Кэш весов XNNPACK у троек общий, и сбой оставлял его незавершенным: forward чтеца ронял процесс. */
     @Test fun brokenLoadKeepsNeighbour() {

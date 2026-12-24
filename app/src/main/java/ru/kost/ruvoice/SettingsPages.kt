@@ -85,7 +85,7 @@ internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: Int
     val head = valueView.parent as LinearLayout
     return findViewById<Slider>(sliderId).apply {
         contentDescription = context.getString(label)
-        setLabelFormatter { words(it) ?: "%.2f".format(context.uiLocale, it) }
+        spoken { words(it) ?: "%.2f".format(context.uiLocale, it) }
         put(raw)
         valueView.text = format(value)
         // стрелки и жесты чтеца прибавляют шаг к float: через несколько раз значение сходило с сетки, и Slider падал

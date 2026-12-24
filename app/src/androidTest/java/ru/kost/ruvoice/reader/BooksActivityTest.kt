@@ -63,7 +63,7 @@ class BooksActivityTest : BookScreen() {
             onView(withText("${ctx.getString(R.string.books_lose, lost)} ${ctx.getString(R.string.books_remove_text)}")).inRoot(isDialog()).check(matches(isDisplayed()))   // правок нет - о них ни слова
             onView(withText(R.string.books_remove)).inRoot(isDialog()).perform(click())
             waitFor("убрана") { store.all().map { it.title } == listOf("Туман над рекой") && rows(sc).size == 1 }
-            assertFalse("копия удалена", File(Uri.parse(a.uri).path!!).exists())
+            waitFor("копия удалена") { !File(Uri.parse(a.uri).path!!).exists() }   // следом за списком, в своем потоке
             assertTrue(File(Uri.parse(b.uri).path!!).exists())
         }
     }
@@ -215,6 +215,7 @@ class BooksActivityTest : BookScreen() {
         ActivityScenario.launch(BooksActivity::class.java).use {
             waitFor("пусто") { runCatching { onView(withId(R.id.empty)).check(matches(isDisplayed())) }.isSuccess }
             onView(withId(R.id.open)).check(matches(isDisplayed()))
+            onView(withId(R.id.books)).check { v, _ -> assertFalse("пустой список - остановка чтеца", v.isImportantForAccessibility) }
         }
     }
 

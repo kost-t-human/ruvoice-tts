@@ -773,6 +773,7 @@ class ReaderActivity : AppCompatActivity() {
         // прежней книги под заставкой нет и для чтеца; размер страницы остается
         findViewById<View>(R.id.page).visibility = if (hidden) View.INVISIBLE else View.VISIBLE
         for (v in listOf(pageNumber, findViewById(R.id.mark), findViewById(R.id.contents))) (s.uri != null && kept.doc != null).let { v.isEnabled = it; v.alpha = if (it) 1f else 0.4f }
+        pageNumber.importantForAccessibility = if (kept.doc == null) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO   // без книги он пустой
         play.isEnabled = !hidden || error == null
         findViewById<View>(R.id.state).visibility = if (hidden) View.VISIBLE else View.GONE
         if (hidden) {

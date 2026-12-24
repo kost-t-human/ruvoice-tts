@@ -606,10 +606,10 @@ class ReaderActivityTest : BookScreen() {
     /** Чтец: у ползунка подпись и проценты, жест двигает и его, и поля. */
     @Test fun goSliderByScreenReader() = reader {
         press(R.id.pageNumber)
-        val info = slider.let { main { it.accessibilityNodeProvider!!.createAccessibilityNodeInfo(0)!! } }
-        assertTrue("${info.contentDescription}", info.contentDescription.contains(str(R.string.reader_place_slider)) && info.contentDescription.contains(str(R.string.books_percent, 0).takeLast(1)))
+        val info = slider.let { main { assertNull("бегунок отдельно", it.accessibilityNodeProvider); androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(it.createAccessibilityNodeInfo()) } }
+        assertEquals(str(R.string.reader_place_slider), info.contentDescription); assertEquals(str(R.string.books_percent, slid().toInt()), info.stateDescription)
         val was = slid()
-        slider.let { main { it.accessibilityNodeProvider!!.performAction(0, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) } }
+        slider.let { main { it.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) } }
         assertTrue(slid() > was); assertEquals("${slid().toInt()}", field(R.id.goPercent))
         assertEquals(listOf(str(R.string.reader_percent), str(R.string.reader_page)), listOf(R.id.goPercent, R.id.goPage).map { dv<EditText>(it) }.map { main { it.createAccessibilityNodeInfo().hintText.toString() } })
         tapOn(withText(R.string.cancel), isDialog())

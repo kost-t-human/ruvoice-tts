@@ -20,6 +20,7 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.spoken
 import kotlin.math.roundToInt
 
 /** Цвет своей темы ([ReaderTheme.OWN]): готовые образцы и три ползунка. Сверху строка книги, какой она выйдет; сливаться цветам
@@ -72,7 +73,7 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
         s.tag = title
         v.findViewById<TextView>(R.id.title).setText(title)
         v.findViewById<TitleValue>(R.id.head).widest = value.paint.measureText(format(to))
-        s.contentDescription = ctx.getString(title); s.setLabelFormatter { format(it) }
+        s.contentDescription = ctx.getString(title); s.spoken { format(it) }
         s.valueFrom = 0f; s.valueTo = to; s.stepSize = step; s.value = 0f; value.text = format(0f)
         s.addOnChangeListener { _, x, _ ->
             value.text = format(x)

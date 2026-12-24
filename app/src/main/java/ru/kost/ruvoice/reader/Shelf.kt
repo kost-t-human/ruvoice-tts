@@ -139,6 +139,7 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
         status.isVisible = say.isNotEmpty()
         if (status.text.toString() != say) status.text = say
         val bare = n == 0 && filter.on && any
+        list.importantForAccessibility = if (n == 0) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO   // пустой список чтец называл словом "список"
         none.isVisible = bare; all.isVisible = filter.on && !bare
         if (bare) root.findViewById<TextView>(R.id.shelfNoneText).text = a.getString(R.string.shelf_none, words())
         // меню закрывается, и чтец сперва называет кнопку: сказанное раньше она перебила бы

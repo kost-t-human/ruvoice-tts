@@ -33,6 +33,15 @@ class BackboneCopyTest {
         assertArrayEquals(fresh, f.readBytes())
     }
 
+    /** Обрезанную или чужую программу ExecuTorch не отдаем библиотеке: она уронила бы процесс. */
+    @Test fun cutFileIsNotWhole() {
+        val b = java.nio.ByteBuffer.allocate(100).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply { position(4); put("ET12eh00".toByteArray()); putLong(24, 60); putLong(32, 40) }.array()
+        fun whole(x: ByteArray): Boolean { f.writeBytes(x); return SileroModels.whole(f) }
+        assertTrue(whole(b)); assertFalse("обрезан", whole(b.copyOf(99))); assertFalse("одни нули", whole(ByteArray(100))); assertFalse("пуст", whole(ByteArray(0)))
+        assertFalse("нет файла", SileroModels.whole(File(dir, "gone")))
+        File("src/full/assets/silero/backbone.pte").let { if (it.isFile) assertTrue("штатный", SileroModels.whole(it)) }
+    }
+
     @Test fun failedCopyLeavesNoTemp() {
         assertThrows(IOException::class.java) { SileroModels.refreshCopy(f, fresh.size.toLong(), stamp, Long.MAX_VALUE) { throw IOException("ENOSPC") } }
         assertEquals(listOf("backbone.pte"), dir.list()!!.toList()); assertEquals("старый", f.readText())

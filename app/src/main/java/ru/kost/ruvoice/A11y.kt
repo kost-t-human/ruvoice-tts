@@ -3,6 +3,7 @@ package ru.kost.ruvoice
 import android.app.Activity
 import android.graphics.Typeface
 import android.os.Build
+import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
@@ -17,6 +18,7 @@ import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.CompoundButton
@@ -31,6 +33,7 @@ import androidx.core.view.children
 import androidx.core.view.doOnLayout
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 
 // Помощники для TalkBack. Каждый — про то, как экран слышит незрячий: один фокус на строку,
@@ -63,6 +66,30 @@ fun View.asButton() {
             info.className = Button::class.java.name
         }
     })
+}
+
+/** Ползунок - одна остановка чтеца: название, значение словами и "больше/меньше". У Material их две: сам ползунок без значения и бегунок
+ * с непереведенным "Value", а палец на полосе мимо бегунка находил только первый. [format] - значение словами, и на экране над бегунком.
+ * Действия исполняет прежний помощник Material, у него бегунок - узел 0. */
+fun Slider.spoken(format: (Float) -> String) {
+    setLabelFormatter { format(it) }
+    val thumb = ViewCompat.getAccessibilityDelegate(this)?.getAccessibilityNodeProvider(this)
+    ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = SeekBar::class.java.name; info.stateDescription = format(value)
+            info.setRangeInfo(AccessibilityNodeInfoCompat.RangeInfoCompat(AccessibilityNodeInfoCompat.RangeInfoCompat.RANGE_TYPE_FLOAT, valueFrom, valueTo, value))
+            if (!isEnabled) return
+            info.addAction(AccessibilityActionCompat.ACTION_SET_PROGRESS)
+            if (value > valueFrom) info.addAction(AccessibilityActionCompat.ACTION_SCROLL_BACKWARD)
+            if (value < valueTo) info.addAction(AccessibilityActionCompat.ACTION_SCROLL_FORWARD)
+        }
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean =
+            if (action == AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD || action == android.R.id.accessibilityActionSetProgress)
+                thumb?.performAction(0, action, args) == true
+            else super.performAccessibilityAction(host, action, args)
+    })
+    addOnChangeListener { s, _, _ -> s.say(format(s.value)) }   // новое значение чтец говорит сам
 }
 
 /** Заголовок секции — для навигации TalkBack «по заголовкам» (на API 28+ хватает стиля Section). */
