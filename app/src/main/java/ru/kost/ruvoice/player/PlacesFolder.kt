@@ -75,7 +75,12 @@ object PlacesFolder {
     /** Прочесть чужие файлы и, если есть что, записать свой. [then] на главном потоке: изменился ли список книг. */
     fun pull(ctx: Context, then: (Boolean) -> Unit = {}): Future<*> {
         val app = ctx.applicationContext
-        return io.submit { val news = exchange(app); main.post { then(news) }; push(app) }
+        return io.submit {
+            val news = exchange(app)
+            // папка вернулась: очередь записи подошла бы через три минуты, и все это время висела бы строка "папки нет"
+            if (unread == null && unwritten != null) send(app)
+            main.post { then(news) }; push(app)
+        }
     }
     /** То же перед открытием книги: место с другого телефона нужно раньше, чем плеер возьмет здешнее. Облако может думать долго, книга
      * его не ждет. */

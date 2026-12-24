@@ -95,6 +95,7 @@ object Splitter {
         val c = next.firstOrNull() ?: return false
         val b = piece.getOrNull(n - 3)
         if (c.isLowerCase() && next.getOrNull(1).let { it == null || it !in "'’ʼ`" }) return !noCaps || b?.isLetter() != true
+        if (c in "$€£₽" && next.getOrNull(1)?.isDigit() != true) return true   // «5 млн. $»: знак при числе, фразу с него не начинают
         if (b == null || phraseEnd.containsMatchIn(piece.takeLast(9))) return false
         if (alwaysOn.containsMatchIn(piece.takeLast(5)) || b == '.' && c.isDigit()) return true
         val initial = b in "([«„“\"" || (b == '.' || b == '-' && piece.getOrNull(n - 4) == '.') && piece[n - 2].isUpperCase() && c.isUpperCase()

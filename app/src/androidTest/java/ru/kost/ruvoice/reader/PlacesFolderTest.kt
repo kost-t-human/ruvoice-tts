@@ -121,6 +121,7 @@ class PlacesFolderTest : BookScreen() {
                 tapOn(withText(R.string.places_folder_pick), isDialog())
                 waitFor("книга оттуда") { on { it.findViewById<RecyclerView>(R.id.books).adapter!!.itemCount } == 1 }; assertNull(problem()); assertEquals(mapOf("b" to 700), written())
                 docs.card(there = false); again(); waitFor("папки нет") { problem() == ctx.getString(R.string.places_folder_lost) }
+                Thread.sleep(2500)   // сорвалась и запись, она через две секунды
                 docs.card(there = true); again(); waitFor("вернулась") { problem() == null }
             }
         } finally { ins.removeMonitor(picker) }

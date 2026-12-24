@@ -1581,6 +1581,12 @@ object Normalizer {
         """длит(?:ся|ься)|длил(?:ся|ась|ось)|каждую|всю|целую|ещё|еще)\s+$""", RegexOption.IGNORE_CASE)
     // «ст. 158 ч. 2», «т. 3 ч. 1» — часть, не часы
     private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать(?:[яиею]|[её]й|ям|ях)|(?:глав|книг)(?:[аеуиы]|ой|ам|ах)|(?:том|раздел|пункт)(?:[ауеы]|ом|ов|ам|ах)?)(?!\p{L}))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*ч\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""", RegexOption.IGNORE_CASE)
+    // «ст. 105 ч. 2, 162 ч. 3» — у следующих статей метки нет
+    private val nextArticlePartRe = Regex("""(, часть \d+\s*(?:[,;]|\s[иИ](?=\s))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*[чЧ]\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""")
+    private fun articleParts(text: String): String {
+        var s = articlePartRe.replace(text, "$1, часть ")
+        while (true) { val next = nextArticlePartRe.replace(s, "$1, часть "); if (next == s) return s; s = next }
+    }
     private val headingNumBehindRe = Regex("""(?<![\p{L}])$romanNounBeforeAlt\s+$""", RegexOption.IGNORE_CASE)
     private val unitTriggerAlt = unitTriggerCase.keys.joinToString("|") { it.replace(" ", "\\s+") }
     private val unitRe = Regex(
@@ -1693,7 +1699,7 @@ object Normalizer {
         if (m.groupValues[1].any { it == ',' || it == '.' } || secondsBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.groupValues[1] + " сек" else m.value
     }
     // text — уже с раскрытыми секундами и слитыми дробями: правила ниже смотрят вокруг числа по индексам этой строки
-    private fun units(source: String) = unitSepSpaceRe.replace(seconds(articlePartRe.replace(source, "$1, часть "))) { m ->
+    private fun units(source: String) = unitSepSpaceRe.replace(seconds(articleParts(source))) { m ->
         val (left, sep, right) = m.destructured
         if (sep.isNotEmpty()) return@replace if (unitOf(left + sep + right) != null) left + sep + right else m.value
         if (right.equals("с", true) || right == "c") return@replace m.value
