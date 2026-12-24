@@ -57,7 +57,7 @@ object BookFiles {
             if (doc != null && doc.images.isEmpty()) return LoadedBook(source, content, doc, null, null, name = name)
             read = doc?.let { content to it }
         }
-        val snap = own ?: BookZip.temp("book", TMP, dir(ctx).apply { mkdirs() })
+        val snap = own ?: try { BookZip.temp("book", TMP, dir(ctx).apply { mkdirs() }) } catch (e: BookError) { if (stays && !had) release(ctx, source); throw e }
         try {
             val torn = pick != null && extract(ctx, source, pick, snap)
             val content = if (own != null || pick != null) hash(snap.inputStream(), null) else hash(input(ctx, source), snap.outputStream())

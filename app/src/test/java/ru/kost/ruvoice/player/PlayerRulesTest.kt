@@ -261,11 +261,16 @@ class PlayerRulesTest {
         val whole = doc((1..40).map { "Абзац номер $it про старую мельницу и реку." }); val cut = doc((1..10).map { "Абзац номер $it про старую мельницу и реку." })
         val read = open(emptyList(), "u", whole, "h1").entry.copy(position = whole.length * 7 / 10, readAt = 900, bookmarks = listOf(Place(6, 800, "номер 1 про")))
         fun opened(all: List<BookEntry>, d: BookDoc, content: String, damaged: Boolean) = open(all, "u", d.also { it.torn = damaged }, content, 2000)
-        val short = opened(listOf(read), cut, "h2", true)
-        assertEquals(0, short.entry.position); assertFalse(short.updated); assertEquals(setOf("h1", "h2"), short.all.map { it.content }.toSet())
-        val back = opened(short.all, whole, "h1", false)
-        assertEquals(read.position to read.bookmarks, back.entry.run { position to bookmarks }); assertEquals(listOf("u"), back.all.map { it.uri })
-        assertEquals("место уцелело - читают дальше", 100, opened(listOf(read.copy(position = 100)), cut, "h2", true).entry.position)
+        fun short(e: BookEntry, d: BookDoc = cut, damaged: Boolean = true, content: String = "h2") = PlayerRules.shortCopy(listOf(e), "u", "книга.fb2", d.also { it.torn = damaged }, content)
+        assertTrue(short(read)); assertTrue("дочитана глазами", short(read.copy(position = 0, view = read.position)))
+        assertTrue("закладка за концом", short(read.copy(position = 0, bookmarks = listOf(Place(whole.length * 8 / 10, 800, "номер 32 про")))))
+        assertFalse("цел", short(read, damaged = false)); assertFalse("тот же файл", short(read, content = "h1")); assertFalse("под другим адресом", short(read.copy(uri = "u2")))
+        assertFalse("другая книга", short(read.copy(title = "Гроза")))
+        val most = doc((1..39).map { "Абзац номер $it про старую мельницу и реку." })
+        assertFalse("короче немного - новая версия", short(read.copy(position = whole.length - 1), most))
+        assertFalse(short(read.copy(position = 100))); assertEquals("место уцелело - читают дальше", 100, opened(listOf(read.copy(position = 100)), cut, "h2", true).entry.position)
+        val back = opened(listOf(read), whole, "h3", false)
+        assertEquals("целый файл, хоть и новый", read.position to 1, back.entry.run { position to bookmarks.size })
     }
 
     @Test fun updatedTwice() {

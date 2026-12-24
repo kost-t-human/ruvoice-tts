@@ -217,15 +217,11 @@ object PlayerRules {
      * книги, если название и автор прежние, а у файла без своего названия - если в тексте нашлись слова хоть одного места
      * (главу дописали в "1.txt"); иначе другая книга, а прежняя ждет своего файла ([shelve]). Новую версию мог раньше открыть
      * другой телефон: тогда запись о ней уже есть, и прежняя с ней сливается.
-     * Место прежней за концом обрезка ([BookDoc.torn], копирование оборвали) - не новая версия: прежняя ждет целого файла со
-     * своим местом. */
+     * Обрезок ([shortCopy]) сюда не доходит. */
     fun open(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, untitled: String, content: String, now: Long): Opening {
         val known = known(all, uri, content, now)
         val here = all.firstOrNull { it.uri == uri && it.content != content }
-        // название из имени файла о книге не говорит: "1.txt" бывает у любой
-        val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        val same = here != null && !(doc.torn && maxOf(here.position, here.view) >= doc.length) && if (named) plain(here.title) == plain(doc.title) && plain(here.author) == plain(doc.author)
-            else anchors(here, doc).keys.any { telling(it.words) }
+        val same = here != null && sameBook(here, doc, file)
         val title = doc.title.ifBlank { untitled }
         val moved = if (same) rebase(here!!, doc, other = true) else null
         val old = if (moved == null) known else if (known == null) moved
@@ -238,6 +234,18 @@ object PlayerRules {
         return Opening(if (here == null || same) rest else shelve(rest, here, now), e,
             all.filter { it.content == content && it.uri != uri }.map { it.uri }, same && !blank(here!!), here.takeIf { same })
     }
+    /** Файл [doc] - та же книга, что [e]. */
+    private fun sameBook(e: BookEntry, doc: BookDoc, file: String): Boolean {
+        // название из имени файла о книге не говорит: "1.txt" бывает у любой
+        val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
+        return if (named) plain(e.title) == plain(doc.title) && plain(e.author) == plain(doc.author) else anchors(e, doc).keys.any { telling(it.words) }
+    }
+    /** Поверх книги [uri] скопировали ее же файл, но не весь ([BookDoc.torn]), и место или закладки остались за его концом: обрезок не
+     * открывать, запись с ними ждет целого файла, прежнего или нового. Файл короче немного - это новая версия, пусть и битая. */
+    fun shortCopy(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, content: String) = doc.torn && all.any { e ->
+        e.uri == uri && e.content != content && far(e) >= doc.length && doc.length < maxOf(e.length, far(e)) * 9L / 10 && sameBook(e, doc, file) }
+    /** Самое дальнее, что в книге отмечено. */
+    private fun far(e: BookEntry) = maxOf(e.position, e.view, (e.places + e.bookmarks).maxOfOrNull { it.offset } ?: 0)
     /** Столько букв подряд в чужой книге не совпадут: "Глава первая" есть у многих. */
     private const val OWN_WORDS = 20
     private fun telling(words: String) = words.count { it.isLetter() } >= OWN_WORDS
@@ -457,7 +465,7 @@ object PlayerRules {
      * его концом. [cut] - процесс, где разбирался PDF, умер; в кеше обрезка нет, откроют снова - прочтется. Потеряли бы один
      * непрочитанный конец - открываем: PDF, на котором разбор падает всегда, иначе закрыла бы и правка разбора, от которой текст стал короче. */
     fun torn(all: List<BookEntry>, content: String, length: Int, damaged: Boolean, cut: Boolean) = content.isNotEmpty() && (damaged || cut) && all.any { e ->
-        e.content == content && length < e.length && (length < e.length * 9L / 10 || cut && maxOf(e.position, e.view, (e.places + e.bookmarks).maxOfOrNull { it.offset } ?: 0) >= length) }
+        e.content == content && length < e.length && (length < e.length * 9L / 10 || cut && far(e) >= length) }
 
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
      * открытой в плеере: место у нее держит он. */

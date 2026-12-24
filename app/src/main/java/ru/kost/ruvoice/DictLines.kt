@@ -89,8 +89,8 @@ object DictLines {
         return Triple(key, value, isRegex)
     }
 
-    /** Regex, в котором нет « = »: по нему строку списка режут на ключ и замену. */
-    private fun uncut(regex: String) = Regex(" =(?= )").replace(regex) { m ->
+    /** Regex, в котором нет « = », и в конце « =» тоже: по нему строку списка режут на ключ и замену. */
+    private fun uncut(regex: String) = Regex(" =(?= |$)").replace(regex) { m ->
         // внутри \Q...\E обратная черта - просто знак
         val quoted = regex.lastIndexOf("\\Q", m.range.first).let { it >= 0 && regex.lastIndexOf("\\E", m.range.first) < it }
         if (quoted) " \\E\\=\\Q" else " \\="

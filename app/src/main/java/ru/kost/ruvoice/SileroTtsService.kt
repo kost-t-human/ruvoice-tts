@@ -301,7 +301,8 @@ class SileroTtsService : TextToSpeechService() {
     // Выгрузка на отдельном потоке: release() и synthesize() делят монитор models, поэтому
     // release() просто дождётся текущего forward, а не заблокирует main на его время.
     private val unload = Runnable {
-        Thread { if (models.releaseIfIdle()) { english.release(); EnglishProxy.releaseForeign(false); note("модели выгружены по простою") } }.start()
+        // этот сервис уже закрыт, а новый читает - модель его
+        Thread { if (synchronized(models) { births.get() == born && models.releaseIfIdle() }) { english.release(); EnglishProxy.releaseForeign(false); note("модели выгружены по простою") } }.start()
     }
     private val english: EnglishProxy by lazy { EnglishProxy.shared(this) }
 
@@ -400,13 +401,13 @@ class SileroTtsService : TextToSpeechService() {
         // При погасшем экране снимать нельзя: поднять обратно система уже не даст, а после паузы
         // чтение продолжат в том же фоне. Ждём, пока на телефон посмотрят.
         // При работающем экранном чтеце не снимаем вовсе (srHold): выгруженный процесс — секунды тишины на каждой фразе.
-        if (screenOff() || srHold()) handler.postDelayed(fgOff, FG_IDLE_MS) else leaveForeground()
+        if (!gone && (screenOff() || srHold())) handler.postDelayed(fgOff, FG_IDLE_MS) else leaveForeground()
     }
 
     private fun scheduleUnload() {
         handler.removeCallbacks(unload)
         handler.removeCallbacks(fgOff)
-        handler.postDelayed(fgOff, FG_IDLE_MS)
+        if (!gone) handler.postDelayed(fgOff, FG_IDLE_MS)
         // «Не выгружать, пока работает экранный чтец» важнее общей выгрузки по простою: первая фраза
         // TalkBack после паузы иначе ждёт загрузки модели
         if (srHold()) { models.resident = true; return }
@@ -416,9 +417,11 @@ class SileroTtsService : TextToSpeechService() {
 
     /** Который по счету экземпляр сервиса в процессе. */
     private var born = 0
+    /** Сервис закрыли: начатая фраза еще договаривает и ставит таймеры ([scheduleUnload]). */
+    @Volatile private var gone = false
     /** Выгрузка в фоне: монитор модели занят всю ее загрузку, замок клиентов других движков - прогревом до ответа на главном потоке.
      * Сервис за это время могли поднять снова - тогда модель и клиенты уже его. */
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool)
+    override fun onDestroy() { gone = true; handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool)
         Thread { if (synchronized(models) { births.get() == born && models.releaseIfIdle() } && births.get() == born) { english.release(); EnglishProxy.releaseForeign(false) } }.start(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage

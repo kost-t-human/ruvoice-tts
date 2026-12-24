@@ -95,7 +95,12 @@ class DictLinesTest {
         // « = » внутри ключа строку не разрезает: что записали, то и прочли
         for ((key, text) in listOf("a = b" to "a = b", "a = = b" to "a = = b", """\Qa = b\E""" to "a = b", """\Qa. = = b\E = c""" to "a. = = b = c", "x[ = ]y" to "x=y", "(?<= = )z" to null)) {
             val (k, value, regex) = DictLines.parseReplace(DictLines.formatReplace(key, "c = d", true))!!
-            assertTrue(regex); assertEquals(key, "c = d", value); if (text != null) assertTrue(k, Regex(k).matches(text)) else assertEquals("a = !", Regex(k).replace("a = z", "!"))
+            assertTrue(regex); assertEquals(key, "c = d", value); assertEquals(key, "", DictLines.parseReplace(DictLines.formatReplace(key, "", true))!!.second); if (text != null) assertTrue(k, Regex(k).matches(text)) else assertEquals("a = !", Regex(k).replace("a = z", "!"))
+        }
+        // пустая замена и знак в самом конце ключа
+        for (key in listOf("""\s+(?=,)""", """(?<=\d)\s(?=\d)""", "a=b", "a =", """\Qa =\E""")) for (value in listOf("", "икс равно")) for (line in DictLines.formatReplace(key, value, true).let { listOf(it, it.trim()) }) {
+            val (k, v, regex) = DictLines.parseReplace(line)!!
+            assertTrue(regex); assertEquals(line, value, v); assertEquals(line, Regex(key).replace("1 2 , a = a=b", "!"), Regex(k).replace("1 2 , a = a=b", "!"))
         }
     }
 

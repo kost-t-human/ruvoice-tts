@@ -493,7 +493,8 @@ class Replacements private constructor(private val rules: List<Rule>, private va
          * первый «=». Пустые, #-строки (кроме «##» — экранированной решётки Демагога) и строки
          * без разделителя — null. */
         fun split(line: String): Pair<String, String>? {
-            val t = line.trim()
+            // regex с пустой заменой: пробел после знака срезан вместе с хвостом строки
+            val t = line.trim().let { if (it.startsWith("~") && it.endsWith(" =")) "$it " else it }
             if (t.isEmpty() || (t.startsWith("#") && !t.startsWith("##"))) return null
             val sep = if (t.startsWith("~") && t.contains(" = ")) " = " else "="
             val i = t.indexOf(sep)
