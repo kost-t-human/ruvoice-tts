@@ -31,6 +31,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.BookSynth.Companion.failure
+import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Signs
 
 /** Колбэки идут с потока вывода (THREAD_PRIORITY_URGENT_AUDIO) под замком плеера, onError и с потока синтеза, onEnd и
@@ -83,19 +84,19 @@ class LoopStats {
  * Переход мимо ленты и refresh - новая сессия со своей лентой и потоками; старая гаснет сама.
  * Звук, фокус и позиция в BookStore - у хозяина (сервиса); здесь [volume], команды и [heardOffset].
  * [edits]: правки произношения книги, читаются на каждый абзац (refresh() после правки). [ownVoice]: свой голос книги, "" - нет.
- * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). [signs]: выбор книги для "10:10", математики и ходов. [lists]: списки вместо включенных. */
+ * [skips]: что не читать. [leadIn]: тишина перед первым звуком ([PlayerRules.leadIn]). [signs]: выбор книги для "10:10", математики и ходов. [lists]: списки вместо включенных. [ours]: проба голоса RuVoice, другой движок не читает. */
 class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: PlayerPrefs,
                  private val edits: () -> List<ParaEdit>, private val listener: SpeechListener,
                  private val capacityMs: Int = 45000,
                  private val ownVoice: () -> String = { "" }, private val signs: () -> Signs = { Signs() }, private val skips: () -> List<SkipRule> = { emptyList() },
-                 private val leadIn: () -> Int = { prefs.leadIn }, lists: Lists? = null) {
+                 private val leadIn: () -> Int = { prefs.leadIn }, lists: Lists? = null, private val ours: Boolean = false) {
     private val app = ctx.applicationContext
     private val engine = Prefs(app)
     /** Своя тройка книги; ударения считает общая с сервисом (SileroModels.player). */
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, signs = signs, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null)
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, signs = signs, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null, ours = ours)
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()
@@ -373,10 +374,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             testBeforeLoad?.invoke()
             val name = voice() ?: Voices.currentName(app) ?: return@Thread
             // списки замен разбираются секунды, их ждет первая же фраза; вторым потоком, как SileroTtsService.warmUp
-            Thread({ runCatching { val lang = Speaker.lang(name, Voices.packs(app)); engine.userDict(lang); engine.replacements(lang) }
+            val other = if (ours) null else EnglishProxy.reader(app, engine); val lang = Speaker.lang(name, Voices.packs(app))
+            Thread({ runCatching { engine.userDict(lang); if (other == null) engine.replacements(lang) else { engine.ownReplacements(lang); engine.systemReplacements(lang) } }
                 .onFailure { Log.w(SileroModels.TAG, "плеер: прогрев списков", it) } }, "player-dicts").start()
             val pack = Voices.packOf(app, name)
-            models.ensureLoaded(pack)
+            // читает другой движок: от нас только ударения, а его самого будим заранее
+            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).warm(other.pkg, engine.fgVoice, engine.fgWarm) } }, "player-other").start()
             // ударениям могло не хватить памяти, а тройка книги уже загружена: выгрузка по простою нужна и ей
             try { SileroModels.shared(app).ensureStress(pack) } finally { scheduleUnload() }
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть тройка читалки, ее речь не должна пропасть с процессом
@@ -393,7 +396,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private fun voice(): String? {
         val own = ownVoice(); val books = prefs.voice; val wanted = own.ifEmpty { books }
         val v = PlayerRules.voice(own, books) { Voices.known(app, it) }
-        otherVoice = if (wanted.isEmpty() || v == wanted) null else v ?: Voices.currentName(app)
+        otherVoice = if (wanted.isEmpty() || v == wanted || engine.fgOn && !ours) null else v ?: Voices.currentName(app)
         return v
     }
 
@@ -969,7 +972,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 val wait = unloadDelay(SystemClock.elapsedRealtime(), models.lastUseAt, idle)
                 if (wait > 0) handler.postDelayed(this, wait)
                 else Thread {
-                    if (models.releaseIfIdle(idle)) { EnglishProxy.player(app).release(); SileroTtsService.note("плеер: модели выгружены по простою") }
+                    if (models.releaseIfIdle(idle)) { EnglishProxy.releasePlayer(app); SileroTtsService.note("плеер: модели выгружены по простою") }
                 }.start()
             }
         }

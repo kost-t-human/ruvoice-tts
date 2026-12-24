@@ -132,7 +132,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         } finally {
             pool.shutdown(); now = null
             models.unhold(); SpeechLoop.unloadLater(app, engine)
-            if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
+            if (!PlayerService.opened) EnglishProxy.releasePlayer(app)   // как после закрытия книги
             SileroTtsService.note("звук впрок: посчитано абзацев $made, готово ${Ahead.total(root).let { "${it.ms / 60_000} мин, ${it.bytes shr 20} МБ" }}")
         }
     }

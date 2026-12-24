@@ -135,7 +135,7 @@ object SpanSay {
         return Normalizer.cardinal(n, feminine = k in femaleUnits) + " " + Normalizer.plural(n, w)
     }
 
-    private fun time(h: Int, m: Int?): String {
+    internal fun time(h: Int, m: Int?): String {
         val hh = Normalizer.cardinal(h.toLong()) + " " + Normalizer.plural(h.toLong(), Triple("час", "часа", "часов"))
         if (m == null || m == 0) return hh
         return hh + " " + Normalizer.cardinal(m.toLong(), feminine = true) + " " + Normalizer.plural(m.toLong(), Triple("минута", "минуты", "минут"))

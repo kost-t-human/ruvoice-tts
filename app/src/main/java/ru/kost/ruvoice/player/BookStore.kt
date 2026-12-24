@@ -3,6 +3,7 @@ package ru.kost.ruvoice.player
 import android.annotation.SuppressLint
 import ru.kost.ruvoice.text.Signs
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -20,6 +21,8 @@ data class ParaEdit(val paraStart: Int, val from: Int, val to: Int, val replacem
     fun fits(paraText: String) = word.isEmpty() || paraText.startsWith(word, from)
     /** Правка "только в этой книге": каждое место, где стоит [word] (строчными), их находит [ru.kost.ruvoice.reader.Pronounce.at]. */
     val whole get() = paraStart == BOOK
+    /** Одна ли это правка: как читать - не в счет. */
+    val key get() = if (replacement.isEmpty()) this else copy(replacement = "")
     companion object {
         /** Вместо paraStart у правки всей книги. */
         const val BOOK = -1
@@ -79,7 +82,13 @@ data class BookEntry(
     val signs: Signs = Signs(),
     /** Взять правки из прошлого тома серии уже предлагали: дальше только пункт меню. */
     val offered: Boolean = false,
-)
+    /** Когда человек менял правки и "не читать" и что из них снял ([Fixes.at]); ставит [BookStore.update]. */
+    val editsAt: Map<ParaEdit, Long> = emptyMap(),
+    val skipsAt: Map<SkipRule, Long> = emptyMap(),
+) {
+    fun edits() = Fixes(edits.associateBy { it.key }, editsAt)
+    fun skips() = Fixes(skips.associateWith { it }, skipsAt)
+}
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. У закладки - и заметка человека, [noteAt] - когда ее
  * правили, 0 - никогда. Прежняя версия этих двух в файле не видит. */
 data class Place(val offset: Int, val at: Long, val words: String, val note: String = "", val noteAt: Long = 0) {
@@ -111,9 +120,9 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     fun get(uri: String): BookEntry? = synchronized(lock) { load()?.books?.firstOrNull { it.uri == uri } }
     fun put(e: BookEntry) = edit { l -> l.filter { it.uri != e.uri } + e }
     /** Прочесть и записать под одним замком: плеер меняет место, экран книги правки. Нет такой книги - ничего. */
-    fun update(uri: String, change: (BookEntry) -> BookEntry) = edit { l -> l.firstOrNull { it.uri == uri }?.let { e -> l.filter { it.uri != uri } + change(e) } ?: l }
+    fun update(uri: String, now: Long = System.currentTimeMillis(), change: (BookEntry) -> BookEntry) = edit { l -> l.firstOrNull { it.uri == uri }?.let { e -> l.filter { it.uri != uri } + PlayerRules.timed(e, change(e), now) } ?: l }
     /** То же для книги, открытой как [open]: записи нет - заводится ([PlayerRules.change]). */
-    fun update(open: BookEntry, change: (BookEntry) -> BookEntry) = edit { PlayerRules.change(it, open, change) }
+    fun update(open: BookEntry, change: (BookEntry) -> BookEntry) = edit { PlayerRules.change(it, open) { e -> PlayerRules.timed(e, change(e), System.currentTimeMillis()) } }
     /** Человек убрал книгу из списка. */
     fun remove(uri: String, now: Long = System.currentTimeMillis()) = remove(setOf(uri), now)
     /** То же с несколькими, одной записью: пропадут все или, если место на диске кончилось, ни одна. */
@@ -143,7 +152,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места, закладки и отметку "дочитана" он не держит. */
     fun touched(list: List<BookEntry>): Set<String> {
         val old = all()
-        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt, offered = a.offered) }.mapTo(HashSet()) { it.first.uri }
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt, offered = a.offered, editsAt = a.editsAt, skipsAt = a.skipsAt) }.mapTo(HashSet()) { it.first.uri }
     }
 
     /** Какой файл лежит под именем: после каждой записи он новый. null - файла нет или узнать нельзя (Android до 8). */
@@ -203,8 +212,9 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             .put("places", JSONArray(e.places.map(::toJson))).put("bookmarks", JSONArray(e.bookmarks.map(::toJson)))
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
             .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt).put("timer", e.timer)
-            .put("skips", JSONArray(e.skips.map { when (it) { is SkipRule.Line -> "=" + it.text; is SkipRule.Brackets -> if (it.square) "[" else "(" } }))
-            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true) }
+            .put("skips", JSONArray(e.skips.map(::text)))
+            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true)
+                if (e.editsAt.isNotEmpty()) put("editsAt", JSONArray(e.editsAt.map { (k, t) -> JSONArray().put(k.paraStart).put(k.from).put(k.to).put(k.word).put(t) })); if (e.skipsAt.isNotEmpty()) put("skipsAt", JSONArray(e.skipsAt.map { (k, t) -> JSONArray().put(text(k)).put(t) })) }
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words).apply { if (p.note.isNotEmpty() || p.noteAt > 0) put(p.note).put(p.noteAt) }
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2), (a.opt(3) as? String).orEmpty().take(Place.MAX_NOTE), a.optLong(4).coerceIn(0, now)).takeIf { it.offset >= 0 }
         private fun places(a: JSONArray?, now: Long) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { place(a.getJSONArray(it), now) }
@@ -234,7 +244,12 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             // раньше знали одно: ходы шахматной книги не читать; прежние версии видят это и сейчас
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
             offered = o.optBoolean("offered"),
+            editsAt = times(o.optJSONArray("editsAt"), now, 4) { ParaEdit(it.getInt(0), it.getInt(1), it.getInt(2), "", it.getString(3)) }, skipsAt = times(o.optJSONArray("skipsAt"), now, 1) { skip(it.getString(0)) },
         )
+        /** Время правок: оно в строке [at]-м. Битая строка пропускается одна: книга с местом важнее. */
+        private fun <K : Any> times(a: JSONArray?, now: Long, at: Int, key: (JSONArray) -> K?): Map<K, Long> = (0 until (a?.length() ?: 0)).mapNotNull {
+            try { val r = a!!.getJSONArray(it); val t = r.getLong(at).coerceAtMost(now); if (t > 0) key(r)?.let { k -> k to t } else null } catch (e: JSONException) { null } }.toMap()
+        private fun text(r: SkipRule) = when (r) { is SkipRule.Line -> "=" + r.text; is SkipRule.Brackets -> if (r.square) "[" else "(" }
         /** Правило неизвестного вида (файл новой версии) - пропустить. */
         private fun skip(s: String): SkipRule? = when { s == "(" -> SkipRule.Brackets(false); s == "[" -> SkipRule.Brackets(true); s.startsWith("=") && s.drop(1).isNotBlank() -> SkipRule.Line(s.drop(1)); else -> null }
     }

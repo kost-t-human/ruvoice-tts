@@ -94,7 +94,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             if (!keep) place.clean()
             pool.shutdown()
             models.unhold(); SpeechLoop.unloadLater(app, engine)
-            if (!PlayerService.opened) EnglishProxy.player(app).release()   // как после закрытия книги
+            if (!PlayerService.opened) EnglishProxy.releasePlayer(app)   // как после закрытия книги
             SileroTtsService.note("запись: файлов $files, не прочитано предложений $skipped, звук ${stats.audioMs} мс, синтез ${stats.synthMs} мс, всего ${SystemClock.elapsedRealtime() - t} мс")
         }
     }

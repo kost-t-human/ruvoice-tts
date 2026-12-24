@@ -218,6 +218,7 @@ object Normalizer {
     // Только одиночная гласная между дефисами или в конце («по-обезьяньи» не трогаем); согласные («Р-р-р») — нет:
     // слитно звучит не лучше (проверено на слух 03.12.2026). «і», «ї», «є» — для украинского и белорусского («Ні-і-і»).
     private val stretchRe = Regex("""([аеёиоуыэюяіїє])(?:-\1)+(?:-(?=\p{L})|(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    private const val EAST = "【】「」『』《》"; private const val OURS = "[]«»«»«»"
     /** [mathMinus] — минус «−» в пробелах оставить знаком ([TextLayer.mathMinus]), тире делать только из дефиса. */
     fun punctuation(text: String, rules: Rules = Rules(), mathMinus: Boolean = false): String {
         if (!rules.on("punct")) return text
@@ -227,6 +228,8 @@ object Normalizer {
             val compound = morph?.let { mo -> mo.tags(b.lowercase()) != 0 && mo.tags((a + b).lowercase()) == 0 } == true
             if (a.lowercase() in hyphenPrefixes || b.lowercase() in hyphenParticles || compound) "$a-$b" else a + b
         } else text
+        // восточные скобки и кавычки - как свои: пауза на вставке, граница реплики. С symbol_names их назовет symbols()
+        if (!rules.on("symbol_names") && s.any { it in EAST }) s = s.map { c -> EAST.indexOf(c).let { if (it < 0) c else OURS[it] } }.joinToString("")
         if ('_' in s) s = spacedLettersRe.replace(s) { it.value.replace("_", "") }
         s = spacedWordRe.replace(s) { joinSpaced(it.value) }
         if (s.any { it in "-–—" }) s = outsideUrls(s) { dashGluedRe.replace(dashOpenRe.replace(it, "– "), " – ") }
@@ -4362,7 +4365,7 @@ object Normalizer {
     // всё как раньше (review t17 round2 п.1).
     // Abbrev до latin(): latin() лоуэркейсит текст, а аббревиатуры узнаются по КАПСУ.
     fun prepare(text: String, allowed: String, rules: Rules = Rules()): String =
-        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark(if (rules.on("homoglyphs")) oldLetters(text) else text, rules), rules), rules), rules), rules), rules), allowed, rules)
+        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark(if (rules.on("homoglyphs")) oldEnds(oldLetters(text)) else text, rules), rules), rules), rules), rules), rules), allowed, rules)
 
     // Старая орфография и украинские слова в русском тексте: «вѣра», «міръ», «Ѳедоръ», «Січ». Этих букв у модели нет, и они выпадали:
     // «вра», «мр». Твёрдый знак в конце слова немой. Кириллическая «І» в римском числе («ХІV», «І съезд») остаётся.
@@ -4376,6 +4379,25 @@ object Normalizer {
         if (romanLike.matches(m.value)) m.value
         else if (m.value == "ґ") (if (text.getOrNull(m.range.first - 1)?.isDigit() == true && text.getOrNull(m.range.last + 1)?.isDigit() == true) "×" else " ")
         else (if ('+' in m.value) m.value else mutedHardRe.replace(m.value, "")).map { c -> OLD.indexOf(c).let { if (it < 0) c else NEW[it] } }.joinToString("")
+    }
+
+    // Старые окончания: «краснаго», «синяго», «находящагося» модель читала через «г». Меняем, если вышло известное прилагательное, а самого
+    // слова в таблице нет («благо», «имаго»), или суффикс сам за себя говорит. С заглавной бывают фамилии и города («Живаго», «Чикаго»):
+    // там только такой суффикс и [oldNames]
+    private val oldEndRe = Regex("(?<![\\p{L}+])(\\p{L}{2,})([ая])го(?=(?:ся)?(?![\\p{L}+]))", RegexOption.IGNORE_CASE)
+    private val oldNames = setOf("свят", "велик", "вышн")
+    private fun oldEnds(text: String): String = if (!oldEndRe.containsMatchIn(text)) text else oldEndRe.replace(text) { m ->
+        val stem = m.groupValues[1]; val low = stem.lowercase(); val mo = morph
+        val sure = low.last() in "шщ" || low.endsWith("ск") || low.endsWith("нн")
+        fun known(end: String) = mo != null && Case.GEN in Morph.adjCases(mo.tags(low + end), Gender.M, false)
+        val end = when {
+            stem[0].isUpperCase() && !sure && low !in oldNames || mo != null && mo.tags(m.value) != 0 -> null
+            m.groupValues[2].equals("а", true) && known("ого") -> "о"
+            known("его") -> "е"
+            sure -> if (low.last() in "шщ") "е" else "о"
+            else -> null
+        } ?: return@replace m.value
+        stem + (if (m.groupValues[2][0].isUpperCase()) end.uppercase() else end) + m.value.takeLast(2)
     }
 
     // Пометка картинки от AlReaderX «(- Иллюстрация -)»: с дефисами вокруг модель на быстром темпе комкала слово

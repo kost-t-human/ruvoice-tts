@@ -59,6 +59,10 @@ abstract class PageFragment(layout: Int) : Fragment(layout) {
      * настроек, чтобы в файл попали несохранённые правки текущей (видимой) вкладки. */
     fun saveNow() { if (sameProfile()) view?.let { save(it) } }
 
+    /** Поле сменили: записать, не дожидаясь ухода с вкладки. Книга, которая сейчас читается, перейдет на новое сама (PlayerService). */
+    protected fun saveSoon(ms: Long = 300) { view?.run { removeCallbacks(late); postDelayed(late, ms) } }
+    private val late = Runnable { if (isResumed) saveNow() }
+
     protected fun EditText.str() = text.toString()
 }
 
@@ -130,6 +134,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
      * тот, которым сейчас читается, но в prefs он не пишется, пока голос не выберут сами, — вернули пак,
      * и профиль снова читает своим голосом. */
     private var voiceKept = false
+    private var foreign: ForeignBlock? = null
+    override fun onDestroyView() { foreign = null; super.onDestroyView() }
 
     override fun load(v: View) {
         // lite без пака: голосов нет — пустые выпадашки, кнопки ниже ничего не делают.
@@ -157,11 +163,13 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             // голос прямой речи другого движка не трогаем: сервис читает реплики основным (takeIf по паку),
             // вернули движок — прямая речь снова своим голосом
             voiceKept = false; voiceView.missing(null, ""); picked?.let { voiceView.bound(it) }
+            saveSoon(0)
         }
-        v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)])
+        v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)]).setOnItemClickListener { _, _, _, _ -> saveSoon(0) }
         v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, R.string.quote_rate, to = SileroTtsService.SR_MAX_RATE)
         v.rateSlider(R.id.pitch, R.id.pitchValue, prefs.pitch, R.string.quote_pitch)
         v.rateSlider(R.id.volume, R.id.volumeValue, prefs.volume, R.string.volume, to = 3f)
+        for (id in listOf(R.id.rate, R.id.pitch, R.id.volume)) v.findViewById<Slider>(id).addOnChangeListener { _, _, _ -> saveSoon() }
         v.findViewById<Button>(R.id.sysTtsSettings).setOnClickListener { requireContext().openSysTtsSettings(v) }
         v.findViewById<TextView>(R.id.setupHelp).apply {
             paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG // иначе сливается с подписями ниже
@@ -169,6 +177,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
         }
         val previewText = v.findViewById<EditText>(R.id.previewText)
         if (previewText.text.isEmpty()) previewText.setText(prefs.previewText.ifEmpty { getString(R.string.preview_text) })
+
+        foreign = ForeignBlock(this, prefs, v.findViewById(R.id.foreignBox)) { on -> if (!voiceKept) voiceView.missing(null, ""); if (on) voiceView.helper(getString(R.string.fe_spare)) else if (!voiceKept) nameOf(voiceView.str())?.let { voiceView.bound(it) } }
 
         v.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         v.findViewById<Button>(R.id.preview).setOnClickListener { btn ->
@@ -216,9 +226,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             getString(R.string.sys_values, read("tts_default_rate"), read("tts_default_pitch"))
         // привязку могли поменять на вкладке «Профили» — подпись под голосом заново
         val voiceView = view?.findViewById<TextView>(R.id.voice) ?: return
-        if (voiceKept) return
-        voiceView.missing(null, "")
-        nameOf(voiceView.str())?.let { voiceView.bound(it) }
+        if (!voiceKept) { voiceView.missing(null, ""); nameOf(voiceView.str())?.let { voiceView.bound(it) } }
+        foreign?.refresh()   // и с экрана остальных настроек движка
     }
 
 }
@@ -237,6 +246,8 @@ class PausesFragment : PageFragment(R.layout.fragment_pauses) {
             minutes.visibility = if (isChecked) View.VISIBLE else View.GONE
             setOnCheckedChangeListener { _, on -> minutes.visibility = if (on) View.VISIBLE else View.GONE }
         }
+        // число набирают по цифре: пишем, когда набор кончился
+        for (id in listOf(R.id.pauseSentence, R.id.pauseParagraph, R.id.pauseComma, R.id.pauseDash)) v.findViewById<EditText>(id).doAfterTextChanged { saveSoon(1200) }
         // «Не выгружать, пока работает экранный чтец» — то же правило, что в «Чтение с экрана»: пишем сразу,
         // save() его не трогает — иначе старое значение вкладки затёрло бы правку с экрана правил
         v.findViewById<MaterialSwitch>(R.id.srKeepLoaded).apply { isChecked = Rules(prefs.rulesOff).on("sr_keep_loaded") }.setOnCheckedChangeListener { sw, on -> if (sw.tag !== SYNC) prefs.setRule("sr_keep_loaded", on) }
@@ -626,17 +637,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             .show()
     }
 
-    /** Строка выбора без тумблера («Движок…», «Голос…»): для TalkBack — кнопка с названием и значением.
-     * Подпись со значением — живая область: сменили движок или голос, ждём список — чтец скажет сам,
-     * фокус остаётся на строке. */
-    private fun pickerRow(inflater: LayoutInflater, parent: LinearLayout, title: Int, pickLabel: Int): View =
-        inflater.inflate(R.layout.item_picker, parent, false).apply {
-            findViewById<TextView>(R.id.title).setText(title)
-            ViewCompat.setAccessibilityLiveRegion(findViewById(R.id.hint), ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
-            asButton()
-            clickLabel(getString(pickLabel))
-        }
-
     private fun message(title: Int, text: String) =
         MaterialAlertDialogBuilder(requireContext()).setTitle(title).setMessage(text).setPositiveButton(R.string.close, null).show()
 
@@ -689,13 +689,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         }
         return row
     }
-
-    /** Пункт списка голосов словами, без «·» и без технического имени целиком: «Английский (США), голос iol,
-     * нужен интернет». Имя вида en-us-x-iol-local TalkBack читал бы по кускам. */
-    private fun voiceLabel(v: EnglishProxy.VoiceInfo): String =
-        listOfNotNull(EnglishProxy.voiceTitle(v.name, v.locale, requireContext().uiLocale, getString(R.string.en_voice_word)),
-            getString(R.string.en_voice_network).takeIf { v.network },
-            getString(R.string.en_voice_not_installed).takeIf { !v.installed }).joinToString(", ")
 
     /** Есть ли у выбранного движка офлайн-голос для английского: null — ещё не знаем. */
     @Volatile private var offline: Boolean? = null
@@ -811,10 +804,29 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
     }
 }
 
+/** Строка выбора без тумблера («Движок…», «Голос…»): для TalkBack — кнопка с названием и значением.
+ * Подпись со значением — живая область: сменили движок или голос, ждём список — чтец скажет сам,
+ * фокус остаётся на строке. */
+internal fun Fragment.pickerRow(inflater: LayoutInflater, parent: LinearLayout, title: Int, pickLabel: Int): View =
+    inflater.inflate(R.layout.item_picker, parent, false).apply {
+        findViewById<TextView>(R.id.title).setText(title)
+        ViewCompat.setAccessibilityLiveRegion(findViewById(R.id.hint), ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        asButton()
+        clickLabel(getString(pickLabel))
+    }
+
+/** Пункт списка голосов словами, без «·» и без технического имени целиком: «Английский (США), голос iol,
+ * нужен интернет». Имя вида en-us-x-iol-local TalkBack читал бы по кускам. */
+internal fun Fragment.voiceLabel(v: EnglishProxy.VoiceInfo): String =
+    listOfNotNull(EnglishProxy.voiceTitle(v.name, v.locale, requireContext().uiLocale, getString(R.string.en_voice_word)),
+        getString(R.string.en_voice_network).takeIf { v.network },
+        getString(R.string.en_voice_not_installed).takeIf { !v.installed }).joinToString(", ")
+
 /** Образец английского голоса в окне выбора: свой клиент к движку [pkg], пункт 0 — «по умолчанию»
  * (офлайн-голос, как у сервиса), остальные — [voices] по порядку. Темп и громкость — поправки для английского. */
-private class EnglishSample(private val ctx: android.content.Context, pkg: String, private val voices: List<EnglishProxy.VoiceInfo>,
-                            private val rate: Float, private val pitch: Float, private val volume: Float) {
+internal class EnglishSample(private val ctx: android.content.Context, pkg: String, private val voices: List<EnglishProxy.VoiceInfo>,
+                            private val rate: Float, private val pitch: Float, private val volume: Float,
+                            private val locale: Locale = Locale.US, private val text: String = ctx.getString(R.string.en_voice_sample)) {
     private var ready = false
     private var pending: Int? = null
     private val tts: android.speech.tts.TextToSpeech = android.speech.tts.TextToSpeech(ctx, { status ->
@@ -825,13 +837,13 @@ private class EnglishSample(private val ctx: android.content.Context, pkg: Strin
     fun play(item: Int) {
         if (!ready) { pending = item; return }
         val all = runCatching { tts.voices }.getOrNull().orEmpty()
-        val info = if (item == 0) EnglishProxy.pickOffline(voices, Locale.US) else voices.getOrNull(item - 1)
+        val info = if (item == 0) EnglishProxy.pickOffline(voices, locale) else voices.getOrNull(item - 1)
         val voice = all.firstOrNull { it.name == info?.name }
-        if (voice != null) tts.voice = voice else tts.language = Locale.US
+        if (voice != null) tts.voice = voice else tts.language = locale
         tts.setSpeechRate(rate)
         tts.setPitch(pitch)
         val params = Bundle().apply { putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceAtMost(1f)) }
-        tts.speak(ctx.getString(R.string.en_voice_sample), android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "sample")
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "sample")
     }
 
     fun release() { runCatching { tts.stop(); tts.shutdown() } }

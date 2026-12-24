@@ -50,7 +50,7 @@ class ChapterLayoutDeviceTest {
     }
 
     @Test fun hyphenationWorks() {
-        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        assumeTrue(Hyphens.rules("ru") != null)
         prefs.hyphenation = Hyphenation.NORMAL; prefs.justify = false
         val long = List(40) { "достопримечательностями" }.joinToString(" ")
         val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, long, emptyList(), emptyList(), 0)))), emptyMap(), null)
@@ -206,6 +206,21 @@ class ChapterLayoutDeviceTest {
         } finally { bp.close() }
     }
 
+    /** Жалоба "выбирай любую - будет как было": варианты переносов дают разную верстку, а замена правил рвет слова, как русские. */
+    @Test fun hyphenationOptionsDiffer() {
+        assumeTrue(Hyphens.rules("ru") != null)
+        fun ends(h: Hyphenation, lang: String = "ru"): List<Int> {
+            prefs.hyphenation = h; prefs.justify = true
+            val l = ChapterLayout(0, book(1, 6).copy(lang = lang), 700, TextPaint(), prefs).layouts
+            return l.flatMapIndexed { i, x -> (0 until x.lineCount).map { x.getLineEnd(it) + 10000 * i } }
+        }
+        fun broken(e: List<Int>) = e.count { val t = book(1, 6).chapters[0].paras[it / 10000].text; val o = it % 10000; o in 1 until t.length && t[o - 1] != ' ' && t[o] != ' ' }
+        val none = ends(Hyphenation.NONE); val normal = ends(Hyphenation.NORMAL); val full = ends(Hyphenation.FULL); val near = ends(Hyphenation.FULL, "mn")
+        android.util.Log.i("PROBE", "переносов: нет ${broken(none)}, обычные ${broken(normal)}, чаще ${broken(full)}, по чужим правилам ${broken(near)}; строк ${none.size} ${normal.size} ${full.size} ${near.size}")
+        assertTrue(broken(none) < 3)   // слово длиннее строки рвется и без переносов
+        assertTrue(broken(normal) > broken(none) + 5); assertTrue(broken(full) >= broken(normal)); assertTrue(broken(near) > broken(none) + 5)
+    }
+
     @Test fun hyphenationNoneNoHyphens() {
         prefs.hyphenation = Hyphenation.NONE; prefs.justify = false
         val word = "достопримечательностями"
@@ -219,7 +234,7 @@ class ChapterLayoutDeviceTest {
     }
 
     @Test fun poemHangingIndentNoHyphens() {
-        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        assumeTrue(Hyphens.rules("ru") != null)
         prefs.hyphenation = Hyphenation.NORMAL
         // ширина 1000: слово целиком влезает в строку даже у заголовка, иначе оно рвется по буквам без всяких переносов
         val long = List(8) { "неторопливо рассматривал достопримечательности" }.joinToString(" ")

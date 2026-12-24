@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.LightingColorFilter
 import android.net.Uri
 import android.os.Handler
@@ -88,6 +89,17 @@ class Covers(private val a: Activity) {
                 if (dim) colorFilter = LightingColorFilter(0xFFD9D9D9.toInt(), 0)   // как картинки на странице
             })
         }
+    }
+
+    /** Обложка для значка на главном экране, сторона [px]; null - ее нет. Лаунчер срезает с каждого края по шестой части, поэтому
+     * по ширине обложка стоит между ними. [then] - на главном потоке. */
+    fun icon(b: Book?, px: Int, then: (Bitmap?) -> Unit) = io.execute {
+        val pic = try {
+            b?.let { make(it.uri(), px * 2 / 3, px) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { c ->
+                Bitmap.createBitmap(px, px, Bitmap.Config.RGB_565).also { Canvas(it).drawBitmap(c, (px - c.width) / 2f, 0f, null) }
+            }
+        } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+        main.post { then(pic) }
     }
 
     // --- фоновый поток ---

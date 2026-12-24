@@ -341,7 +341,7 @@ class PlayerService : MediaLibraryService() {
         if (left && timerSet != 0) { leftTimer = Triple(bookUri, timerSet, timerLeft); leftAt = SystemClock.elapsedRealtime() }
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
-        val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.player(app).release() }
+        val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.releasePlayer(app) }
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         if (Build.VERSION.SDK_INT >= 26) audio.unregisterAudioPlaybackCallback(others as AudioManager.AudioPlaybackCallback)
@@ -458,7 +458,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun newLoop(doc: BookDoc): SpeechLoop {
-        loopRate = Prefs(this).sampleRate; toned = prefs.heard
+        Prefs(this).let { loopRate = it.sampleRate; voiced = it.bookStamp() }; toned = prefs.heard
         val ears = Ears().also { this.ears = it }
         return SpeechLoop(this, doc, prefs, { edits }, ears, ownVoice = { ownVoice }, signs = { signs }, skips = { mute + prefs.brackets }).also { ears.mine = it; it.screenOn = screenOn; it.volume = volume(); loadChime(it) }
     }
@@ -1032,7 +1032,13 @@ class PlayerService : MediaLibraryService() {
     private val engineRate = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == "rate") { repace(); changed() }
         if (key == null || key == "volume") loop?.sound = prefs.sound
+        // страница настроек пишет свои поля подряд, профиль - все сразу: сверяем, когда запись кончилась
+        main.removeCallbacks(revoice); main.postDelayed(revoice, SETTLE_MS)
     }
+    /** [Prefs.bookStamp], с которым книга читается. */
+    private var voiced: List<Any>? = null
+    /** В настройках RuVoice сменили голос или другое, от чего зависит звук: книга дальше идет по новым сразу, откуда бы их ни сменили. */
+    private val revoice: Runnable = Runnable { if (book != null && voiced != Prefs(this).bookStamp()) userRefresh() }
     private fun nextTempo() = PlayerRules.nextTempo(prefs.tempo, prefs.tempos)
     internal fun userTempo(tempo: Float) {
         awakeMark(); prefs.tempo = tempo; repace()
@@ -1140,13 +1146,19 @@ class PlayerService : MediaLibraryService() {
     /** Сменили правки, голос или частоту: остаток книги считается заново с текущего предложения. [done] - новое взято. */
     private fun userRefresh(done: () -> Unit = {}) {
         val b = book ?: return done()
-        awakeMark()
+        awakeMark(); voiced = Prefs(this).bookStamp(); PlacesFolder.push(applicationContext)
         val store = store(this)
         io.execute {
             val e = store.get(b.uri.toString())
             main.post { if (e != null && book === b) reread(e); done() }
         }
     }
+    /** Из общей папки пришли правки: то же, что [userRefresh], но человека рядом может не быть, и чтение без нужды не дергать.
+     * Сперва очередь файлов: книга могла как раз открываться, и запись она прочла прежнюю. */
+    private fun fixesCame() = io.execute { main.post { book?.let { b -> io.execute {
+        val e = store(this).get(b.uri.toString()); val v = Prefs(this).bookStamp()
+        main.post { if (e != null && book === b && (e.edits != edits || e.skips != mute || v != voiced)) { voiced = v; reread(e) } }
+    } } } }
     /** Чтение сносок включили или выключили: со следующего предложения. Выключили посреди сноски - она кончается сразу. */
     private fun userNotes() {
         val l = loop ?: return
@@ -1624,6 +1636,8 @@ class PlayerService : MediaLibraryService() {
         private const val LEFT_TIMER_MS = 60 * 60_000L
         private const val LOAD_MS = 5 * 60_000L
         private const val IDLE_CHECK_MS = 2_000L
+        /** Правки настроек RuVoice пишутся подряд: столько тишины, и они считаются законченными. */
+        private const val SETTLE_MS = 150L
         /** [open]: запуск обычный, уведомление не обещано. */
         private const val OPEN = "ru.kost.ruvoice.OPEN"
 
@@ -1858,6 +1872,12 @@ class PlayerService : MediaLibraryService() {
         /** Сменились голос, частота, словари или правила: дальше читать по новым. То же, что команда [REFRESH]. */
         fun refresh(done: () -> Unit = {}) = onMain { self?.userRefresh(done) }
 
+        /** Общая папка сменила правки книг или свои строки словарей. */
+        fun fixesCame() = onMain { self?.fixesCame() }
+
+        /** Окно настроек закрыли или сменили в нем вкладку: по новым читать, только если звук от правок другой (файлы словарей слушатель настроек не видит). */
+        fun recheck() = onMain { self?.run { main.removeCallbacks(revoice); revoice.run() } }
+
         /** Окну нужен звук: остановить книгу; true - она читала или вот-вот начала бы. Продолжит [goOn]. Главный поток. */
         fun giveWay(): Boolean = self?.run { (playing || playWhenLoaded).also { if (it) pause() } } == true
         fun goOn() = onMain { self?.run { if (bookUri != null && error == null) userPlay() } }
@@ -1881,6 +1901,9 @@ class PlayerService : MediaLibraryService() {
 
         /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */
         fun timeLeft(offset: Int, end: Int): Long = self?.let { (end - offset).coerceAtLeast(0) * 60_000L / it.speed.perMin } ?: 0
+
+        /** То же до конца [n]-й главы, считая эту; 0 - столько глав в книге не осталось. Главный поток. */
+        fun chaptersTime(n: Int): Long = self?.run { book?.let { Chapters.end(it.doc, position, n) }?.let { timeLeft(position, it) } } ?: 0
 
         /** Впереди есть закладка: таймеру "до закладки" есть где встать. Главный поток. */
         fun markAhead(): Boolean = self?.nextMark() != null

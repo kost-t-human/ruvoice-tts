@@ -31,11 +31,11 @@ import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
  * [footnotes], [edits], [skips], [voice] и [signs] (выбор книги для "10:10", математики и ходов) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее.
- * [lists] - читать по этим спискам, а не по включенным. */
+ * [lists] - читать по этим спискам, а не по включенным. [ours] - голосом RuVoice, хоть бы и включен другой движок. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
                 private val stats: LoopStats, private val pool: ExecutorService = playerPool,
-                private val ahead: Ahead? = null, private val lists: Lists? = null, private val signs: () -> Signs = { Signs() }, private val skips: () -> List<SkipRule> = { emptyList() }) {
+                private val ahead: Ahead? = null, private val lists: Lists? = null, private val signs: () -> Signs = { Signs() }, private val ours: Boolean = false, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -88,7 +88,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = chosen.let { c ->
-        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
+        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (ours) "" else EnglishProxy.reader(app, engine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
             if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
     }
     /** Свой звук сносок абзаца [t]: абзацам без сносок и тем, чьи сноски звучат как книга, прежний ключ. */
@@ -204,7 +204,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(t.text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen, aside = aside(t)), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen, aside = aside(t), ours = ours), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {
@@ -213,7 +213,8 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     else -> IllegalStateException("ошибка ${sink.errorCode}")
                 }
             } catch (e: Throwable) { ((e as? ExecutionException)?.cause ?: e).also { Log.e(SileroModels.TAG, failure("задача синтеза", it)) } }
-            return if (e is Exception && !models.loaded) NoVoiceException(e) else e
+            // читает другой движок - модели голоса в памяти и нет
+            return if (e is Exception && !models.loaded && (ours || EnglishProxy.reader(app, engine) == null)) NoVoiceException(e) else e
         }
 
         /** Дальше абзаца [para] не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом ошибка. */

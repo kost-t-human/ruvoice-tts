@@ -346,6 +346,8 @@
     <string name="rule_sr_link_word_hint">仅对读屏软件：«https://…» 或 «www.…» 地址读作俄语单词 «ссылка»（意为“链接”）加网站名（«ссылка, youtube точка com»），而不是逐段完整读出。即使开启了“跳过链接”也生效。电子邮件地址照常朗读。开启“输入框按原文朗读”时，在输入框中不生效。</string>
     <string name="rule_sr_link_word_hint_be">仅用于屏幕阅读器：地址 «https://…» 或 «www.…» 读作 «спасылка»（链接）加网站名（«спасылка, ютуб кропка ком»），而不是逐段读出。即使开启了「跳过链接」也有效。电子邮件照旧朗读。开启“输入框按原文朗读”时，在输入框中不生效。</string>
     <string name="rule_sr_link_word_hint_uk">仅用于屏幕阅读器：地址 «https://…» 或 «www.…» 读作 «посилання»（链接）加网站名（«посилання, ютуб крапка ком»），而不是逐段读出。即使开启了「跳过链接」也有效。电子邮件照旧朗读。开启“输入框按原文朗读”时，在输入框中不生效。</string>
+    <string name="rule_sr_time">时钟读作时间</string>
+    <string name="rule_sr_time_hint">仅对读屏软件：«20:15» → «двадцать часов пятнадцать минут»，书籍中由“数字”部分的规则决定。关闭时：«двадцать пятнадцать»。</string>
     <string name="rule_sr_edit_field">输入框按原文朗读</string>
     <string name="rule_sr_edit_field_hint">仅对读屏软件：输入框（搜索框、地址栏、消息）按原文朗读。地址完整读出，电子邮件也是，«→»、«@»、«✓» 等符号按名称读出，即使开启了“链接读作 «ссылка» 加网站名”和“跳过链接”，或关闭了“用文字读出特殊符号”。输入框通过读屏软件在字段文字后说出的短语识别，短语列表见下方。</string>
     <string name="sr_edit_markers">读屏软件对输入框的短语</string>
@@ -828,6 +830,9 @@
     <string name="books_mark">标记为已读完</string>
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
+    <string name="books_pin">添加到主屏幕</string>
+    <string name="books_pin_failed">无法添加快捷方式</string>
+    <string name="reader_pin_gone">此书已不在列表中，文件也无法打开。请重新打开该书并添加新的快捷方式</string>
     <string name="books_marked">已标记为读完</string>
     <string name="books_unmarked">已取消标记</string>
     <string name="books_restarted">本书将从头开始。原来的位置保留在最近位置中</string>
@@ -845,9 +850,11 @@
     <string name="places_folder">阅读位置和书签的共享文件夹</string>
     <string name="ps_places_off">已关闭</string>
     <string name="ps_places_hint">您的所有手机共用阅读位置、书签和笔记。文件由 Syncthing 或类似程序在手机之间传输，设置方法见帮助</string>
-    <string name="places_folder_ask">阅读位置和书签会保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件中包含图书名称、书签和发音修正。\n\n文件夹由 Syncthing 或类似程序共享，步骤见帮助。</string>
+    <string name="places_folder_ask">阅读位置和书签会保存到您选择的文件夹，并从中读取其他手机上的阅读位置。文件中包含图书名称、书签，以及发音修正（可关闭）。\n\n文件夹由 Syncthing 或类似程序共享，步骤见帮助。</string>
     <string name="places_folder_pick">选择文件夹</string>
     <string name="places_folder_on">阅读位置和书签会保存到文件夹 \"%1$s\"，并从中读取。</string>
+    <string name="places_folder_fixes">同时共享发音修正</string>
+    <string name="places_folder_fixes_hint">词语的读法和不朗读的内容，包括图书中的修正和您保存修正的词表。删除的修正也会在其他手机上删除</string>
     <string name="places_folder_other">其他文件夹</string>
     <string name="places_folder_off">关闭</string>
     <string name="places_folder_set">阅读位置文件夹现在是 \"%1$s\"</string>
@@ -984,6 +991,9 @@
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">上次从这里开始听：%s</string>
+    <string name="reader_last_start_go">从上次开始处朗读</string>
     <string name="reader_to_voice">回到朗读处</string>
     <string name="reader_from_page">从本页开始朗读</string>
     <string name="reader_to_reading">回到朗读处</string>
@@ -1025,6 +1035,12 @@
     <string name="reader_found_ahead_none">后文没有找到</string>
     <string name="reader_search_ahead">在后文中搜索</string>
     <string name="reader_search_more">显示更多</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">前文出现处</string>
+    <string name="reader_was_first">首次出现：</string>
+    <string name="reader_was_found">前文找到：%1$d</string>
+    <string name="reader_was_near">前文已显示：%1$d，还有更多</string>
+    <string name="reader_was_none">前文没有找到</string>
     <string name="reader_past">返回《%s》</string>
     <string name="reader_lost">找不到图书文件。阅读位置已保留，请重新选择文件。</string>
     <string name="reader_denied">无法访问图书文件。阅读位置已保留，请重新选择文件。</string>
@@ -1437,6 +1453,8 @@
     <string name="ps_find">查找设置</string>
     <string name="ps_find_hint">例如：来电、睡着、大字</string>
     <string name="ps_find_go">转到该设置</string>
+    <string name="ps_find_changed">仅显示已更改的</string>
+    <string name="ps_find_unchanged">您还没有更改任何设置</string>
     <plurals name="ps_found">
         <item quantity="other">找到 %d 项设置</item>
     </plurals>
@@ -1819,6 +1837,8 @@
     <string name="ps_justify_short">短行也两端对齐</string>
     <string name="ps_justify_short_hint">字号较大时，词与词之间的空隙会很宽</string>
     <string name="ps_hyphens">断词</string>
+    <string name="ps_hyphens_near">此 Android 版本没有俄语断词规则，因此使用相近语言的规则，偶尔断词位置会不太常见。</string>
+    <string name="ps_hyphens_none">此 Android 版本无法对俄语断词（需要 Android 7），书中的单词不会拆开。</string>
     <string name="ps_color">高亮颜色</string>
     <string name="ps_marking">高亮强度</string>
     <string name="ps_marking_weak">弱</string>
@@ -2036,7 +2056,7 @@
     <string name="ps_words_next">自动, 继续, 续集</string>
     <string name="ps_words_record">比特率, 大小, 有声书, m4a</string>
     <string name="ps_words_ahead">提前, 卡顿, 停顿, 发热, 电池</string>
-    <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing</string>
+    <string name="ps_words_places">同步, 另一部手机, 平板, 云, 传输, Syncthing, 发音修正</string>
     <string name="ps_words_flip">翻页, 效果, 平滑, 平移, 卷页</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">朗读将在一分钟后停止。</string>
@@ -2073,6 +2093,7 @@
     <string name="book_err_password">文件有密码保护</string>
     <string name="book_err_format">不支持 %s 格式</string>
     <string name="book_err_pdf">此手机无法打开 %s：需要 Android 15 或系统更新</string>
+    <string name="book_err_djvu">%s 文件里是页面图片，没有可朗读的文字。可用文字识别（OCR）程序将其转换为 TXT、DOCX 或带文字的 PDF</string>
     <string name="book_err_pictures">此 PDF 只有图片，没有文字</string>
     <string name="book_err_fonts">无法读取此 PDF 中的文字：缺少字符对照表</string>
     <string name="book_err_unknown">不是图书，或格式不受支持</string>
@@ -2185,7 +2206,7 @@
     <string name="help_letters_text">图书菜单中的“%1$s”和“%2$s”以普通文本打开</string>
     <string name="help_two">在两部手机上读同一批书</string>
     <string name="help_two_what">共用的内容</string>
-    <string name="help_two_what_text">阅读位置、书签、笔记和已读完标记。文件夹中不包含图书本身：请在每部手机上放置同一个文件，文件名可以不同。另一部手机上的书会出现在列表中，只需选择一次它的文件</string>
+    <string name="help_two_what_text">阅读位置、书签、笔记、已读完标记、发音修正以及您选择不朗读的内容。文件夹中不包含图书本身：请在每部手机上放置同一个文件，文件名可以不同。另一部手机上的书会出现在列表中，只需选择一次它的文件</string>
     <string name="help_two_app">需要什么</string>
     <string name="help_two_app_text">能让两部手机上的文件夹保持一致的程序：Syncthing、Nextcloud 或类似程序。RuVoice 没有联网权限，自己不会传输任何内容</string>
     <string name="help_two_make">第 1 步：新建文件夹</string>
@@ -2199,5 +2220,68 @@
     <string name="help_two_clock">采用哪个位置</string>
     <string name="help_two_clock_text">按手机时钟，采用较晚阅读的位置。如果一部手机的时钟偏快，即使您在另一部手机上读得更远，也会采用它的位置。请在两部手机上开启自动设置时间。未采用的位置会保留在最近位置中</string>
     <string name="help_two_file">发音修正和设置</string>
-    <string name="help_two_file_text">文件夹不会合并这些内容。可以用文件转移：图书列表菜单中的“%1$s”和“%2$s”</string>
+    <string name="help_two_file_text">从词语菜单所做的修正会通过文件夹共享，包括只用于一本书的和用于所有图书的。同一个词有两处修正时，保留较晚的。如果不需要，可在共享文件夹窗口中关闭。其他自建词典和过大的词表只留在本手机上，请用设置导出来转移。图书设置可以用文件转移：图书列表菜单中的“%1$s”和“%2$s”</string>
+    <!-- Читать другим движком (ForeignUi) -->
+    <string name="fe_title">用其他引擎朗读</string>
+    <string name="fe_hint">RuVoice 负责处理文本：数字、缩写、同形异音词、您的词典和替换。由手机上的另一个语音引擎朗读。</string>
+    <string name="fe_hint_on">RuVoice 语音不占用内存，仅在其他引擎没有响应时朗读。</string>
+    <string name="fe_gone">所选引擎已不在手机上，现由 RuVoice 语音朗读。请重新选择引擎。</string>
+    <string name="fe_none">手机上没有其他语音引擎。请安装一个，例如 Google 语音服务，然后再次打开开关。</string>
+    <string name="fe_confirm">RuVoice 会把书籍和应用的全部文本交给该引擎。RuVoice 本身离线工作，但如果其他引擎的语音没有下载到手机，它可能会把文本发送到自己的服务器。</string>
+    <string name="fe_enable">开启</string>
+    <string name="fe_pick">更改</string>
+    <string name="fe_engine">引擎</string>
+    <string name="fe_engine_gone">未找到，点按选择</string>
+    <string name="fe_voice">引擎语音</string>
+    <string name="fe_voice_default">引擎的默认语音</string>
+    <string name="fe_voices_none">引擎 %1$s 没有列出该语言的语音。可以在它自己的设置中下载或选择。</string>
+    <string name="fe_more">重音及其他</string>
+    <string name="fe_spare">备用语音：其他引擎没有响应时朗读</string>
+    <string name="fe_section_stress">重音</string>
+    <string name="fe_stress">如何向引擎标示重音</string>
+    <string name="fe_sign_acute">元音上的重音符号：замо́к</string>
+    <string name="fe_sign_plus">元音前的加号：зам+ок</string>
+    <string name="fe_sign_own">自定义符号</string>
+    <string name="fe_sign_own_value">自定义符号：%1$s</string>
+    <string name="fe_sign_off">不标示，由引擎决定</string>
+    <string name="fe_own_sign_field">符号</string>
+    <string name="fe_own_sign_help">最多 8 个字符。所需符号请查看引擎说明</string>
+    <string name="fe_own_sign_after">在元音之后</string>
+    <string name="fe_homo">仅用于同形异音词</string>
+    <string name="fe_homo_hint">仅在一个词有不同读法时标示（замок、мука）。其他词由引擎自行朗读。</string>
+    <string name="fe_check">检查重音</string>
+    <string name="fe_checking">引擎正在朗读…</string>
+    <string name="fe_check_failed">引擎 %1$s 没有响应。请检查它是否已下载该语言的语音。</string>
+    <string name="fe_check_acute">重音符号：%1$s</string>
+    <string name="fe_check_plus">加号：%1$s</string>
+    <string name="fe_check_works">引擎能识别</string>
+    <string name="fe_check_maybe">不会读出来，似乎能识别</string>
+    <string name="fe_check_aloud">会读出来，不适用</string>
+    <string name="fe_check_ignored">被忽略</string>
+    <string name="fe_check_set">已选择：%1$s</string>
+    <string name="fe_check_listen">该引擎每次发音略有不同，请用试听按钮自行听一下示例。</string>
+    <string name="fe_section_text">文本</string>
+    <string name="fe_latin">拉丁字母保持原样</string>
+    <string name="fe_latin_hint">如果引擎支持，英语单词由它自行朗读。关闭时，RuVoice 会把它们写成俄语字母。</string>
+    <string name="fe_abbr">缩写保持原样</string>
+    <string name="fe_abbr_hint">США、ГИБДД、VPN。关闭时，RuVoice 会写出它们的读法。</string>
+    <string name="fe_hard_e">外来词中用 Э 代替 Е</string>
+    <string name="fe_hard_e_hint">Тест、модель、интернет：如果引擎把其中的辅音读软了，请开启。</string>
+    <string name="fe_section_sound">声音</string>
+    <string name="fe_sliders_hint">在总体语速、音高和音量基础上的调整：相同语速在不同引擎中听起来不同。</string>
+    <string name="fe_quote_voice">对话语音</string>
+    <string name="fe_quote_same">与主语音相同</string>
+    <string name="fe_section_other">其他</string>
+    <string name="fe_sr">屏幕阅读器也使用</string>
+    <string name="fe_sr_hint">TalkBack、解说等屏幕阅读器也会使用该引擎的语音。响应速度取决于该引擎。</string>
+    <string name="fe_wait">等待引擎的时间</string>
+    <string name="fe_wait_unit">秒，长文本会自动增加</string>
+    <string name="fe_own_settings">引擎自身的设置</string>
+    <string name="fe_own_settings_hint">如果此处只有一个语音，可在那里下载或更换</string>
+    <string name="analyze_other">发送给其他引擎：%s</string>
+    <string name="fe_off">已关闭</string>
+    <string name="ps_fe_hint">RuVoice 处理文本，由手机上的任意语音引擎朗读。此时图书语音作为备用。</string>
+    <plurals name="fe_wait_value">
+        <item quantity="other">%d 秒</item>
+    </plurals>
 </resources>

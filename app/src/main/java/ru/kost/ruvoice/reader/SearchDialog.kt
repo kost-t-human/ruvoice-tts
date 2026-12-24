@@ -20,11 +20,13 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.text.WordForms
 import java.util.concurrent.Executors
 
 /** Поиск по книге. Сначала уже прочитанное, ближнее к месту чтения [from] первым; дальше по книге - только кнопкой, чтобы
- * не раскрыть сюжет. По [LIMIT] совпадений за раз. */
-class SearchDialog(private val ctx: Context, private val doc: BookDoc, private val from: Int, private val go: (Int) -> Unit) {
+ * не раскрыть сюжет. По [LIMIT] совпадений за раз. [word] - слово книги с места [from]: где оно, в любом падеже, было раньше, и первой
+ * строкой - самое первое место. В поле оно без окончания; поправили поле - ищется написанное. */
+class SearchDialog(private val ctx: Context, private val doc: BookDoc, private val from: Int, private val word: String? = null, private val go: (Int) -> Unit) {
     private class Row(val hit: BookSearch.Hit?, val button: Int = 0, val run: () -> Unit = {})
 
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
@@ -34,6 +36,9 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "book-search") }
     private var rows = emptyList<Row>()
+    private val stem = word?.let(WordForms::stem)
+    /** Самое раннее совпадение, для [word]: во всех порциях оно одно, вверху. */
+    private var first: BookSearch.Hit? = null
     /** Номер запроса: ответ на прежний не показывается, сам он бросает работу. */
     @Volatile private var id = 0
     val dialog: AlertDialog
@@ -41,34 +46,39 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     init {
         list.layoutManager = LinearLayoutManager(ctx); list.adapter = Adapter()
         val type = Runnable { search() }
+        field.text = stem
         // найденное по прежним словам уже не ответ: ни нажать его, ни продолжить нельзя
         field.doAfterTextChanged { clear(); main.removeCallbacks(type); main.postDelayed(type, 400) }
         field.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { main.removeCallbacks(type); search() }; false }
-        dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.reader_search).setView(view).setNegativeButton(R.string.close, null)
+        dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (word == null) R.string.reader_search else R.string.reader_was).setView(view).setNegativeButton(R.string.close, null)
             .setOnDismissListener { id++; main.removeCallbacks(type); io.shutdown() }.create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        dialog.show(); field.requestFocus()
+        dialog.window?.setSoftInputMode((if (word == null) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+            or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.show(); if (word == null) field.requestFocus() else search()
     }
 
-    private fun clear() { id++; rows = emptyList(); list.adapter!!.notifyDataSetChanged(); found.text = "" }
+    private fun clear() { id++; rows = emptyList(); first = null; list.adapter!!.notifyDataSetChanged(); found.text = "" }
 
     private fun search() { clear(); if (field.text.isNotBlank()) more(ahead = false, at = from) }
 
     /** Следующая порция: назад от [at] или, если [ahead], вперед с него. */
     private fun more(ahead: Boolean, at: Int) {
-        val me = ++id; val q = field.text.toString()
+        val me = ++id; val q = field.text.toString(); val known = first
         found.setText(R.string.reader_searching)
         io.execute {
-            val s = BookSearch(doc, q) { id != me }
+            val s = BookSearch(doc, q, if (q == stem) WordForms.all(word!!.lowercase()) else null) { id != me }
+            val top = known ?: if (word != null && !ahead) s.after(0, 1).firstOrNull { it.offset < from } else null
             // на одно больше: есть ли что показывать дальше
-            val hits = if (ahead) s.after(at, LIMIT + 1) else s.before(at, LIMIT + 1)
-            main.post { if (id == me) add(hits.take(LIMIT), hits.size > LIMIT, ahead, me) }
+            val hits = (if (ahead) s.after(at, LIMIT + 1) else s.before(at, LIMIT + 1)).filter { it.offset != top?.offset }
+            main.post { if (id == me) add(hits.take(LIMIT), hits.size > LIMIT, ahead, me, top) }
         }
     }
 
-    private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean, me: Int) {
+    private fun add(hits: List<BookSearch.Hit>, rest: Boolean, ahead: Boolean, me: Int, top: BookSearch.Hit?) {
         val old = rows.filter { it.hit != null }
-        rows = old + hits.map { Row(it) } + listOfNotNull(
+        val new = if (first == null) listOfNotNull(top) + hits else hits
+        first = top
+        rows = old + new.map { Row(it) } + listOfNotNull(
             if (rest) Row(null, R.string.reader_search_more) { more(ahead, hits.last().offset.let { if (ahead) it + 1 else it }) } else null,
             if (!ahead) Row(null, R.string.reader_search_ahead) { more(true, from) } else null)
         list.adapter!!.notifyDataSetChanged()
@@ -81,8 +91,9 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         // вместе с прежними порциями, но в каждую сторону свой счет
         val n = rows.count { r -> r.hit != null && (r.hit.offset >= from) == ahead }
         found.text = when {
-            n == 0 -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else R.string.reader_found_none)
+            n == 0 -> ctx.getString(if (ahead) R.string.reader_found_ahead_none else if (word != null) R.string.reader_was_none else R.string.reader_found_none)
             ahead -> ctx.getString(if (rest) R.string.reader_found_ahead_near else R.string.reader_found_ahead, n)
+            word != null -> ctx.getString(if (rest) R.string.reader_was_near else R.string.reader_was_found, n)
             else -> ctx.getString(if (rest) R.string.reader_found_near else R.string.reader_found, n)
         }
     }
@@ -94,7 +105,8 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         override fun onBindViewHolder(h: VH, i: Int) = h.line.run {
             val r = rows[i]; val hit = r.hit
             setTypeface(null, if (hit == null) Typeface.BOLD else Typeface.NORMAL)
-            text = if (hit == null) ctx.getString(r.button) else SpannableString(hit.snippet).apply { setSpan(StyleSpan(Typeface.BOLD), hit.mark.first, hit.mark.last + 1, 0) }
+            val lead = if (hit != null && hit === first) ctx.getString(R.string.reader_was_first) + " " else ""
+            text = if (hit == null) ctx.getString(r.button) else SpannableString(lead + hit.snippet).apply { setSpan(StyleSpan(Typeface.BOLD), lead.length + hit.mark.first, lead.length + hit.mark.last + 1, 0) }
             clickLabel(if (hit == null) null else ctx.getString(R.string.reader_go_place))
             setOnClickListener { if (hit == null) r.run() else { go(hit.offset); dialog.dismiss() } }
         }

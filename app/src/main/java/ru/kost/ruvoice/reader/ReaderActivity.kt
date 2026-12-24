@@ -279,6 +279,7 @@ class ReaderActivity : AppCompatActivity() {
         val uri = i.data ?: IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
         val shared = ReaderRules.readsShared(i.action, player.readShared)
         if (uri != null && uri.scheme == "file" && foreign(uri)) { Toast.makeText(this, R.string.reader_no_file, Toast.LENGTH_LONG).show(); toBooks() }
+        else if (uri != null && i.action == PINNED) takePinned(uri)
         else if (uri != null) { takeFile(uri, play = shared || aloud == uri); aloud = null }
         else when (i.action) {
             Intent.ACTION_SEND -> takeText(i.getCharSequenceExtra(Intent.EXTRA_TEXT), play = shared)   // без просьбы в настройках чужой текст не звучит
@@ -288,6 +289,16 @@ class ReaderActivity : AppCompatActivity() {
             MISSED -> missed()
             PICKED -> picked?.let { picked = null; takeAll(it) }
             Intent.ACTION_SEND_MULTIPLE -> takeAll((IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) as List<*>?).orEmpty().filterIsInstance<Uri>(), play = shared)   // прислать могут что угодно
+        }
+    }
+
+    /** Ярлык книги. Из списка ее могли убрать: файл из библиотеки откроется и так, а без права на файл или без самого файла
+     * обещать сохраненное место нельзя. */
+    private fun takePinned(uri: Uri) {
+        again = false; val k = kept; val turn = ++k.turn
+        disk({ PlayerService.store(this).get("$uri") != null || try { contentResolver.openFileDescriptor(uri, "r")?.close() != null } catch (e: Exception) { false } }) { there ->
+            if (k.turn != turn) return@disk
+            if (there) takeFile(uri, play = false) else { Toast.makeText(this, R.string.reader_pin_gone, Toast.LENGTH_LONG).show(); toBooks() }
         }
     }
 
@@ -744,7 +755,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.view == null && viewing !== doc) {   // и у окна после поворота, если прежнее не дождалось
             viewing = doc
             disk({ PlayerService.store(this).all().let { all -> all.firstOrNull { it.uri == s.uri } to PlayerRules.part(all, s.uri) } }) { (e, part) ->
-                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit() }
+                if (kept.doc === doc) { kept.part = part; val view = e?.view ?: -1; kept.view = view; kept.known = e?.let { it.pages to it.pagesFor }; if (view >= 0 && !now.playing) kept.follow = false; fit(); if (e != null) offerLastStart(doc, e) }
             }
         }
         if (kept.takes == null && taking !== doc) findTakes() else offerTakes()
@@ -764,6 +775,16 @@ class ReaderActivity : AppCompatActivity() {
         if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
         light()
     }
+    /** Книгу открыли через сутки и больше: один раз предложить начать оттуда же, откуда прошлый раз. Место [e] прочитано до запуска, "Играть" его
+     * уже не сотрет. С другой плашкой на экране - промолчать, то же место есть в "Недавних". */
+    private fun offerLastStart(doc: BookDoc, e: BookEntry) {
+        val p = ReaderRules.lastStart(doc, e, System.currentTimeMillis()) ?: return
+        if (unwatch == null || ReaderRules.asleep(now) || (findViewById<View>(R.id.root).rootView.getTag(R.id.snack) as? Snackbar)?.isShownOrQueued == true) return
+        bar = snack(findViewById(R.id.root), getString(R.string.reader_last_start, ReaderRules.firstWords(doc, p.offset)), noticeMs().toInt()) {
+            low().setTextMaxLines(8).patient().setAction(R.string.reader_last_start_go) { if (kept.doc === doc) jump(p.offset, play = true) }
+        }
+    }
+
     /** Держать ли экран: по [KeepScreenOn] или еще [ReadingPrefs.screenMinutes] после последнего касания или кнопки. */
     private fun light() {
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit
@@ -1416,7 +1437,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead(), PlayerService::chaptersTime) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this
@@ -1909,6 +1930,7 @@ class ReaderActivity : AppCompatActivity() {
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
                 word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
                 if (!prefs.wordApps) lookup()
+                word?.let { w -> menu.add(R.string.reader_was).setOnMenuItemClickListener { kept.doc?.let { doc -> SearchDialog(this@ReaderActivity, doc, p.start + w.range.first, w.word) { jump(it) }.dialog.own() }; true } }
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
                 if (prefs.spellWord) SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
@@ -2104,6 +2126,9 @@ class ReaderActivity : AppCompatActivity() {
         /** То же и сразу читать вслух. Не в Intent: экран открыт наружу, чужая программа звук не включает (кроме "Поделиться" с [PlayerPrefs.readShared]). */
         fun aloud(ctx: Context, uri: Uri) { aloud = uri; open(ctx, uri) }
         private var aloud: Uri? = null
+        /** Ярлык книги на главном экране. */
+        private const val PINNED = "ru.kost.ruvoice.PINNED"
+        fun pinned(ctx: Context, uri: Uri): Intent = Intent(PINNED, uri, ctx, ReaderActivity::class.java)
 
         /** Читать последнюю книгу: res/xml/shortcuts.xml. Экран открыт наружу: чужой программе он ничего не отвечает. */
         private const val CONTINUE = "ru.kost.ruvoice.CONTINUE"

@@ -195,7 +195,7 @@ class PageViewDeviceTest {
 
     /** Подсветка строки с переносом сплошная: система оставляла просвет на нарисованном дефисе. */
     @Test fun hyphenIsHighlighted() {
-        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        assumeTrue(Hyphens.rules("ru") != null)
         prefs.hyphenation = Hyphenation.FULL; prefs.justify = false; prefs.marginDp = 60
         val text = "Достопримечательности приморского городка запоминаются путешественникам. ".repeat(5).trim()
         withView(book(ParaKind.TEXT to text)) { pv, _ ->
@@ -230,7 +230,7 @@ class PageViewDeviceTest {
     }
 
     @Test fun hyphenatedWordAcrossPages() {
-        assumeTrue(File("/system/usr/hyphen-data/hyph-ru.hyb").exists())
+        assumeTrue(Hyphens.rules("ru") != null)
         prefs.hyphenation = Hyphenation.NORMAL; prefs.justify = false
         val text = List(80) { "достопримечательностями" }.joinToString(" ")
         val doc = book(ParaKind.TEXT to text)

@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.OwnLines
 import ru.kost.ruvoice.player.PlayerService
 import android.content.Context
 import android.util.Log
@@ -55,6 +56,37 @@ class Prefs(private val context: Context) {
     /** Высота английского поверх высоты приложения (0,5–2); общий ползунок высоты на английский не действует. */
     var enPitch: Float get() = p.getFloat("en_pitch", 1f); set(v) = p.edit().putFloat("en_pitch", v).apply()
     var enVolume: Float get() = p.getFloat("en_volume", 1f); set(v) = p.edit().putFloat("en_volume", v).apply()
+    /** Весь текст читает другой движок [fgEngine] голосом [fgVoice] ("" - голос движка), прямую речь - [fgQuoteVoice] ("" - им же); голос RuVoice
+     * остается на случай, если движок не ответил. Как и [enEngine], в "prefs" экспорта не идут, а с профилем идут. */
+    var fgOn: Boolean get() = p.getBoolean("fg_on", false); set(v) = p.edit().putBoolean("fg_on", v).apply()
+    var fgEngine: String get() = p.getString("fg_engine", "")!!; set(v) = p.edit().putString("fg_engine", v).apply()
+    var fgVoice: String get() = p.getString("fg_voice", "")!!; set(v) = p.edit().putString("fg_voice", v).apply()
+    var fgQuoteVoice: String get() = p.getString("fg_quote_voice", "")!!; set(v) = p.edit().putString("fg_quote_voice", v).apply()
+    /** Как показать ударение другому движку: [FG_PLUS], [FG_ACUTE], [FG_OWN] - свой знак [fgOwnSign], за гласной при [fgOwnAfter], или [FG_OFF]. */
+    var fgStress: String get() = p.getString("fg_stress", FG_ACUTE)!!; set(v) = p.edit().putString("fg_stress", v).apply()
+    var fgOwnSign: String get() = p.getString("fg_own_sign", "'")!!; set(v) = p.edit().putString("fg_own_sign", v.trim().take(8)).apply()
+    var fgOwnAfter: Boolean get() = p.getBoolean("fg_own_after", true); set(v) = p.edit().putBoolean("fg_own_after", v).apply()
+    /** Знаки только в омографах: остальные слова движок знает сам. */
+    var fgHomo: Boolean get() = p.getBoolean("fg_homo", false); set(v) = p.edit().putBoolean("fg_homo", v).apply()
+    /** Латиницу и заглавные сокращения оставить движку как написано, "э" вместо "е", где так читают. */
+    var fgLatin: Boolean get() = p.getBoolean("fg_latin", false); set(v) = p.edit().putBoolean("fg_latin", v).apply()
+    var fgAbbr: Boolean get() = p.getBoolean("fg_abbr", false); set(v) = p.edit().putBoolean("fg_abbr", v).apply()
+    var fgHardE: Boolean get() = p.getBoolean("fg_hard_e", false); set(v) = p.edit().putBoolean("fg_hard_e", v).apply()
+    /** Читать другим движком и экранному чтецу. */
+    var fgSr: Boolean get() = p.getBoolean("fg_sr", false); set(v) = p.edit().putBoolean("fg_sr", v).apply()
+    var fgRate: Float get() = p.getFloat("fg_rate", 1f); set(v) = p.edit().putFloat("fg_rate", v).apply()
+    var fgPitch: Float get() = p.getFloat("fg_pitch", 1f); set(v) = p.edit().putFloat("fg_pitch", v).apply()
+    var fgVolume: Float get() = p.getFloat("fg_volume", 1f); set(v) = p.edit().putFloat("fg_volume", v).apply()
+    /** Сколько ждать звука от движка, секунд, и еще по 0,1 с на знак. */
+    var fgWaitS: Int get() = p.getInt("fg_wait", FG_WAIT_DEFAULT); set(v) = p.edit().putInt("fg_wait", v).apply()
+    /** Растет, когда заглянули в настройки самого движка: голос могли сменить там, и готовый звук уже не тот. */
+    var fgEpoch: Int get() = p.getInt("fg_epoch", 0); set(v) = p.edit().putInt("fg_epoch", v).apply()
+    /** Сколько будить другой движок заранее. Чтец ждать не может, а его фраза встала бы за нами. */
+    val fgWarm get() = if (fgSr) EnglishProxy.WARM else EnglishProxy.Timeouts(init = fgWaitS * 1000L, base = fgWaitS * 1000L, perChar = 0)
+    val fgSign: ForeignText.Sign get() = when (fgStress) {
+        FG_ACUTE -> ForeignText.Sign.ACUTE; FG_OWN -> ForeignText.Sign(fgOwnSign, fgOwnAfter); FG_OFF -> ForeignText.Sign.NONE; else -> ForeignText.Sign.PLUS
+    }
+
     /** Пакеты, которые пользователь сам отметил экранным чтецом / не чтецом (ScreenReaders). В экспорт
      * настроек не идут — это про приложения конкретного телефона. */
     var srForce: Set<String> get() = p.getStringSet("sr_force", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("sr_force", v).apply()
@@ -96,6 +128,7 @@ class Prefs(private val context: Context) {
     fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
         rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + (if (r.on("caps_note")) listOf(r.caps) else emptyList()) + (if (r.on("caps_part")) listOf(r.capsPart) else emptyList()) + if (r.on("quote_note")) listOf(r.quoteOpen, r.quoteClose) else emptyList() }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
+        if (!fgOn) "" else listOf(fgEngine, fgVoice, fgQuoteVoice, fgSign, fgHomo, fgLatin, fgAbbr, fgHardE, fgRate, fgPitch, fgVolume, fgEpoch),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
     /** Справка «Как включить» показана при первом запуске. */
@@ -216,6 +249,11 @@ class Prefs(private val context: Context) {
     fun replacements(lang: String = "ru"): Replacements =
         DictCache.replacements(langDictFiles(Dicts.Kind.REPLACE, lang), stress = langDictFiles(Dicts.Kind.STRESS, lang), lang = lang,
             disk = File(context.cacheDir, DictCache.replaceName(lang)), build = build, later = true)
+    /** Замены порознь для другого движка: свои меняют сам текст, а системные только подсказывают прочтение (ForeignText). */
+    fun ownReplacements(lang: String): Replacements = part(lang, "own") { !Dicts.isSystem(it) }
+    fun systemReplacements(lang: String): Replacements = part(lang, "sys") { Dicts.isSystem(it) }
+    private fun part(lang: String, tag: String, take: (String) -> Boolean) = DictCache.replacements(langDictFiles(Dicts.Kind.REPLACE, lang).filter { take(Dicts.name(it)) },
+        stress = langDictFiles(Dicts.Kind.STRESS, lang), lang = "$lang-$tag", disk = File(context.cacheDir, DictCache.replaceName("$lang-$tag")), build = build, later = true)
     /** Когда поставлена эта сборка. */
     val build: Long get() = p.getLong("system_dicts_at", -1)
 
@@ -260,6 +298,18 @@ class Prefs(private val context: Context) {
             "en_rate" to enRate.toDouble(),
             "en_pitch" to enPitch.toDouble(),
             "en_sr_timeout" to enSrTimeoutMs,
+            "fg_stress" to fgStress,
+            "fg_own_sign" to fgOwnSign,
+            "fg_own_after" to fgOwnAfter,
+            "fg_homo" to fgHomo,
+            "fg_latin" to fgLatin,
+            "fg_abbr" to fgAbbr,
+            "fg_hard_e" to fgHardE,
+            "fg_sr" to fgSr,
+            "fg_rate" to fgRate.toDouble(),
+            "fg_pitch" to fgPitch.toDouble(),
+            "fg_volume" to fgVolume.toDouble(),
+            "fg_wait" to fgWaitS,
             "sr_edit_markers" to srEditMarkers,
             "caps_note" to capsNote,
             "caps_part" to capsPart,
@@ -319,6 +369,18 @@ class Prefs(private val context: Context) {
         (prefsMap["sr_max_len"] as? Number)?.let { srMaxLen = it.toInt().coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX) }
         (prefsMap["en_min_words"] as? Number)?.let { enMinWords = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["en_min_words_sr"] as? Number)?.let { enMinWordsSr = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
+        (prefsMap["fg_stress"] as? String)?.takeIf { it in FG_SIGNS }?.let { fgStress = it }
+        (prefsMap["fg_own_sign"] as? String)?.let { fgOwnSign = it }
+        (prefsMap["fg_own_after"] as? Boolean)?.let { fgOwnAfter = it }
+        (prefsMap["fg_homo"] as? Boolean)?.let { fgHomo = it }
+        (prefsMap["fg_latin"] as? Boolean)?.let { fgLatin = it }
+        (prefsMap["fg_abbr"] as? Boolean)?.let { fgAbbr = it }
+        (prefsMap["fg_hard_e"] as? Boolean)?.let { fgHardE = it }
+        (prefsMap["fg_sr"] as? Boolean)?.let { fgSr = it }
+        (prefsMap["fg_rate"] as? Number)?.let { fgRate = it.toFloat().coerceIn(0.5f, 2f) }
+        (prefsMap["fg_pitch"] as? Number)?.let { fgPitch = it.toFloat().coerceIn(0.5f, 2f) }
+        (prefsMap["fg_volume"] as? Number)?.let { fgVolume = it.toFloat().coerceIn(0.5f, 3f) }
+        (prefsMap["fg_wait"] as? Number)?.let { fgWaitS = it.toInt().coerceIn(FG_WAIT_MIN, FG_WAIT_MAX) }
         (prefsMap["sr_edit_markers"] as? String)?.let { srEditMarkers = it }
         (prefsMap["caps_note"] as? String)?.let { capsNote = it }
         (prefsMap["caps_part"] as? String)?.let { capsPart = it }
@@ -342,6 +404,7 @@ class Prefs(private val context: Context) {
             }
         }
         write(Dicts.Kind.STRESS, parsed.stress); write(Dicts.Kind.REPLACE, parsed.replace)
+        OwnLines.forget(context.filesDir)
         // системный из файла — чужой версии и со своими удалёнными: пересобрать по нашей полной копии
         for (kind in Dicts.Kind.values()) Dicts.rebuildSystem(context.filesDir, kind)
         parsed.stressOff?.let { setOff(Dicts.Kind.STRESS, it) }
@@ -350,6 +413,9 @@ class Prefs(private val context: Context) {
     }
 
     companion object {
+        const val FG_PLUS = "plus"; const val FG_ACUTE = "acute"; const val FG_OWN = "own"; const val FG_OFF = "off"
+        val FG_SIGNS = listOf(FG_ACUTE, FG_PLUS, FG_OWN, FG_OFF)
+        const val FG_WAIT_DEFAULT = 10; const val FG_WAIT_MIN = 2; const val FG_WAIT_MAX = 60
         @Volatile private var installed = 0L
         @Volatile private var laidFailed = false
         /** Когда поставлена эта сборка: пока процесс жив, не меняется, а Prefs заводят на каждую фразу. */

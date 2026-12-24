@@ -353,6 +353,8 @@
     <string name="rule_sr_link_word_hint">Только для экранного чтеца: адрес «https://…» или «www.…» читается словом «ссылка» и сайтом («ссылка, youtube точка com»), а не целиком по частям. Действует, даже если включено «Пропускать ссылки». Почта читается как раньше. В поле ввода не действует, если включено «Поля ввода как написаны».</string>
     <string name="rule_sr_link_word_hint_be">Только для экранного чтеца: адрес «https://…» или «www.…» читается словом «спасылка» и сайтом («спасылка, ютуб кропка ком»), а не целиком по частям. Действует, даже если включено «Пропускать ссылки». Почта читается как раньше. В поле ввода не действует, если включено «Поля ввода как написаны».</string>
     <string name="rule_sr_link_word_hint_uk">Только для экранного чтеца: адрес «https://…» или «www.…» читается словом «посилання» и сайтом («посилання, ютуб крапка ком»), а не целиком по частям. Действует, даже если включено «Пропускать ссылки». Почта читается как раньше. В поле ввода не действует, если включено «Поля ввода как написаны».</string>
+    <string name="rule_sr_time">Часы словами</string>
+    <string name="rule_sr_time_hint">Только для экранного чтеца: «20:15» → «двадцать часов пятнадцать минут», в книгах это решают правила раздела «Числа». Выключено: «двадцать пятнадцать».</string>
     <string name="rule_sr_edit_field">Поля ввода как написаны</string>
     <string name="rule_sr_edit_field_hint">Только для экранного чтеца: поле ввода (поиск, адресная строка, сообщение) читается как написано. Адрес целиком, почта, знаки «→», «@», «✓» по имени, даже если включены «Ссылки: «ссылка» и сайт» и «Пропускать ссылки» или выключены «Служебные символы словами». Поле узнаётся по фразе, которую чтец говорит после текста поля, список фраз ниже.</string>
     <string name="sr_edit_markers">Фразы чтеца для поля ввода</string>
@@ -848,6 +850,9 @@
     <string name="books_mark">Отметить дочитанной</string>
     <string name="books_unmark">Снять отметку \"дочитана\"</string>
     <string name="books_restart">Начать сначала</string>
+    <string name="books_pin">Ярлык на главный экран</string>
+    <string name="books_pin_failed">Ярлык поставить не удалось</string>
+    <string name="reader_pin_gone">Этой книги больше нет в списке, а её файл не открыть. Откройте книгу заново и поставьте новый ярлык</string>
     <string name="books_marked">Отмечена дочитанной</string>
     <string name="books_unmarked">Отметка снята</string>
     <string name="books_restarted">Книга начнётся с начала. Прежнее место осталось в недавних</string>
@@ -865,9 +870,11 @@
     <string name="places_folder">Общая папка мест и закладок</string>
     <string name="ps_places_off">Выключена</string>
     <string name="ps_places_hint">Место, закладки и заметки одни на всех ваших телефонах. Файлы между ними переносит Syncthing или похожая программа, как настроить - в справке</string>
-    <string name="places_folder_ask">Места и закладки сохраняются в выбранную папку, места с других телефонов берутся из неё же. В файле есть названия книг, закладки и правки произношения.\n\nОбщей папку делает Syncthing или похожая программа. Шаги - в справке.</string>
+    <string name="places_folder_ask">Места и закладки сохраняются в выбранную папку, места с других телефонов берутся из неё же. В файле есть названия книг, закладки и, если их не выключить, правки произношения.\n\nОбщей папку делает Syncthing или похожая программа. Шаги - в справке.</string>
     <string name="places_folder_pick">Выбрать папку</string>
     <string name="places_folder_on">Места и закладки сохраняются в папку «%1$s» и берутся из неё.</string>
+    <string name="places_folder_fixes">Правки произношения тоже</string>
+    <string name="places_folder_fixes_hint">Как читать слова и чего не читать. Правки книг и список, куда вы записываете исправления. Удалённая правка удалится и на других телефонах</string>
     <string name="places_folder_other">Другая папка</string>
     <string name="places_folder_off">Выключить</string>
     <string name="places_folder_set">Папка с местами теперь «%1$s»</string>
@@ -1013,6 +1020,9 @@
     <string name="reader_asleep_touch">После последнего касания: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Прошлый раз слушали отсюда: %s</string>
+    <string name="reader_last_start_go">С начала прошлого раза</string>
     <string name="reader_to_voice">К месту голоса</string>
     <string name="reader_from_page">Читать с этой страницы</string>
     <string name="reader_to_reading">К чтению</string>
@@ -1057,6 +1067,12 @@
     <string name="reader_found_ahead_none">Дальше по книге не найдено</string>
     <string name="reader_search_ahead">Искать дальше по книге</string>
     <string name="reader_search_more">Показать ещё</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Где было раньше</string>
+    <string name="reader_was_first">Впервые:</string>
+    <string name="reader_was_found">Раньше в книге найдено: %1$d</string>
+    <string name="reader_was_near">Раньше в книге показано: %1$d, есть ещё</string>
+    <string name="reader_was_none">Раньше в книге не найдено</string>
     <string name="reader_past">Вернуться к «%s»</string>
     <string name="reader_lost">Файл книги не найден. Место чтения сохранено, выберите файл снова.</string>
     <string name="reader_denied">Нет доступа к файлу книги. Место чтения сохранено, выберите файл снова.</string>
@@ -1518,6 +1534,8 @@
     <string name="ps_find">Найти настройку</string>
     <string name="ps_find_hint">Например: звонок, засыпать, крупно</string>
     <string name="ps_find_go">перейти к настройке</string>
+    <string name="ps_find_changed">Только изменённые</string>
+    <string name="ps_find_unchanged">Вы пока ничего не меняли</string>
     <plurals name="ps_found">
         <item quantity="one">Найдена %d настройка</item>
         <item quantity="few">Найдено %d настройки</item>
@@ -1922,6 +1940,8 @@
     <string name="ps_justify_short">Выравнивать и короткие строки</string>
     <string name="ps_justify_short_hint">При крупном шрифте пробелы между словами будут широкими</string>
     <string name="ps_hyphens">Переносы</string>
+    <string name="ps_hyphens_near">В этой версии Android нет правил переноса русских слов, взяты правила похожего языка. Изредка перенос будет непривычным.</string>
+    <string name="ps_hyphens_none">В этой версии Android нет правил переноса русских слов: они появились в Android 7. Слова в книге не переносятся.</string>
     <string name="ps_color">Цвет подсветки</string>
     <string name="ps_marking">Сила подсветки</string>
     <string name="ps_marking_weak">Слабая</string>
@@ -2146,7 +2166,7 @@
     <string name="ps_words_next">автоматически, само, дальше, продолжение, цикл, глава, пачка</string>
     <string name="ps_words_record">битрейт, размер, аудиокнига, m4a, сохранить</string>
     <string name="ps_words_ahead">впрок, заикается, паузы, греется, батарея</string>
-    <string name="ps_words_places">синхронизация, другой телефон, планшет, облако, перенести, Syncthing</string>
+    <string name="ps_words_places">синхронизация, другой телефон, планшет, облако, перенести, Syncthing, правки произношения</string>
     <string name="ps_words_flip">перелистывание, эффект, переворот, плавно, сдвиг, загиб</string>
     <string name="ps_sample" translatable="false">Поздним вечером смотритель запер ворота и вышел к реке. Над водой поднимался туман. Где-то на противоположном берегу разговаривали перевозчики.\nВ доме ещё горела лампа.</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
@@ -2193,6 +2213,7 @@
     <string name="book_err_password">Файл закрыт паролем</string>
     <string name="book_err_format">Формат %s не поддерживается</string>
     <string name="book_err_pdf">%s на этом телефоне не открыть: нужен Android 15 или обновление системы</string>
+    <string name="book_err_djvu">В %s лежат картинки страниц, читать вслух в нём нечего. Программа распознавания текста переведёт его в TXT, DOCX или PDF с текстом</string>
     <string name="book_err_pictures">В этом PDF только картинки, текста нет</string>
     <string name="book_err_fonts">Текст в этом PDF не читается: в нём нет таблицы букв</string>
     <string name="book_err_unknown">Это не книга или формат не поддерживается</string>
@@ -2310,7 +2331,7 @@
     <string name="help_letters_text">В меню книги \"%1$s\" и \"%2$s\" открываются обычным текстом</string>
     <string name="help_two">Одни и те же книги на двух телефонах</string>
     <string name="help_two_what">Что будет общим</string>
-    <string name="help_two_what_text">Место, закладки, заметки и отметка о прочтении. Самих книг в папке нет: положите одинаковый файл на каждый телефон, имя у него может быть любое. Книга с другого телефона появится в списке, её файл выбирают один раз</string>
+    <string name="help_two_what_text">Место, закладки, заметки, отметка о прочтении, правки произношения и то, что вы велели не читать. Самих книг в папке нет: положите одинаковый файл на каждый телефон, имя у него может быть любое. Книга с другого телефона появится в списке, её файл выбирают один раз</string>
     <string name="help_two_app">Что понадобится</string>
     <string name="help_two_app_text">Программа, которая держит папку одинаковой на обоих телефонах: Syncthing, Nextcloud или похожая. Интернета у RuVoice нет, сам он ничего не передаёт</string>
     <string name="help_two_make">Шаг 1. Создать папку</string>
@@ -2324,5 +2345,72 @@
     <string name="help_two_clock">Чьё место возьмётся</string>
     <string name="help_two_clock_text">То, где читали позже по часам телефонов. Если одни часы спешат, их место победит, даже если на другом телефоне вы ушли дальше. Включите на обоих автоматическое время. Уступившее место останется в недавних</string>
     <string name="help_two_file">Правки слов и настройки</string>
-    <string name="help_two_file_text">Папка их не объединяет. Перенести их можно файлом: \"%1$s\" и \"%2$s\" в меню списка книг</string>
+    <string name="help_two_file_text">Правки из меню слова ходят через папку: и те, что для одной книги, и те, что для всех. Из двух правок одного слова останется поздняя. Не нужны - выключите их в окне общей папки. Другие свои словари и очень большой список остаются на телефоне, их переносит экспорт настроек. Настройки книг переносятся файлом: \"%1$s\" и \"%2$s\" в меню списка книг</string>
+    <!-- Читать другим движком (ForeignUi) -->
+    <string name="fe_title">Читать другим движком</string>
+    <string name="fe_hint">Текст готовит RuVoice: числа, сокращения, омографы, ваши словари и замены. А читает его другой синтезатор, который есть на телефоне.</string>
+    <string name="fe_hint_on">Голос RuVoice в памяти не держится и читает, только если другой движок не ответил.</string>
+    <string name="fe_gone">Выбранного движка больше нет на телефоне, читает голос RuVoice. Выберите движок заново.</string>
+    <string name="fe_none">Других движков синтеза речи на телефоне нет. Установите любой, например Синтезатор речи Google, и включите переключатель снова.</string>
+    <string name="fe_confirm">Весь текст книг и приложений RuVoice будет передавать этому движку. Сам RuVoice работает без интернета, а другой движок может отправлять текст на свой сервер, если его голос не скачан на телефон.</string>
+    <string name="fe_enable">Включить</string>
+    <string name="fe_pick">Изменить</string>
+    <string name="fe_engine">Движок</string>
+    <string name="fe_engine_gone">Не найден, нажмите, чтобы выбрать</string>
+    <string name="fe_voice">Голос движка</string>
+    <string name="fe_voice_default">Голос движка по умолчанию</string>
+    <string name="fe_voices_none">Движок %1$s не назвал голосов на этом языке. Скачать или выбрать их можно в его собственных настройках.</string>
+    <string name="fe_more">Ударения и остальное</string>
+    <string name="fe_spare">Запасной голос: читает, если другой движок не ответил</string>
+    <string name="fe_section_stress">Ударения</string>
+    <string name="fe_stress">Как показывать ударения движку</string>
+    <string name="fe_sign_acute">Знак ударения над гласной: замо́к</string>
+    <string name="fe_sign_plus">Плюс перед гласной: зам+ок</string>
+    <string name="fe_sign_own">Свой знак</string>
+    <string name="fe_sign_own_value">Свой знак: %1$s</string>
+    <string name="fe_sign_off">Не показывать, движок решает сам</string>
+    <string name="fe_own_sign_field">Знак</string>
+    <string name="fe_own_sign_help">До 8 знаков. Какой нужен, сказано в описании движка</string>
+    <string name="fe_own_sign_after">После гласной</string>
+    <string name="fe_homo">Только в омографах</string>
+    <string name="fe_homo_hint">Знак ставится там, где слово читается по-разному (замок, мука). Остальные слова движок произносит, как знает сам.</string>
+    <string name="fe_check">Проверить ударения</string>
+    <string name="fe_checking">Движок читает…</string>
+    <string name="fe_check_failed">Движок %1$s не ответил. Проверьте, что у него скачан голос на этом языке.</string>
+    <string name="fe_check_acute">Знак ударения: %1$s</string>
+    <string name="fe_check_plus">Плюс: %1$s</string>
+    <string name="fe_check_works">движок понимает</string>
+    <string name="fe_check_maybe">вслух не читает, похоже, понимает</string>
+    <string name="fe_check_aloud">читает вслух, не подходит</string>
+    <string name="fe_check_ignored">не замечает</string>
+    <string name="fe_check_set">Выбрано: %1$s</string>
+    <string name="fe_check_listen">Этот движок каждый раз говорит чуть иначе, поэтому послушайте пример сами: кнопка Прослушать.</string>
+    <string name="fe_sample" translatable="false">На двери висел старый замок. На горе стоял старинный замок. Он купил 2 кг муки и терпел адские муки.</string>
+    <string name="fe_section_text">Текст</string>
+    <string name="fe_latin">Латиницу отдавать как написано</string>
+    <string name="fe_latin_hint">Английские слова движок прочтёт сам, если умеет. Выключено: RuVoice напишет их русскими буквами.</string>
+    <string name="fe_abbr">Аббревиатуры отдавать как написано</string>
+    <string name="fe_abbr_hint">США, ГИБДД, VPN. Выключено: RuVoice напишет, как их читать.</string>
+    <string name="fe_hard_e">Э вместо Е в заимствованных словах</string>
+    <string name="fe_hard_e_hint">Тест, модель, интернет: включите, если движок читает в них мягкую согласную.</string>
+    <string name="fe_section_sound">Звук</string>
+    <string name="fe_sliders_hint">Поправки поверх общих темпа, высоты и громкости: у разных движков одинаковый темп звучит по-разному.</string>
+    <string name="fe_quote_voice">Голос прямой речи</string>
+    <string name="fe_quote_same">Как основной</string>
+    <string name="fe_section_other">Прочее</string>
+    <string name="fe_sr">И для экранного чтеца</string>
+    <string name="fe_sr_hint">TalkBack, Jieshuo и другие чтецы тоже заговорят голосом движка. Отклик станет таким, какой он у движка.</string>
+    <string name="fe_wait">Сколько ждать движок</string>
+    <string name="fe_wait_unit">Секунды, на длинный текст время добавляется само</string>
+    <string name="fe_own_settings">Настройки самого движка</string>
+    <string name="fe_own_settings_hint">Скачать или сменить голос, если здесь он один</string>
+    <string name="analyze_other">Другому движку: %s</string>
+    <string name="fe_off">Выключено</string>
+    <string name="ps_fe_hint">Текст готовит RuVoice, а читает любой синтезатор с телефона. Голос книги тогда запасной.</string>
+    <plurals name="fe_wait_value">
+        <item quantity="one">%d секунду</item>
+        <item quantity="few">%d секунды</item>
+        <item quantity="many">%d секунд</item>
+        <item quantity="other">%d секунды</item>
+    </plurals>
 </resources>

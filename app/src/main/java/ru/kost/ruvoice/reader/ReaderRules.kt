@@ -9,9 +9,11 @@ import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.PrintPage
 import ru.kost.ruvoice.book.Term
+import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Chapters
 import ru.kost.ruvoice.player.Killed
 import ru.kost.ruvoice.player.LiveState
+import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Trouble
 import java.text.DecimalFormat
@@ -56,6 +58,13 @@ object ReaderRules {
     fun sameSentence(doc: BookDoc, a: Int, b: Int): Boolean {
         val p = para(doc, minOf(a, b)); val from = minOf(a, b) - p.start; val to = maxOf(a, b) - p.start
         return from >= 0 && to <= p.text.length && !END.containsMatchIn(p.text.substring(from, to))
+    }
+
+    private const val DAY_MS = 24 * 60 * 60_000L
+    /** Откуда слушали в прошлый раз, если с тех пор прошли сутки: книгу [e] открыли и, может быть, забыли, что было. null - предлагать
+     * нечего, в том числе когда дальше читали глазами: место последнего запуска голоса тогда ни при чем. */
+    fun lastStart(doc: BookDoc, e: BookEntry, now: Long): Place? = e.sessionStart?.takeIf {
+        e.finishedAt == 0L && e.view < 0 && e.pausedAt > 0 && now - PlayerRules.readAt(e) >= DAY_MS && it.offset < e.position && !sameSentence(doc, it.offset, e.position)
     }
 
     /** Главы для оглавления, номера глав и "Где я" - только отсюда. */

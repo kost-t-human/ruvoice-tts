@@ -61,8 +61,8 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
 
     /** Чтец для [play]; [leadIn] - тишина перед первым звуком вместо той, что в настройках; [lists] - читать по этим спискам;
      * [skips] - что не читать, [signs] - выбор книги для "10:10", математики и ходов;
-     * [failed] - не смог. */
-    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, lists: Lists? = null, skips: List<SkipRule> = emptyList(), signs: () -> Signs = { PlayerService.signs }, failed: (Throwable) -> Unit = {}): SpeechLoop {
+     * [ours] - голосом RuVoice и при включенном другом движке; [failed] - не смог. */
+    fun reader(book: BookDoc, edits: List<ParaEdit> = emptyList(), voice: () -> String = { PlayerService.ownVoice }, leadIn: Int? = null, lists: Lists? = null, skips: List<SkipRule> = emptyList(), signs: () -> Signs = { PlayerService.signs }, ours: Boolean = false, failed: (Throwable) -> Unit = {}): SpeechLoop {
         lateinit var l: SpeechLoop; val prefs = PlayerPrefs(ctx)
         fun over(e: Throwable?) { main.post { if (loop === l) { stop(); if (e != null) failed(e) } } }
         l = SpeechLoop(ctx, book, prefs, { edits }, object : SpeechListener {
@@ -71,7 +71,7 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
             override fun onProgress(chars: Int, audioMs: Long) {}
             override fun onEnd() = over(null)
             override fun onError(e: Throwable) = over(e)
-        }, capacityMs = 10_000, ownVoice = voice, signs = signs, skips = { skips }, leadIn = { leadIn ?: prefs.leadIn }, lists = lists)
+        }, capacityMs = 10_000, ownVoice = voice, signs = signs, skips = { skips }, leadIn = { leadIn ?: prefs.leadIn }, lists = lists, ours = ours)
         return l
     }
 

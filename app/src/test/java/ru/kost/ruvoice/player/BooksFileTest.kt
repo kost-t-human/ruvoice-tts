@@ -56,11 +56,12 @@ class BooksFileTest {
         val t = store(); t.put(here); assertEquals("открытая книга от этого не закроется", emptySet<String>(), t.touched(books(done)))
     }
 
-    /** Правки прошлого тома: из файла приходят и сами, и отметка, что о них сказано; общая папка правок не несет, поэтому и отметки тоже. */
+    /** Правки прошлого тома: приходят и сами, и отметка, что о них сказано; из общей папки с выключенными правками - ни того, ни другого. */
     @Test fun takenFixesTravel() {
         val taken = ParaEdit(ParaEdit.BOOK, 0, 0, "+Орм", "орм"); val here = book("a", 1000, uri = "content://here"); val there = book("a", 2000, 700).let { it.copy(edits = it.edits + taken, offered = true) }
         val s = store(); s.put(here); s.merge(books(there)); s.all().single().let { assertEquals(here.edits + taken, it.edits); assertTrue(it.offered) }
-        val t = store(); t.put(here); t.merge(books(there), auto = true); t.all().single().let { assertEquals(700, it.position); assertEquals(here.edits, it.edits); assertFalse(it.offered) }
+        val t = store(); t.put(here); t.merge(books(there), auto = true); t.all().single().let { assertEquals(700, it.position); assertEquals(here.edits + taken, it.edits); assertTrue(it.offered) }
+        val w = store(); w.put(here); w.merge(books(there).map(BooksFile::bare), auto = true); w.all().single().let { assertEquals(700, it.position); assertEquals(here.edits, it.edits); assertFalse(it.offered) }
         val n = store(); n.merge(books(there), auto = true); n.all().single().let { assertEquals("новой книге - все", there.edits, it.edits); assertTrue(it.offered) }
         val u = store(); u.put(here); assertEquals("из за одной отметки открытая не закроется", emptySet<String>(), u.touched(books(here.copy(offered = true))))
     }
@@ -268,7 +269,7 @@ class BooksFileTest {
         assertEquals("старая забыта, новая нет", 1, s.auto(book("x", 1), book("y", 1))); assertEquals("x", s.all().single().content)
     }
 
-    /** Книга открыта в плеере: место, темп и правки держит он, из папки ей достаются только закладки. Закрыли - место прежнее, пока
+    /** Книга открыта в плеере: место и темп держит он, из папки ей достаются закладки и правки. Закрыли - место прежнее, пока
      * там не прочли дальше. */
     @Test fun openBookKeepsPlace() {
         val here = book("a", 1000, 100, "content://here"); val there = book("a", 2000, 700).copy(bookmarks = listOf(Place(20, 200, "их")), tempo = 2f)
@@ -279,12 +280,11 @@ class BooksFileTest {
         assertEquals("открыта другая", 1, s.auto(there, open = "content://other")); assertEquals(700, s.all().single().position)
     }
 
-    /** Файл читается при каждом открытии списка: менять второй раз нечего, старые места из недавних он не вытесняет, а удаленная здесь
-     * правка не возвращается. */
+    /** Файл читается при каждом открытии списка: менять второй раз нечего, старые места из недавних он не вытесняет. */
     @Test fun repeatedAutoChangesNothing() {
         val here = book("a", 3000, 100).copy(places = (1..10).map { Place(it * 10, 2500L + it, "мое") }, edits = emptyList()); val there = book("a", 2000, 700)
         val s = store(); s.put(here); assertEquals(1, s.auto(there.copy(bookmarks = listOf(Place(1, 1, "Да")))))
-        s.all().single().run { assertEquals(here.places, places); assertEquals(here.edits, edits); assertEquals(2, bookmarks.size) }
+        s.all().single().run { assertEquals(here.places, places); assertEquals(there.edits, edits); assertEquals(2, bookmarks.size) }
         repeat(3) { assertEquals(0, s.auto(there)) }
         val t = store(); t.put(there); t.auto(here); assertEquals("свое место ушло в недавние", 700, t.all().single().places.last().offset); assertEquals(0, t.auto(here))
     }

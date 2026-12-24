@@ -95,6 +95,18 @@ class ContinueDeviceTest : BookScreen() {
     }
     private fun view(uri: Uri) = Intent(ctx, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Ярлык самой книги: открывает ее, а не последнюю, на своем месте и молча. Убранная без файла - список книг. */
+    @Test fun pinnedBook() {
+        val a = closed("a.fb2", "Старый мост"); closed("b.fb2", "Туман"); val at = store.get("$a")!!.length / 2
+        store.update("$a") { it.copy(position = at) }; states.clear()
+        fun press() = ctx.startActivity(ReaderActivity.pinned(ctx, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        press(); waitFor("открыта", 60_000) { now.uri == "$a" && top<ReaderActivity>()?.pv?.page != null }
+        assertTrue("место ${now.offset}", now.offset in at - 200..at + 200); assertFalse(now.playing)
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        store.remove("$a"); File(a.path!!).delete()
+        press(); waitFor("список") { top<BooksActivity>() != null }
+    }
+
     @Test fun emptyListInvites() {
         press()
         waitFor("список") { top<BooksActivity>()?.let { a -> main { a.findViewById<View>(R.id.open).isShown } } == true }

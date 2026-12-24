@@ -16,6 +16,11 @@ class ReaderQueue {
         val futures = ArrayList<Future<SynthJob.SegOut?>>()
         val ms = java.util.concurrent.atomic.AtomicLong()
         @Volatile var dead = false
+        /** Заготовку взял запрос: сняли его - считать дальше незачем. */
+        @Volatile var owner: (() -> Boolean)? = null
+        val stopped get() = dead || owner?.invoke() == true
+        /** Другой движок не ответил, читал голос RuVoice: в кэш фраз такое не идет. */
+        @Volatile var missed = false
     }
     internal var prefetch: Prefetch? = null // под замком queued
     /** Ставит запрос, отдавший последний сегмент (uid читалки и как заготовить её следующий кусок). Binder зовёт его,

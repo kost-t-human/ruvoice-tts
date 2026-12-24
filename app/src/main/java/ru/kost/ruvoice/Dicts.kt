@@ -10,6 +10,7 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.text.Collator
 import java.util.Locale
+import ru.kost.ruvoice.player.OwnLines
 import ru.kost.ruvoice.text.Replacements
 
 /**
@@ -119,7 +120,7 @@ object Dicts {
     /** Правку отменили. */
     fun forget(root: File, kind: Kind, name: String, line: String) { key(kind, line)?.let { k -> recents(root, kind) { it - Recent(name, k) } } }
     /** Список переименовали. */
-    fun renamed(root: File, kind: Kind, from: String, to: String) = recents(root, kind) { l -> l.map { if (it.list == from) it.copy(list = to) else it } }
+    fun renamed(root: File, kind: Kind, from: String, to: String) { recents(root, kind) { l -> l.map { if (it.list == from) it.copy(list = to) else it } }; OwnLines.renamed(root, kind, from, to) }
 
     /** Не записалось - пропала только подсказка, сама правка на диске. */
     private fun recents(root: File, kind: Kind, change: (List<Recent>) -> List<Recent>): Unit = synchronized(writing) {

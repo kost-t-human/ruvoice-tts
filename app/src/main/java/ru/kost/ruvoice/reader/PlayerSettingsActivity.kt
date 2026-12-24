@@ -58,6 +58,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.audio.AacFile
@@ -538,6 +539,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 place = listOf(tabs[r.tab].name, r.head).filter { it != 0 }.joinToString(", ") { getString(it) },
                 words = r.about() + " " + words(SettingsSearch.WORDS[r.title] ?: 0),
                 why = miss?.let { getString(it.why, words(to)) },
+                changed = r.back?.changed?.invoke() == true,
                 go = if (to == 0) null else ({ showRow(to) }))
         }).dialog
     }
@@ -565,6 +567,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun voiceRows() {
         val p = player
         pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
+        // включен - голос выше только запасной; настройка общая с RuVoice, поэтому ведет туда
+        pick(R.string.fe_title, { EnglishProxy.reader(this, Prefs(this))?.label ?: getString(if (Prefs(this).fgOn) R.string.fe_gone else R.string.fe_off) }, back = null, note = { getString(R.string.ps_fe_hint) }) {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE))
+        }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
         slider(R.string.reader_tempo, { 0.5f }, PlayerRules.MAX_TEMPO, 0.05f, ::number, p::tempo) { p.tempo = Math.round(it * 100) / 100f }
         into.addView(ChipGroup(this).apply {
@@ -860,7 +866,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
             choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
-            choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation) { r.hyphenation = it }
+            choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation, if (Hyphens.rules("ru") == null) R.string.ps_hyphens_none else if (Hyphens.borrowed("ru")) R.string.ps_hyphens_near else 0) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }
         }
     }
@@ -1092,7 +1098,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         t.silence()
         if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
         if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
-        t.play(t.reader(sampleBook(), voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
+        t.play(t.reader(sampleBook(), voice = { name }, ours = true) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
         return true
     }
 

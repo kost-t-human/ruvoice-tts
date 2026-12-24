@@ -58,7 +58,7 @@ class BookFormatTest {
         val junk = ByteArray(5000).also(java.util.Random(1)::nextBytes)
         assertEquals(OTHER to "dat", f(junk, "x.dat").let { it.format to it.title }); assertEquals(OTHER, f(ByteArray(5000)).format); assertEquals("", f(junk, "книга").title)
         assertEquals("слово CONTENTS - не KFX", TXT, f("CONTENTS\n\nChapter 1\n")); assertEquals(null, f(prose.toByteArray()).refusal())
-        assertEquals("mht", f("From: <Saved by Blink>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related;\r\n\ttype=\"text/html\"\r\n".toByteArray()).title)
+        assertEquals(MHT, f("From: <Saved by Blink>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related;\r\n\ttype=\"text/html\"\r\n".toByteArray()).format)
     }
 
     @Test fun palmAndWord() {

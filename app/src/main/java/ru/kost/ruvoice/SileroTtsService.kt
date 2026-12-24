@@ -301,7 +301,7 @@ class SileroTtsService : TextToSpeechService() {
     // Выгрузка на отдельном потоке: release() и synthesize() делят монитор models, поэтому
     // release() просто дождётся текущего forward, а не заблокирует main на его время.
     private val unload = Runnable {
-        Thread { if (models.releaseIfIdle()) { english.release(); note("модели выгружены по простою") } }.start()
+        Thread { if (models.releaseIfIdle()) { english.release(); EnglishProxy.releaseForeign(false); note("модели выгружены по простою") } }.start()
     }
     private val english: EnglishProxy by lazy { EnglishProxy.shared(this) }
 
@@ -356,8 +356,18 @@ class SileroTtsService : TextToSpeechService() {
         // английский для чтеца: подключаемся к движку сейчас, а не на первой фразе с латиницей
         Thread { runCatching { if (prefs.rules().on("en_proxy_sr")) EnglishProxy.chosen(this, prefs.enEngine)?.let {
             english.warm(it.pkg, prefs.enVoice) } } }.start()
+        Thread { runCatching { EnglishProxy.reader(this, prefs)?.let { warmForeign(it.pkg) } } }.start()
         // 0.14.18 по ошибке ушёл с отладочной записью всего звука в files/tee/*.pcm — вычищаем
         Thread { runCatching { getExternalFilesDir(null)?.let { java.io.File(it, "tee").deleteRecursively() } } }.start()
+    }
+
+    /** Книги читает другой движок: модель голоса понадобится, только если он не ответит. Чтец же, пока он на голосе RuVoice, ждать ее не должен. */
+    private fun voiceIdle() = (prefs.fgSr || !ScreenReaders.anyActive(this)) && EnglishProxy.reader(this, prefs) != null
+    /** Модель голоса [pack], а если читает другой движок - только ударения. */
+    private fun load(pack: Pack?) = if (voiceIdle()) models.ensureStress(pack) else models.ensureLoaded(pack)
+    private fun warmForeign(pkg: String) {
+        val lang = Layers.of(Speaker.lang(Voices.currentName(this) ?: return, Voices.packs(this))).locale
+        EnglishProxy.foreign(this, lang, false).warm(pkg, prefs.fgVoice, prefs.fgWarm)
     }
 
     private fun warmUp() {
@@ -368,14 +378,15 @@ class SileroTtsService : TextToSpeechService() {
             val cur = Voices.currentName(this)
             val lang = cur?.let { Speaker.lang(it, Voices.packs(this)) } ?: "ru"
             // поправки пака не на русском — в userDict его языка (список «Системный <lang>»)
-            prefs.userDict(lang); prefs.replacements(lang)
+            prefs.userDict(lang)
+            if (voiceIdle()) { prefs.ownReplacements(lang); prefs.systemReplacements(lang) } else prefs.replacements(lang)
         }.onFailure { Log.e(SileroModels.TAG, "прогрев", it) } }.apply { start() }
         // греем тройку голоса из настроек, а не штатную: иначе первый запрос перегружает 90 МБ; пак — по имени, без data
         val name = Voices.currentName(this) ?: return   // lite без пака: голосов нет
-        models.ensureLoaded(Voices.packOf(this, name))
+        load(Voices.packOf(this, name))
         dicts.join()
         // фраза уже пришла — она сама и прогреет, а прогревочный forward держал бы модель, пока она ждёт
-        if (requests.get() == 0) currentSpeaker()?.let { v -> synchronized(models) {
+        if (requests.get() == 0 && models.loaded) currentSpeaker()?.let { v -> synchronized(models) {
             val seq = v.sym.sequence("прив+ет.")
             models.synthesize(seq, v.id, prefs.sampleRate, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types)
         } }
@@ -402,7 +413,8 @@ class SileroTtsService : TextToSpeechService() {
         if (prefs.idleOn) handler.postDelayed(unload, prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
     }
 
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool); if (models.releaseIfIdle()) english.release(); super.onDestroy() }
+    /** Клиенты других движков закрываются в фоне: прогрев держит их замок до ответа на главном потоке. */
+    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool); if (models.releaseIfIdle()) Thread { english.release(); EnglishProxy.releaseForeign(false) }.start(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage
     // в очереди, его результат выбрасывается), поэтому «голосов нет» (lite без пака) — здесь.
@@ -435,7 +447,7 @@ class SileroTtsService : TextToSpeechService() {
             // голос этого языка (тот же, что onGetDefaultVoiceNameFor) и его пак, а не голос из настроек: при белорусском
             // голосе и системе не ru русский — xenia, а не cis_be. COUNTRY_AVAILABLE — язык из Layers и голоса есть
             val pack = Voices.packOf(this, voiceFor(Layers.ofIso3(lang)?.code ?: return r))
-            runCatching { models.ensureLoaded(pack) }.onFailure {
+            runCatching { load(pack) }.onFailure {
                 Log.e(SileroModels.TAG, "загрузка моделей", it); return TextToSpeech.LANG_NOT_SUPPORTED
             }
             scheduleUnload()
@@ -552,6 +564,7 @@ class SileroTtsService : TextToSpeechService() {
                 (s.perf?.let { Perf.describe(this, it) } ?: "") +
                 (if (s.fromPrefetch >= 0) ", из заготовки ${s.fromPrefetch} сегм." else "") +
                 (if (!foreground) ", без foreground" else "") +
+                (s.other?.let { ", читал $it" } ?: "") +
                 (if (s.enCount > 0) ", по-английски ${s.enCount} через ${s.enPkg}" else "") +
                 (s.callerPkg?.let { ", от $it" + if (s.screenReader) " (экранный чтец)" else "" } ?: ""))
         } catch (e: Throwable) {   // и нехватка памяти (огромный словарь): без фразы, но процесс жив

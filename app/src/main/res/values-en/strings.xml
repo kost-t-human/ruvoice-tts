@@ -345,6 +345,8 @@
     <string name="rule_sr_link_word_hint">Only for the screen reader: an address starting with «https://» or «www.» is read as the word «ссылка» (link) and the site name («ссылка, youtube точка com»), instead of the whole address piece by piece. Works even if “Skip links” is on. Email addresses are read as before. Not in an edit field when “Edit fields as written” is on.</string>
     <string name="rule_sr_link_word_hint_be">Screen reader only: an address «https://…» or «www.…» is read as the word «спасылка» (link) and the site («спасылка, ютуб кропка ком»), not part by part. Works even when «Skip links» is on. Email addresses are read as before. Not in an edit field when “Edit fields as written” is on.</string>
     <string name="rule_sr_link_word_hint_uk">Screen reader only: an address «https://…» or «www.…» is read as the word «посилання» (link) and the site («посилання, ютуб крапка ком»), not part by part. Works even when «Skip links» is on. Email addresses are read as before. Not in an edit field when “Edit fields as written” is on.</string>
+    <string name="rule_sr_time">Clock time in words</string>
+    <string name="rule_sr_time_hint">Only for the screen reader: «20:15» → «двадцать часов пятнадцать минут»; in books this is decided by the rules in the “Numbers” section. Off: «двадцать пятнадцать».</string>
     <string name="rule_sr_edit_field">Edit fields as written</string>
     <string name="rule_sr_edit_field_hint">Only for the screen reader: an edit field (search, address bar, message) is read as written. The whole address, email, and symbols such as «→», «@», «✓» by name, even if “Links as “link” and site name” and “Skip links” are on or “Special symbols as words” is off. The field is recognized by the phrase the screen reader says after the field text, the list of phrases is below.</string>
     <string name="sr_edit_markers">Screen reader phrases for an edit field</string>
@@ -831,6 +833,9 @@
     <string name="books_mark">Mark as finished</string>
     <string name="books_unmark">Remove the \"finished\" mark</string>
     <string name="books_restart">Start over</string>
+    <string name="books_pin">Shortcut on the home screen</string>
+    <string name="books_pin_failed">The shortcut could not be added</string>
+    <string name="reader_pin_gone">This book is no longer in the list, and its file cannot be opened. Open the book again and add a new shortcut</string>
     <string name="books_marked">Marked as finished</string>
     <string name="books_unmarked">Mark removed</string>
     <string name="books_restarted">The book will start from the beginning. The old place is in the recent ones</string>
@@ -848,9 +853,11 @@
     <string name="places_folder">Shared folder for places and bookmarks</string>
     <string name="ps_places_off">Off</string>
     <string name="ps_places_hint">One place, bookmarks and notes for all your phones. The files are carried between them by Syncthing or a similar app, see Help for the setup</string>
-    <string name="places_folder_ask">Places and bookmarks are saved to the folder you choose, and places from other phones are taken from it. The file has your book titles, bookmarks and pronunciation edits.\n\nSyncthing or a similar app shares the folder. The steps are in Help.</string>
+    <string name="places_folder_ask">Places and bookmarks are saved to the folder you choose, and places from other phones are taken from it. The file has your book titles, bookmarks and, unless you turn them off, pronunciation edits.\n\nSyncthing or a similar app shares the folder. The steps are in Help.</string>
     <string name="places_folder_pick">Choose folder</string>
     <string name="places_folder_on">Places and bookmarks are saved to the folder \"%1$s\" and taken from it.</string>
+    <string name="places_folder_fixes">Pronunciation edits too</string>
+    <string name="places_folder_fixes_hint">How to read words and what not to read. Edits of books and the list where you save corrections. An edit you delete is deleted on the other phones too</string>
     <string name="places_folder_other">Another folder</string>
     <string name="places_folder_off">Turn off</string>
     <string name="places_folder_set">The folder for places is now \"%1$s\"</string>
@@ -990,6 +997,9 @@
     <string name="reader_asleep_touch">After the last touch: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
+    <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
+    <string name="reader_last_start">Last time you listened from here: %s</string>
+    <string name="reader_last_start_go">From last time\'s start</string>
     <string name="reader_to_voice">To the voice</string>
     <string name="reader_from_page">Read from this page</string>
     <string name="reader_to_reading">Back to reading</string>
@@ -1032,6 +1042,12 @@
     <string name="reader_found_ahead_none">Nothing found further in the book</string>
     <string name="reader_search_ahead">Search further in the book</string>
     <string name="reader_search_more">Show more</string>
+    <!-- Поиск слова книги во всех падежах до места, где на него нажали. -->
+    <string name="reader_was">Where it appeared before</string>
+    <string name="reader_was_first">First time:</string>
+    <string name="reader_was_found">Found earlier in the book: %1$d</string>
+    <string name="reader_was_near">Shown earlier in the book: %1$d, there are more</string>
+    <string name="reader_was_none">Nothing found earlier in the book</string>
     <string name="reader_past">Back to “%s”</string>
     <string name="reader_lost">The book file was not found. Your place is kept, pick the file again.</string>
     <string name="reader_denied">No access to the book file. Your place is kept, pick the file again.</string>
@@ -1460,6 +1476,8 @@
     <string name="ps_find">Find a setting</string>
     <string name="ps_find_hint">For example: call, asleep, bigger</string>
     <string name="ps_find_go">go to the setting</string>
+    <string name="ps_find_changed">Changed only</string>
+    <string name="ps_find_unchanged">You have not changed anything yet</string>
     <plurals name="ps_found">
         <item quantity="one">%d setting found</item>
         <item quantity="other">%d settings found</item>
@@ -1849,6 +1867,8 @@
     <string name="ps_justify_short">Justify short lines too</string>
     <string name="ps_justify_short_hint">With large text the gaps between words will be wide</string>
     <string name="ps_hyphens">Hyphenation</string>
+    <string name="ps_hyphens_near">This Android version has no hyphenation rules for Russian, so rules of a similar language are used. Now and then a word may break in an unusual place.</string>
+    <string name="ps_hyphens_none">This Android version cannot hyphenate Russian words, that takes Android 7. Words in books are not split.</string>
     <string name="ps_color">Highlight color</string>
     <string name="ps_marking">Highlight strength</string>
     <string name="ps_marking_weak">Light</string>
@@ -2068,7 +2088,7 @@
     <string name="ps_words_next">automatically, continue, sequel, chapter, several</string>
     <string name="ps_words_record">bitrate, size, audiobook, m4a, save</string>
     <string name="ps_words_ahead">in advance, stutters, gaps, hot, battery</string>
-    <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing</string>
+    <string name="ps_words_places">sync, synchronization, another phone, tablet, cloud, transfer, Syncthing, pronunciation edits</string>
     <string name="ps_words_flip">page flip, effect, turning, smooth, slide, curl</string>
     <!-- Звучит голосом книги за минуту до остановки по таймеру сна -->
     <string name="tts_timer_warning">Reading will stop in one minute.</string>
@@ -2108,6 +2128,7 @@
     <string name="book_err_password">The file is password-protected</string>
     <string name="book_err_format">%s format is not supported</string>
     <string name="book_err_pdf">This phone cannot open %s: it needs Android 15 or a system update</string>
+    <string name="book_err_djvu">A %s file holds page images, so there is nothing to read aloud. A text recognition (OCR) program can turn it into TXT, DOCX or a PDF with text</string>
     <string name="book_err_pictures">This PDF has only images, no text</string>
     <string name="book_err_fonts">The text in this PDF cannot be read: it has no letter table</string>
     <string name="book_err_unknown">Not a book, or the format is not supported</string>
@@ -2221,7 +2242,7 @@
     <string name="help_letters_text">In the book menu, \"%1$s\" and \"%2$s\" open as plain text</string>
     <string name="help_two">The same books on two phones</string>
     <string name="help_two_what">What is shared</string>
-    <string name="help_two_what_text">Your place, bookmarks, notes and the finished mark. The books themselves are not in the folder: put the same file on each phone, under any name. A book from the other phone appears in the list, and you choose its file once</string>
+    <string name="help_two_what_text">Your place, bookmarks, notes, the finished mark, pronunciation edits and what you chose not to read. The books themselves are not in the folder: put the same file on each phone, under any name. A book from the other phone appears in the list, and you choose its file once</string>
     <string name="help_two_app">What you need</string>
     <string name="help_two_app_text">An app that keeps a folder the same on both phones: Syncthing, Nextcloud or a similar one. RuVoice has no internet access and sends nothing itself</string>
     <string name="help_two_make">Step 1. Create a folder</string>
@@ -2235,5 +2256,69 @@
     <string name="help_two_clock">Whose place is taken</string>
     <string name="help_two_clock_text">The one read later by the clocks of the phones. If one clock is ahead, its place wins, even if you have got further on the other phone. Turn on automatic time on both. The place that gave way stays among the recent ones</string>
     <string name="help_two_file">Word fixes and settings</string>
-    <string name="help_two_file_text">The folder does not merge them. A file can carry them over: \"%1$s\" and \"%2$s\" in the menu of the book list</string>
+    <string name="help_two_file_text">Edits from the word menu go through the folder, both for one book and for all books. Of two edits of the same word the later one stays. If you do not need them, turn them off in the shared folder window. Your other dictionaries and a very large list stay on the phone, use the settings export for them. Book settings are carried over in a file: \"%1$s\" and \"%2$s\" in the menu of the book list</string>
+    <!-- Читать другим движком (ForeignUi) -->
+    <string name="fe_title">Read with another engine</string>
+    <string name="fe_hint">RuVoice prepares the text: numbers, abbreviations, homographs, your dictionaries and replacements. Another speech engine on the phone reads it aloud.</string>
+    <string name="fe_hint_on">The RuVoice voice is not kept in memory and reads only if the other engine does not answer.</string>
+    <string name="fe_gone">The chosen engine is no longer on the phone, so the RuVoice voice reads. Choose an engine again.</string>
+    <string name="fe_none">There are no other speech engines on the phone. Install one, for example Speech Services by Google, and turn the switch on again.</string>
+    <string name="fe_confirm">RuVoice will pass all the text of books and apps to this engine. RuVoice itself works offline, but another engine may send the text to its server if its voice is not downloaded to the phone.</string>
+    <string name="fe_enable">Turn on</string>
+    <string name="fe_pick">Change</string>
+    <string name="fe_engine">Engine</string>
+    <string name="fe_engine_gone">Not found, tap to choose</string>
+    <string name="fe_voice">Engine voice</string>
+    <string name="fe_voice_default">The engine\'s default voice</string>
+    <string name="fe_voices_none">The engine %1$s listed no voices for this language. You can download or choose them in its own settings.</string>
+    <string name="fe_more">Stress marks and more</string>
+    <string name="fe_spare">Spare voice: reads if the other engine does not answer</string>
+    <string name="fe_section_stress">Stress marks</string>
+    <string name="fe_stress">How to show stress to the engine</string>
+    <string name="fe_sign_acute">Accent over the vowel: замо́к</string>
+    <string name="fe_sign_plus">Plus before the vowel: зам+ок</string>
+    <string name="fe_sign_own">Custom sign</string>
+    <string name="fe_sign_own_value">Custom sign: %1$s</string>
+    <string name="fe_sign_off">Do not show, the engine decides</string>
+    <string name="fe_own_sign_field">Sign</string>
+    <string name="fe_own_sign_help">Up to 8 characters. See the engine\'s description for the right one</string>
+    <string name="fe_own_sign_after">After the vowel</string>
+    <string name="fe_homo">Only in homographs</string>
+    <string name="fe_homo_hint">The mark is set where a word can be read in different ways (замок, мука). The engine reads the other words its own way.</string>
+    <string name="fe_check">Check stress marks</string>
+    <string name="fe_checking">The engine is reading…</string>
+    <string name="fe_check_failed">The engine %1$s did not answer. Check that it has a downloaded voice for this language.</string>
+    <string name="fe_check_acute">Accent mark: %1$s</string>
+    <string name="fe_check_plus">Plus: %1$s</string>
+    <string name="fe_check_works">the engine understands it</string>
+    <string name="fe_check_maybe">not read aloud, seems to be understood</string>
+    <string name="fe_check_aloud">read aloud, does not fit</string>
+    <string name="fe_check_ignored">ignored</string>
+    <string name="fe_check_set">Chosen: %1$s</string>
+    <string name="fe_check_listen">This engine sounds slightly different every time, so listen to the example yourself with the Listen button.</string>
+    <string name="fe_section_text">Text</string>
+    <string name="fe_latin">Leave Latin letters as written</string>
+    <string name="fe_latin_hint">The engine reads English words itself if it can. When off, RuVoice writes them in Russian letters.</string>
+    <string name="fe_abbr">Leave abbreviations as written</string>
+    <string name="fe_abbr_hint">США, ГИБДД, VPN. When off, RuVoice spells out how to read them.</string>
+    <string name="fe_hard_e">Э instead of Е in loanwords</string>
+    <string name="fe_hard_e_hint">Тест, модель, интернет: turn this on if the engine softens the consonant in them.</string>
+    <string name="fe_section_sound">Sound</string>
+    <string name="fe_sliders_hint">Adjustments on top of the general rate, pitch and volume: the same rate sounds different in different engines.</string>
+    <string name="fe_quote_voice">Voice for direct speech</string>
+    <string name="fe_quote_same">Same as the main one</string>
+    <string name="fe_section_other">Other</string>
+    <string name="fe_sr">For the screen reader too</string>
+    <string name="fe_sr_hint">TalkBack, Jieshuo and other screen readers will speak with the engine\'s voice too. The response will be as fast as that engine is.</string>
+    <string name="fe_wait">How long to wait for the engine</string>
+    <string name="fe_wait_unit">Seconds, more is added for long text automatically</string>
+    <string name="fe_own_settings">The engine\'s own settings</string>
+    <string name="fe_own_settings_hint">Download or change the voice if there is only one here</string>
+    <string name="analyze_other">To the other engine: %s</string>
+    <string name="fe_off">Off</string>
+    <string name="ps_fe_hint">RuVoice prepares the text and any speech engine on the phone reads it. The book voice is then a spare one.</string>
+    <plurals name="fe_wait_value">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
 </resources>
