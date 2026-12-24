@@ -42,7 +42,14 @@ class Prefs(private val context: Context) {
     var srEditMarkers: String get() = p.getString("sr_edit_markers", Rules.EDIT_FIELD_MARKERS)!!; set(v) = p.edit().putString("sr_edit_markers", v).apply()
     /** Что говорить после слов заглавными (правило caps_note). */
     var capsNote: String get() = p.getString("caps_note", Rules.CAPS_NOTE_DEFAULT)!!
-        set(v) = p.edit().putString("caps_note", v.replace(Regex("\\s+"), " ").trim().trim(',', '.').take(60).ifBlank { Rules.CAPS_NOTE_DEFAULT }).apply()
+        set(v) = p.edit().putString("caps_note", phrase(v).ifBlank { Rules.CAPS_NOTE_DEFAULT }).apply()
+    /** Что говорить после слова с заглавными внутри (правило caps_part); `*` - сами буквы. */
+    var capsPart: String get() = p.getString("caps_part", Rules.CAPS_PART_DEFAULT)!!
+        set(v) = p.edit().putString("caps_part", phrase(v).ifBlank { Rules.CAPS_PART_DEFAULT }).apply()
+    /** Что говорить вместо кавычек (правило quote_note); пусто - об этой кавычке молчать. */
+    var quoteOpen: String get() = p.getString("quote_open", Rules.QUOTE_OPEN_DEFAULT)!!; set(v) = p.edit().putString("quote_open", phrase(v)).apply()
+    var quoteClose: String get() = p.getString("quote_close", Rules.QUOTE_CLOSE_DEFAULT)!!; set(v) = p.edit().putString("quote_close", phrase(v)).apply()
+    private fun phrase(v: String) = v.replace(Regex("\\s+"), " ").trim().trim(',', '.', ' ').take(60)
     var enSrTimeoutMs: Int get() = p.getInt("en_sr_timeout", EnglishProxy.SR_TIMEOUT_DEFAULT); set(v) = p.edit().putInt("en_sr_timeout", v).apply()
     var enRate: Float get() = p.getFloat("en_rate", 1f); set(v) = p.edit().putFloat("en_rate", v).apply()
     /** Высота английского поверх высоты приложения (0,5–2); общий ползунок высоты на английский не действует. */
@@ -87,7 +94,7 @@ class Prefs(private val context: Context) {
      * записанные впервые умолчания. Общего темпа и правил экранного чтеца нет: на книгу они не действуют. Паки есть: удалили
      * голос книги - ей пора на запасной. [tone] - с какими паузами и высотой она звучит. */
     fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
-        rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + if (r.on("caps_note")) listOf(r.caps) else emptyList() }, quoteVoice, quoteRate, quotePitch,
+        rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + (if (r.on("caps_note")) listOf(r.caps) else emptyList()) + (if (r.on("caps_part")) listOf(r.capsPart) else emptyList()) + if (r.on("quote_note")) listOf(r.quoteOpen, r.quoteClose) else emptyList() }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
@@ -146,7 +153,7 @@ class Prefs(private val context: Context) {
 
     /** Правила для пайплайна: выключенные тумблеры плюс «прямая речь» (секция внизу «Настроек»). */
     fun rules() = Rules(rulesOff + (if (quoteOn) emptySet() else setOf("speech")), maxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX),
-        focusLevel.coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX), srMaxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX), capsNote)
+        focusLevel.coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX), srMaxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX), capsNote, quoteOpen, quoteClose, capsPart)
 
     /** Выключенные списки вида — имена через \n (в имени может быть запятая). */
     fun off(kind: Dicts.Kind): Set<String> =
@@ -250,6 +257,9 @@ class Prefs(private val context: Context) {
             "caps_note" to capsNote,
             "en_volume" to enVolume.toDouble(),
             "audit_names" to auditNames,
+            "caps_part" to capsPart,
+            "quote_open" to quoteOpen,
+            "quote_close" to quoteClose,
             "audit_dict_names" to auditDict(Audit.Kind.NAMES),
             "audit_dict_replace" to auditReplaceDict,
         )
@@ -304,6 +314,9 @@ class Prefs(private val context: Context) {
         (prefsMap["caps_note"] as? String)?.let { capsNote = it }
         (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
         (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
+        (prefsMap["caps_part"] as? String)?.let { capsPart = it }
+        (prefsMap["quote_open"] as? String)?.let { quoteOpen = it }
+        (prefsMap["quote_close"] as? String)?.let { quoteClose = it }
         (prefsMap["en_pitch"] as? Number)?.let { enPitch = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_volume"] as? Number)?.let { enVolume = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["focus_level"] as? Number)?.let { focusLevel = it.toInt().coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }

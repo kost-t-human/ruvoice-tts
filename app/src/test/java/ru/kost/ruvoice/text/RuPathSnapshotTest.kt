@@ -229,6 +229,6 @@ class RuPathSnapshotTest {
         )
         assertEquals(emptyList<String>(), v101 - Rules.KEYS.toSet())
         assertEquals(setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr",
-            "letter_echo_all", "letter_echo", "verbose_log", "sr_link_word", "link_word", "screen_reader", "yo_text"), Rules.DEFAULT_OFF - setOf("emoji_off", "slash_of", "chess", "arith_always", "caps_note") - Rules.PAIRS.toSet())   // этих правил в v1.0.1 не было
+            "letter_echo_all", "letter_echo", "verbose_log", "sr_link_word", "link_word", "screen_reader", "yo_text"), Rules.DEFAULT_OFF - setOf("emoji_off", "slash_of", "chess", "arith_always", "caps_note", "caps_part", "quote_note") - Rules.PAIRS.toSet())   // этих правил в v1.0.1 не было
     }
 }

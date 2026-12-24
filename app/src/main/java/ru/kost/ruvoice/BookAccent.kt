@@ -275,7 +275,7 @@ object BookAccent {
             // off — переключатели относительно DEFAULT_OFF: key в off ровно тогда, когда нужное состояние не по умолчанию
             fun Set<String>.set(key: String, on: Boolean) = if (on == (key in Rules.DEFAULT_OFF)) this + key else this - key
             // без аббревиатур «КП» не читается по буквам и доходит до книги как есть (сокращения «г.», «т. е.» — правило abbrev — раскрываются)
-            val rules = Rules(r.off.set("hard_e", hardE).let { if (abbr) it else it.set("spell_cyr", false).set("spell_lat", false) }, r.maxLen, r.focus).with("caps_note", false)   // пояснения в самой книге не нужны
+            val rules = Rules(r.off.set("hard_e", hardE).let { if (abbr) it else it.set("spell_cyr", false).set("spell_lat", false) }, r.maxLen, r.focus).with("caps_note", false).with("caps_part", false).with("quote_note", false)   // пояснения в самой книге не нужны
             val stress = Stress(d, models, prefs.userDict(lang), rules, layer = layer)
             val replacements = prefs.replacements(lang)
             // модели — до первого абзаца: иначе 10–30 с загрузки висят на «0 %», будто всё застыло

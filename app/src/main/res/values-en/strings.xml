@@ -403,6 +403,14 @@
     <string name="caps_note">What to say</string>
     <string name="caps_note_hint">Leave the field empty to restore the original phrase.</string>
     <string name="rule_letter_name">Single letter or symbol by name</string>
+    <string name="rule_caps_part">Announce capitals inside a word</string>
+    <string name="rule_caps_part_hint">For books and reading apps, when only part of a word is set in capitals: «приРОДа» is read as «природа, написано род заглавными буквами» (“род” written in capitals). Words missing from the dictionary («МакКой»), abbreviations with an ending («СПИДа») and a single vowel marking the stress («бОльшую») are not announced. The screen reader does not say it.</string>
+    <string name="caps_part_hint">The asterisk * marks the place for the letters themselves. Leave the field empty to restore the original phrase.</string>
+    <string name="rule_quote_note">Announce quotation marks</string>
+    <string name="rule_quote_note_hint">For Russian text, both «guillemets» and plain \"quotes\": «Он читал «Мастера и Маргариту».» → «он читал, кавычки открываются, Мастера и Маргариту, кавычки закрываются». Works in books and in the screen reader. Inches and apostrophes are not taken for quotation marks.</string>
+    <string name="quote_open">Opening mark</string>
+    <string name="quote_close">Closing mark</string>
+    <string name="quote_note_empty">Leave a field empty to keep silent about that mark.</string>
     <string name="rule_lead_in">Silence before a phrase</string>
     <string name="rule_lead_in_hint">300 ms of silence before the first word, if more than 2.5 seconds have passed since the last sound. In the first fraction of a second after it starts, the Android audio player may swallow the beginning of the sound, and with silence in front, it is the silence that gets lost, not speech. Turn it off if the delay after a pause bothers you. Books in the player ignore this rule: they have their own setting on the \"Voice\" tab.</string>
     <string name="rule_letter_name_hint">A request that is a single letter (in TalkBack: the letter under the cursor, typing echo, a key) is read as the letter name: «б» as «бэ», «ь» as «мягкий знак» (soft sign). A single symbol is read by name: «#» as «решётка». Letters that are words of their own inside text are not changed.</string>

@@ -404,6 +404,14 @@
     <string name="caps_note">播报内容</string>
     <string name="caps_note_hint">留空即可恢复原来的短语。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
+    <string name="rule_caps_part">播报单词内的大写字母</string>
+    <string name="rule_caps_part_hint">适用于图书和阅读应用：单词中只有一部分为大写时，«приРОДа» 读作 «природа, написано род заглавными буквами»（其中 «род» 以大写字母书写）。词典中没有的单词（«МакКой»）、带词尾的缩写（«СПИДа»）以及用来标注重音的单个元音（«бОльшую»）不播报。读屏软件不会读出此说明。</string>
+    <string name="caps_part_hint">星号 * 表示这些字母的位置。留空即可恢复原来的短语。</string>
+    <string name="rule_quote_note">朗读引号</string>
+    <string name="rule_quote_note_hint">适用于俄语文本，包括«书名号式»引号和普通\"引号\"：«Он читал «Мастера и Маргариту».» → «он читал, кавычки открываются, Мастера и Маргариту, кавычки закрываются»。对书籍和屏幕阅读器都有效。英寸符号和撇号不会被当作引号。</string>
+    <string name="quote_open">左引号</string>
+    <string name="quote_close">右引号</string>
+    <string name="quote_note_empty">留空则不朗读该引号。</string>
     <string name="rule_lead_in">句前静音</string>
     <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
     <string name="rule_letter_name_hint">只含一个字母的请求（TalkBack：光标下的字母、输入回显、按键）读作字母名称：«б» 读作 «бэ»，«ь» 读作 «мягкий знак»。单个符号按名称读出：«#» 读作 «решётка»。文本中由单个字母构成的单词不受影响。</string>

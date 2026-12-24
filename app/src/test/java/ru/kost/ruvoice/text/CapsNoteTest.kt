@@ -43,6 +43,25 @@ class CapsNoteTest {
         assertEquals("Пришёл м+астер, N, поздно.", plan("Пришёл МАСТЕР поздно.", r = Replacements.parse(listOf("~МАСТЕР = м+астер"))))
         assertEquals("Это З+АМОК, N, а не зам+ок.", plan("Это З+АМОК, а не зам+ок."))
     }
+    private val part = Rules().with("caps_part", true)
+    @Test fun partOfWord() {
+        assertEquals("Это приРОДа, написано род заглавными буквами.", plan("Это приРОДа.", part))
+        assertEquals("Его поРОДа, написано род заглавными буквами, и РОДдом, написано род заглавными буквами, рядом.", plan("Его поРОДа и РОДдом рядом.", part))
+        assertEquals("Наш соРОДич, написано род заглавными буквами — тут.", plan("Наш соРОДич — тут.", part))
+        assertEquals("Какая приРОДа! Написано род заглавными буквами.", plan("Какая приРОДа!", part))
+        assertEquals("Его коРова, написано +ээр заглавной буквой, тут.", plan("Его коРова тут.", part))
+        assertEquals("Это ОН-то, написано он заглавными буквами, пришёл.", plan("Это ОН-то пришёл.", part))
+        assertEquals("Это приРОДа, буквы род.", plan("Это приРОДа.", Rules(capsPart = "буквы").with("caps_part", true)))
+        assertEquals("Не поНИмаю, написано ни заглавными буквами, вас.", plan("Не поНИмаю вас.", part))
+        assertEquals("Не богоТВОРи, написано твор заглавными буквами, его.", plan("Не богоТВОРи его.", part))
+        // обе галочки вместе
+        assertEquals("НЕ, N, приРОДа, написано род заглавными буквами.", plan("НЕ приРОДа.", on.with("caps_part", true)))
+    }
+    @Test fun partSilent() {
+        for (t in listOf("Больной СПИДа и ЖЭКов.", "Едут КамАЗы и МиГи.", "Он ГАИшник и ОМОНовец.", "Доктор МакКой и ИнтерГпол.", "За бОльшую часть.", "Летят вОроны.",
+            "Природа и Москва.", "Это ОН, а не я.", "Смотрел ТВ-шоу.", "Мощность 5 кВт и 3 МГц.", "Адрес ПОчта@ya.ru.")) assertEquals(plan(t, Rules()), plan(t, part))
+        assertEquals("Это приРОДа.", plan("Это приРОДа.")); assertEquals("Это приРОДа.", plan("Это приРОДа.", part.screenReader()))
+    }
     @Test fun offByDefaultAndNotForReader() {
         for (r in listOf(Rules(), on.screenReader())) assertEquals("Это ОН, а не я.", plan("Это ОН, а не я.", r))
         assertEquals("написано заглавными буквами", Rules().caps); assertEquals("N", on.with("homo", false).caps)

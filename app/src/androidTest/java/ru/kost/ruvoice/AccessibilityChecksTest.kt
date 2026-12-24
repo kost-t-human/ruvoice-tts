@@ -101,6 +101,33 @@ class AccessibilityChecksTest {
             .putExtra(RulesActivity.EXTRA_ENGLISH, true)).use { assertKeyboardReachable() }
     }
 
+    /** То же у заглавных внутри слова; у кавычек пустое поле остается пустым - об этой кавычке молчать. */
+    @Test fun capsPartAndQuoteFields() {
+        val prefs = Prefs(ctx); val was = Triple(prefs.capsPart, prefs.quoteOpen, prefs.quoteClose)
+        fun leave(find: String, vararg fields: Pair<Int, String>) = ActivityScenario.launch(RulesActivity::class.java).use {
+            onView(withId(R.id.rulesFilter)).perform(replaceText(find), closeSoftKeyboard())
+            for ((id, text) in fields) onView(withId(id)).perform(scrollTo(), replaceText(text), closeSoftKeyboard())
+        }
+        try {
+            leave("заглавных внутри", R.id.capsPart to " буквы *  большие "); assertEquals("буквы * большие", prefs.rules().capsPart)
+            leave("заглавных внутри", R.id.capsPart to " "); assertEquals(ru.kost.ruvoice.text.Rules().capsPart, prefs.capsPart)
+            leave("о кавычках", R.id.quoteOpen to "открыть, ", R.id.quoteClose to ""); assertEquals("открыть" to "", prefs.rules().run { quoteOpen to quoteClose })
+        } finally { prefs.capsPart = was.first; prefs.quoteOpen = was.second; prefs.quoteClose = was.third }
+    }
+
+    /** Своя фраза после слов заглавными: поле под тумблером, пустое возвращает исходную. */
+    @Test fun capsNoteField() {
+        val prefs = Prefs(ctx); val was = prefs.capsNote
+        fun leave(text: String) = ActivityScenario.launch(RulesActivity::class.java).use {
+            onView(withId(R.id.rulesFilter)).perform(replaceText("заглавными"), closeSoftKeyboard())
+            onView(withId(R.id.capsNote)).perform(scrollTo(), replaceText(text), closeSoftKeyboard())
+        }
+        try {
+            leave(" большими  буквами. "); assertEquals("большими буквами", prefs.capsNote); assertEquals("большими буквами", prefs.rules().caps)
+            leave("  "); assertEquals(ru.kost.ruvoice.text.Rules().caps, prefs.capsNote)
+        } finally { prefs.capsNote = was }
+    }
+
     /** Вкладки языков на «Правилах» — только с паком второго языка (cis_be), иначе пропуск. На каждой вкладке: она
      * выбрана, список начинается с заголовка, поиск ищет внутри вкладки и «Найдено» — живая область. */
     @Test fun rulesLanguageTabs() {
