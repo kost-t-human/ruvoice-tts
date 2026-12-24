@@ -16,6 +16,16 @@ class BookPhrasesTest {
         assertEquals("два умножить на три", p("2×3"))
     }
 
+    /** Ревью 24.12.2026: правила срабатывали там, где не должны. */
+    @Test fun rulesHoldBack() {
+        fun has(text: String, vararg want: String) = p(text).let { got -> for (w in want) assertEquals("$text -> $got", true, w in got) }
+        fun no(text: String, vararg bad: String) = p(text).let { got -> for (w in bad) assertEquals("$text -> $got", false, w in got) }
+        no("А я ж и говорю", "жэ"); no("А я б в кино", "бэ", "вэ")
+        has("Экран 1920 x 1080", "на одну тысячу восемьдесят")
+        no("Выпил 50 гр. С утра ничего не ел", "цельси"); has("Было 50 гр. С", "цельси")
+        no("Разъем DVI", "пятьсот"); no("Это 1 р. 92к.", "тысяч")
+    }
+
     @Test fun initialsNotTakimObrazom() {
         assertEquals("это таким образом решено.", p("Это т. о. решено."))
         assertEquals("таким образом, всё.", p("Т. о., всё."))

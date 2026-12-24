@@ -194,7 +194,9 @@ object Normalizer {
     private fun joinSpaced(s: String): String {
         val t = s.replace(" ", ""); val low = t.lowercase()
         val list = low.none { it in "аеёиоуыэюя" } || low.all { it in "аеёиоуыэюяьъ" } || low.all { it in "авикосуя" } ||
-            low.zipWithNext().all { (a, b) -> a < b } ||
+            low.zipWithNext().all { (a, b) -> a < b } || shortsRe.matches(low) ||
+            // «А я ж и говорю», «а я б в кино»: союзы, предлоги и частицы подряд; «к о ж а» есть в таблице слов
+            low.all { it in "авикосуябжйз" } && (morph?.tags(low) ?: 0) == 0 ||
             // «буквы Р и С и дата», «в Б и Е в Крепости»: за каждой заглавной не больше одной буквы - союз или предлог
             spacedWordStart.split(t).let { ps -> ps.size > 1 && ps.all { it.length <= 2 } }
         if (list) return s
@@ -207,6 +209,7 @@ object Normalizer {
         }
         return spacedWordStart.split(t).joinToString(" ")
     }
+    private val shortsRe = Regex("(?:ит[дп])+")   // «и т д и т п»
     private val verbLikeRe = Regex("(?:л[аои]?|л?ся|сь|ть|т|й|йте)$")
     // Тире реплики, слипшееся со словом или знаком: «- Привет,- сказал он», «-Да?-Нет!», «Привет,—сказал» — без пробелов пропадали и
     // пауза, и граница реплик. Дефис: в начале фразы — только перед заглавной («-то» — обрывок слова), после точки — с пробелом хоть
@@ -481,9 +484,11 @@ object Normalizer {
     // короче 3 букв тоже не считаем числом (review final-fix п.6): «I love you», «XL», «CD»,
     // «C++» — бытовые сокращения; «Пётр I» ловит romanAfterName(). Двухбуквенные из одних
     // I/V/X («II», «XX») — всё же числа: «Николай II» иначе уходит в Abbrev как «ай +ай».
+    /** Сокращения, которые складываются в верное римское число. */
+    private val notRoman = setOf("DVI", "CLI", "CIV", "DIV", "DCI", "CCC", "CDI", "CVI", "DLL")
     private fun romanAlone(token: String): String {
         val value = romanValue(token) ?: return token
-        val eligible = (token.length >= 3 || (token.length == 2 && token.all { it in "IVX" })) && token.all { it.isUpperCase() } && 'm' !in latinizeRoman(token.lowercase())
+        val eligible = (token.length >= 3 || (token.length == 2 && token.all { it in "IVX" })) && token.all { it.isUpperCase() } && 'm' !in latinizeRoman(token.lowercase()) && token !in notRoman
         return if (eligible) value.toString() else token
     }
 
@@ -1763,7 +1768,9 @@ object Normalizer {
     // «5 гр. С», «5 град. С» — тоже Цельсия, но только с заглавной «С»/«C»: «5 гр. с собой» — граммы (жалоба 06.10.2026)
     // Шкала через пробел — только заглавной («30 ° C», «20° Ц.»): «30° с уклоном» — предлог, не Цельсий.
     // Минуты и секунды угла: «55°45′», «45°30′15″», «42°30'» — «пятьдесят пять градусов сорок пять минут».
-    private val degreeRe = Regex("""(-?\d+(?:[.,]\d+)?)\s*(?:°(?:\s*(\d{1,2})\s*[′'](?:\s*(\d{1,2}(?:[.,]\d+)?)\s*[″"])?)?(?:\s*(?-i:([CFСЦФ]))\.?|(?-i:([cfс])))?|(?-i:гр(?:ад)?\.?\s*([СC])))(?![\p{L}])""", RegexOption.IGNORE_CASE)
+    // «выпил 50 гр. С утра ничего не ел»: дальше новая фраза с предлогом, а не шкала
+    private val notScale = "(?:утра|тех|того|этого|этим|этой|собой|н[иеё]м|ней|ними|н[её]е|начала|тобой|нами|вами|каждым|каждой|другой|одной|одним|самого|трудом|мо[ией]й|моим|детства|виду|помощью|нового|понедельника)"
+    private val degreeRe = Regex("""(-?\d+(?:[.,]\d+)?)\s*(?:°(?:\s*(\d{1,2})\s*[′'](?:\s*(\d{1,2}(?:[.,]\d+)?)\s*[″"])?)?(?:\s*(?-i:([CFСЦФ]))\.?|(?-i:([cfс])))?|(?-i:гр(?:ад)?\.?\s*([СC])(?!\s+$notScale(?!\p{L}))))(?![\p{L}])""", RegexOption.IGNORE_CASE)
     // Предлог перед градусами задаёт падеж: «при -20°C» → «при минус двадцати градусах», «равен 30°» — «тридцати
     // градусам», «между 42°30' и 43°» — творительный обоих. Число в косвенном падеже — сразу словами.
     private val degreePrepRe = Regex("""(?<![\p{L}])(при|около|до|от|свыше|ниже|выше|к|равен|равна|равно|равны|между)\s+(?:плюс\s+|минус\s+|-)?$""", RegexOption.IGNORE_CASE)
@@ -3706,7 +3713,7 @@ object Normalizer {
     private val permilleRe = Regex("""(?<=\d) ?‰""")
     private val tildeRe = Regex("""(?<![\p{L}\d])~\s*(?=\d)""")
     // «20k», «20к», «4.5к», «10К» — тысячи. Латинская заглавная «K» — нет: «4K» — разрешение.
-    private val kThousandRe = Regex("""(?<=\d)[kкК](?![\p{L}\d])""")
+    private val kThousandRe = Regex("""(?<=\d)(?<!(?:р|руб)\.?\s?\d{1,2})[kкК](?![\p{L}\d])""")   // «1 р. 92к.» - копейки
     // «5 - й этаж», «20 - этажный» — суффикс/основа через дефис в пробелах (корпус ru-normalizr).
     private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?:$ordSuffixAlt)(?![а-яё\d]))""")
 
@@ -3914,10 +3921,11 @@ object Normalizer {
     private val codeWordForms = """(?:пин-?код(?:а|у|ом|е|ы|ов)?|код(?:а|у|ом|е|ы|ов)?|парол(?:ь|я|ю|ем|е|и|ей)|pin|cvc2?|cvv2?|otp|code|passcode)"""
     private val codeDigits = """\d{2,4}(?:[ -]\d{2,4}){1,2}|\d{3,8}"""
     private val codeNotAfter = """(?!\d|[.,:]\d|\s*(?:%|₽|\$|€|°|руб|р\.|г\.|год|лет|шт|мин|сек|час|раз|км|м\b|кг))"""
-    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})([^\d.!?\n]{0,40}?)(?<![\p{L}\d,.])($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
+    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})([^\d.!?\n(»]{0,40}?)(?<![\p{L}\d,.]|,\s)($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
     private val codeBeforeWordRe = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:это\s+)?(?:ваш[аеи]?\s+)?$codeWord(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
-    private val cardMaskRe = Regex("""(?<![\p{L}\d])[*•·xх]{1,12}\s?(\d{4})(?!\d)""")
+    // одна «х» - «на»: «1920 x 1080», «4 х 1000 м»
+    private val cardMaskRe = Regex("""(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|•\s?|[*·])(\d{4})(?!\d)""")
     private val digitNames = arrayOf("ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять")
 
     /** «482913» → «четыре восемь два, девять один три»; группы как написаны, сплошное число — по три
