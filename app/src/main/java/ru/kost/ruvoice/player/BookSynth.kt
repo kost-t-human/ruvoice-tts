@@ -88,7 +88,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     }
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = chosen.let { c ->
-        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
+        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, EnglishProxy.reader(app, engine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
             if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
     }
     /** Свой звук сносок абзаца [t]: абзацам без сносок и тем, чьи сноски звучат как книга, прежний ключ. */

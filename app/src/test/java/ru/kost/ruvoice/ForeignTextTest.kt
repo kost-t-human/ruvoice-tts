@@ -1,0 +1,61 @@
+package ru.kost.ruvoice
+
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import ru.kost.ruvoice.text.*
+import java.io.File
+
+class ForeignTextTest {
+    private val models = object : StressModels {
+        override fun accentor(words: List<String>): Pair<Array<FloatArray>, Array<FloatArray>> =
+            Pair(Array(words.size) { FloatArray(10).also { it[0] = 1f } }, Array(words.size) { FloatArray(7) })
+        override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
+    }
+    companion object {
+        private val assets = File(TestData.root(), "app/src/main/assets")
+        private val d by lazy { TestData.data() }
+        private val dict by lazy { HashMap<String, String>().apply { File(assets, "dicts/stress/Системный.txt").forEachLine { l -> DictLines.parseStress(l)?.let { put(it.first.lowercase(), it.second.lowercase()) } } } }
+        private val system by lazy { Replacements.parse(File(assets, "dicts/replace/Системный.txt").readLines()) }
+    }
+    @Before fun morph() { Normalizer.morph = Morph.open(File(assets, "morph.bin")) }
+
+    private val rules = Rules().with("hard_e", false)
+    private fun all(t: String, look: ForeignText.Look = ForeignText.Look(), rules: Rules = this.rules) = Pipeline.plan(t, d, 0, 0, rules = rules).map { s ->
+        ForeignText.make(Marks.parse(s.text, 0).text, look) { p ->
+            val x = system.apply(p)
+            Stress(d, models, dict, rules, yo = null, hardE = null).apply(Layers.RU.prepare(x, d.allowed, rules), x)
+        }
+    }
+
+    private fun one(t: String, look: ForeignText.Look = ForeignText.Look()) = all(t, look).joinToString(" ")
+
+    /** Обычное написание, регистр и знаки остаются, числа и сокращения словами. Ударения неизвестных слов ставит заглушка - на первую гласную. */
+    @Test fun wordsKeepSpelling() {
+        assertEquals("– Кт+о-то есть? – спр+осил он, то есть кр+икнул н+а голову в+ыше.", one("— Кто-то есть? — спросил он, т. е. крикнул на голову выше."))
+        assertEquals("Он шёл п+о воду, з+а город.", one("Он шёл по воду, за город."))
+        assertEquals("В т+ысяча д+евятьсот с+емнадцатом год+у б+ыло пять пр+оцентов.", one("В 1917 году было 5 %."))
+        assertEquals("Н+омер пять и п+араграф семь.", one("№ 5 и §7."))
+        assertEquals("Сэ шэ а и Н+АТО.", one("США и НАТО."))
+        assertEquals("Пот+ом в+ера.", one("Потомъ вѣра."))
+        assertEquals("Ск+ажи-ка, д+ядя…", one("Скажи-ка, дядя..."))
+        assertEquals("Всё +это – ложь ск+азал Пётр п+ервый.", one("«Всё это — ложь», — сказал Пётр I."))
+    }
+
+    @Test fun signs() {
+        fun s(sign: ForeignText.Sign, homo: ((String) -> Boolean)? = null) = one("Замо́к закрыт, а я з+амок видел, ёлка.", ForeignText.Look(sign, homo))
+        assertEquals("Зам+ок з+акрыт, а я з+амок в+идел, ёлка.", s(ForeignText.Sign.PLUS))
+        assertEquals("Замо\u0301к за\u0301крыт, а я за\u0301мок ви\u0301дел, ёлка.", s(ForeignText.Sign.ACUTE))
+        assertEquals("Замок закрыт, а я замок видел, ёлка.", s(ForeignText.Sign.NONE))
+        assertEquals("Замо'к закрыт, а я за'мок видел, ёлка.", s(ForeignText.Sign("'", true), { it == "замок" }))
+    }
+
+    @Test fun latinAsWritten() {
+        assertEquals("Он к+упил iPhone п+ятнадцать Pro в д+евятнадцатом в+еке, гл+ава четвёртая.", one("Он купил iPhone 15 Pro в XIX веке, глава IV.", ForeignText.Look(latin = true)))
+        assertEquals("Mail, д+ядя.", one("Mail, дядя.", ForeignText.Look(latin = true)))
+    }
+
+    @Test fun probe() {
+        for (t in File(System.getenv("FG_PROBE") ?: return).readLines()) println("FG| $t\n  -> " + all(t).joinToString(" | ") + "\n  ла " + all(t, ForeignText.Look(ForeignText.Sign.ACUTE, latin = true)).joinToString(" | "))
+    }
+}

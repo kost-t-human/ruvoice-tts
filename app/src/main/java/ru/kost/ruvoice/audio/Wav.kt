@@ -37,6 +37,14 @@ object Wav {
         return null
     }
 
+    /** Часть звука от системы: [encoding] - AudioFormat.ENCODING_*. null - формат незнакомый. */
+    fun pcm(b: ByteArray, encoding: Int, channels: Int): ShortArray? = when (encoding) {
+        2 -> decode(b, 0, b.size, 1, channels.coerceAtLeast(1), 16)
+        3 -> decode(b, 0, b.size, 1, channels.coerceAtLeast(1), 8)
+        4 -> decode(b, 0, b.size, 3, channels.coerceAtLeast(1), 32)
+        else -> null
+    }
+
     private fun decode(b: ByteArray, off: Int, len: Int, format: Int, channels: Int, bits: Int): ShortArray? {
         val bytes = bits / 8
         if (bytes <= 0) return null
@@ -50,7 +58,7 @@ object Wav {
                 else -> Int.MIN_VALUE
             }
         }
-        if (sample(0).let { frames > 0 && it == Int.MIN_VALUE }) return null
+        if (frames > 0 && sample(0) == Int.MIN_VALUE) return null
         return ShortArray(frames) { f ->
             var s = 0
             for (c in 0 until channels) s += sample(f * channels + c)

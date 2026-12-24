@@ -31,6 +31,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.BookSynth.Companion.failure
+import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Signs
 
 /** Колбэки идут с потока вывода (THREAD_PRIORITY_URGENT_AUDIO) под замком плеера, onError и с потока синтеза, onEnd и
@@ -373,10 +374,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             testBeforeLoad?.invoke()
             val name = voice() ?: Voices.currentName(app) ?: return@Thread
             // списки замен разбираются секунды, их ждет первая же фраза; вторым потоком, как SileroTtsService.warmUp
-            Thread({ runCatching { val lang = Speaker.lang(name, Voices.packs(app)); engine.userDict(lang); engine.replacements(lang) }
+            val other = EnglishProxy.reader(app, engine); val lang = Speaker.lang(name, Voices.packs(app))
+            Thread({ runCatching { engine.userDict(lang); if (other == null) engine.replacements(lang) else { engine.ownReplacements(lang); engine.systemReplacements(lang) } }
                 .onFailure { Log.w(SileroModels.TAG, "плеер: прогрев списков", it) } }, "player-dicts").start()
             val pack = Voices.packOf(app, name)
-            models.ensureLoaded(pack)
+            // читает другой движок: от нас только ударения, а его самого будим заранее
+            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).warm(other.pkg, engine.fgVoice) } }, "player-other").start()
             // ударениям могло не хватить памяти, а тройка книги уже загружена: выгрузка по простою нужна и ей
             try { SileroModels.shared(app).ensureStress(pack) } finally { scheduleUnload() }
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть тройка читалки, ее речь не должна пропасть с процессом
@@ -969,7 +972,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 val wait = unloadDelay(SystemClock.elapsedRealtime(), models.lastUseAt, idle)
                 if (wait > 0) handler.postDelayed(this, wait)
                 else Thread {
-                    if (models.releaseIfIdle(idle)) { EnglishProxy.player(app).release(); SileroTtsService.note("плеер: модели выгружены по простою") }
+                    if (models.releaseIfIdle(idle)) { EnglishProxy.releasePlayer(app); SileroTtsService.note("плеер: модели выгружены по простою") }
                 }.start()
             }
         }

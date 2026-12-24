@@ -94,7 +94,7 @@ object BookAccent {
      * false — прочтение слишком не похоже на исходник (другое слово: «доктор» за «Д-р»), тогда [substitute].
      * [hardE] — «э» из прочтения вместо «е» книги (правило hard_e).
      */
-    private fun transfer(src: String, ws: List<MatchResult>, toks: List<String>, out: MutableList<Edit>, hardE: Boolean, homo: ((String) -> Boolean)?): Boolean {
+    internal fun transfer(src: String, ws: List<MatchResult>, toks: List<String>, out: MutableList<Edit>, hardE: Boolean, homo: ((String) -> Boolean)?): Boolean {
         val pos = ws.flatMap { w -> w.value.indices.filter { w.value[it].isLetterOrDigit() }.map { w.range.first + it } }
         // буквы прочтения: сама буква, стоит ли перед ней «+», многосложно ли её слово (в односложных знак не ставим)
         val tc = StringBuilder(); val mark = ArrayList<Boolean>(); val many = ArrayList<Boolean>()
@@ -282,9 +282,7 @@ object BookAccent {
             models.ensureStress(speaker?.pack)
             // омографы — слова, которым конвейер выбирает ударение по контексту: BERT, грамматика, фразы. Это русские
             // словари: у голоса другого языка галочку не применяем, иначе в книге не осталось бы ни одного ударения
-            val homo = if (!look.homoOnly || lang != "ru") null else { w: String ->
-                w.replace('ё', 'е').let { e -> listOf(w, e).any { it in d.homodict || it in d.gram || it in d.phrases } }
-            }
+            val homo = if (!look.homoOnly || lang != "ru") null else homographs(d)
             return fb2(source(bytes, title), if (look.plus) Mode.PLUS else Mode.ACUTE, hardE, abbr, progress, homo) { p ->
                 models.ensureStress(speaker?.pack)   // очередь книг выгружает их, пока ждет плеер
                 // акцентор за книгу никто не подменит: models здесь свои, сервис выгружает SileroModels.shared
@@ -292,6 +290,9 @@ object BookAccent {
             }
         } finally { models.releaseIfIdle() }
     }
+
+    /** Слово (нижний регистр), которому конвейер выбирает ударение по контексту. */
+    fun homographs(d: SileroData) = { w: String -> w.replace('ё', 'е').let { e -> listOf(w, e).any { it in d.homodict || it in d.gram || it in d.phrases } } }
 
     /** Годится ли книга [bytes] для разметки без человека, который увидит результат: чужой формат, битый файл и архив с несколькими
      * книгами - исключение. */
@@ -327,7 +328,7 @@ object BookAccent {
     private const val MAX_CELLS = 4_000_000L   // 16 МБ на абзац; длиннее — редкость (сплошной текст без абзацев)
     private const val MAX_ALIGN = 1_000_000L
     // «і» — белорусская и украинская гласная, «є», «ї» — украинские (книга голосом этих языков), в русском тексте их нет
-    private const val VOWELS = "аеёиоуыэюяієї"
+    internal const val VOWELS = "аеёиоуыэюяієї"
     private const val KEEP = ".,;:!?…–—-«»\"'„“”()[]{}*"
     private val wordRe = Regex("\\S+")
     private val plusRe = Regex("\\+(.)")

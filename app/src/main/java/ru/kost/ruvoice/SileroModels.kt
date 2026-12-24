@@ -142,6 +142,12 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     /** Загружена ли тройка синтеза (какого голоса — не важно). */
     val loaded: Boolean @Synchronized get() = mel != null
 
+    /** Читает другой движок: тройка голоса не нужна, ударения остаются. Не трогаем, пока ей пользуется чтец или только что пользовались. */
+    @Synchronized fun releaseVoice() {
+        if (mel == null || resident || android.os.SystemClock.elapsedRealtime() - lastUseAt < VOICE_IDLE_MS) return
+        releaseTts(); SileroTtsService.note("модель голоса выгружена: читает другой движок")
+    }
+
     private fun releaseTts() {
         mel?.destroy(); head?.destroy(); backbone?.destroy()
         mel = null; head = null; backbone = null; packDir = null; loadedPack = null
@@ -323,6 +329,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     }
 
     companion object {
+        private const val VOICE_IDLE_MS = 20_000L
         private fun softmaxRows(t: Tensor): Array<FloatArray> {
             val rows = t.shape()[0].toInt(); val cols = t.shape()[1].toInt(); val d = t.dataAsFloatArray
             return Array(rows) { r ->
