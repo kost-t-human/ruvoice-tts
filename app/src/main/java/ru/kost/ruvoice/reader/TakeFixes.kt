@@ -60,7 +60,7 @@ object TakeRules {
             val mine = Pronounce.at(p, own)
             for ((e, _) in met) {
                 val all = Pronounce.at(p, own + e)
-                if (!all.containsAll(mine)) no += e.word else if (all.size > mine.size) out.merge(e.word, all.size - mine.size, Int::plus)
+                if (!all.containsAll(mine)) no += e.word else if (all.size > mine.size) out[e.word] = (out[e.word] ?: 0) + all.size - mine.size   // merge - с Android 7
             }
         }
         return out - no

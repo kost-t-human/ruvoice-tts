@@ -51,6 +51,8 @@ class PlacesFolderTest : BookScreen() {
     private fun entry(content: String, at: Long, position: Int) = BookEntry("content://x/$content", "Книга $content", "", position, at, emptyList(), null, false, emptyList(), content = content, length = 5000)
     private fun theirs(vararg e: BookEntry, lines: Map<Dicts.Kind, Fixes<String, String>> = emptyMap()) = BooksFile.build(e.toList(), emptyMap<String, Any>(), emptyMap<String, Any>(), lines).also { docs.write("Sync/$other", it) }
     private fun ours() = docs.files("Sync").single { it != other && !it.startsWith("ruvoice-bbbb") }
+    /** Файл этого телефона; пока его меняют на новый, его мгновение нет. */
+    private fun mine(): String { var s: String? = null; waitFor("свой файл", 3000) { s = runCatching { docs.read("Sync/${ours()}") }.getOrNull(); s != null }; return s!! }
     private fun written() = runCatching { BooksFile.parse(docs.read("Sync/${ours()}")).books.associate { it.content to it.position } }.getOrNull()
     private fun <T> wait(start: ((T) -> Unit) -> Unit): T { val l = CountDownLatch(1); var r: T? = null; start { r = it; l.countDown() }; assertTrue(l.await(10, TimeUnit.SECONDS)); return r!! }
     private fun pull() = wait<Boolean> { PlacesFolder.pull(ctx, it) }
@@ -119,7 +121,7 @@ class PlacesFolderTest : BookScreen() {
         val uri = file("a.fb2", fb2("Старый мост", listOf(paras(30)))); PlayerService.open(ctx, uri, null, true); waitFor("читает", 20_000) { states.lastOrNull()?.playing == true }; waitFor("книга в списке") { store.all().size == 1 }
         val e = store.all().single(); val at = System.currentTimeMillis()
         val word = ParaEdit(ParaEdit.BOOK, 0, 0, "зам+ок", "замок"); val own = ParaEdit(ParaEdit.BOOK, 0, 0, "м+ост", "мост"); val rule = SkipRule.Brackets(true)
-        store.update(e.uri) { it.copy(edits = listOf(own)) }; share(); waitFor("своя правка в папке", 5000) { "м+ост" in docs.read("Sync/${ours()}") }
+        store.update(e.uri) { it.copy(edits = listOf(own)) }; theirs(); share(); assertNull(PlacesFolder.trouble?.let(ctx::getString)); waitFor("своя правка в папке", 5000) { "м+ост" in mine() }
 
         val before = main { PlayerService.revision }
         theirs(e.copy(edits = listOf(word), editsAt = mapOf(word.key to at), skips = listOf(rule), skipsAt = mapOf(rule to at)), lines = mapOf(Dicts.Kind.STRESS to Fixes(mapOf("берег" to "берег б+ерег"), mapOf("берег" to at))))
@@ -127,12 +129,12 @@ class PlacesFolderTest : BookScreen() {
         assertEquals(setOf(own, word), store.get(e.uri)!!.edits.toSet()); assertEquals("берег б+ерег\n", Dicts.file(ctx.filesDir, Dicts.Kind.STRESS, Dicts.MAIN).readText())
         val taken = main { PlayerService.revision }; assertFalse("нового нет", pull()); Thread.sleep(500); assertEquals("и чтение не дергается", taken, main { PlayerService.revision })
 
-        store.update(e.uri) { it.copy(edits = listOf(own), skips = emptyList()) }; PlacesFolder.push(ctx); waitFor("снятое в папке", 5000) { "зам+ок" !in docs.read("Sync/${ours()}") && "editsAt" in docs.read("Sync/${ours()}") }
+        store.update(e.uri) { it.copy(edits = listOf(own), skips = emptyList()) }; PlacesFolder.push(ctx); waitFor("снятое в папке", 5000) { "зам+ок" !in mine() && "editsAt" in mine() }
         docs.write("Sync/$other", docs.read("Sync/$other") + " "); pull(); assertEquals("файл с ними еще лежит", listOf(own) to emptyList<SkipRule>(), store.get(e.uri)!!.run { edits to skips })
 
-        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); docs.read("Sync/${ours()}").let { f -> for (w in listOf("ост\"", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, false, it) }.getOrThrow(); mine().let { f -> for (w in listOf("ост\"", "берег", "editsAt", "lines")) assertFalse(w, w in f) }
         PlacesFolder.resetForTest(setup, every = 50); assertFalse("выбор помнится", PlacesFolder.edits(ctx)); assertEquals(listOf(own), store.get(e.uri)!!.edits)
-        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, true, it) }.getOrThrow(); assertTrue("м+ост" in docs.read("Sync/${ours()}"))
+        wait<Result<Unit>> { PlacesFolder.setEdits(ctx, true, it) }.getOrThrow(); assertTrue("м+ост" in mine())
     }
 
     /** То же из настроек книг: шаги справки, папка, выключение. */

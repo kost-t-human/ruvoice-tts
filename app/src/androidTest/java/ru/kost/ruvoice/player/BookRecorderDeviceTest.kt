@@ -34,6 +34,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.json.JSONObject
+import ru.kost.ruvoice.BookAccent
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
@@ -53,6 +55,7 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.library.Docs
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.reader.RecordedActivity
+import ru.kost.ruvoice.restorePrefs
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -152,6 +155,22 @@ class BookRecorderDeviceTest {
         val paras = d.chapters[0].paras
         assertEquals("паузы", listOf(paras[0].start, paras[2].start), chunks.filter { it.paraEnd }.map { it.para })
         assertEquals("обычной длины", sr * Prefs(ctx).paragraphPauseMs / 1000, chunks.first { it.paraEnd }.pcm.size)
+    }
+
+    /** Книгу пишет другой движок: минута паузы после сбоя записи не касается, и голос в файле один. Движка на телефоне нет - пропуск. */
+    @Test fun byOtherEngine() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE })
+        val live = ctx.getSharedPreferences("ruvoice", android.content.Context.MODE_PRIVATE); val saved = HashMap(live.all)
+        val said = CopyOnWriteArrayList<String>()
+        try {
+            Prefs(ctx).apply { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgStress = Prefs.FG_ACUTE; fgOn = true }
+            val e = EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true)
+            SynthJob.toModel = { said += it; if (said.size == 2) e.fail(EnglishProxy.GOOGLE) }
+            val target = newFile()
+            assertEquals(RecordState.Done(request(target, RecordSplit.ONE), 1), recorder(request(target, RecordSplit.ONE)).run())
+            assertTrue("$said", said.none { "+" in it } && said.any { BookAccent.ACUTE in it })
+            assertTrue("пропусков нет", chunks.none { it.skip }); assertTrue(duration(target) > 8000)
+        } finally { SynthJob.toModel = null; restorePrefs(live, saved); EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true).fail(null); EnglishProxy.releasePlayer(ctx) }
     }
 
     /** Те же сэмплы речи, что уходят в AudioTrack при чтении, в том же порядке, и ничего кроме. */

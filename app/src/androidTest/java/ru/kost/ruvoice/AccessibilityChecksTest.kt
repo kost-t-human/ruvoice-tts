@@ -99,6 +99,8 @@ class AccessibilityChecksTest {
         // страница «Английский»: тумблеры, пороги, рамки выбора движка и голоса
         ActivityScenario.launch<RulesActivity>(android.content.Intent(InstrumentationRegistry.getInstrumentation().targetContext, RulesActivity::class.java)
             .putExtra(RulesActivity.EXTRA_ENGLISH, true)).use { assertKeyboardReachable() }
+        ActivityScenario.launch<RulesActivity>(android.content.Intent(InstrumentationRegistry.getInstrumentation().targetContext, RulesActivity::class.java)
+            .putExtra(RulesActivity.EXTRA_FOREIGN, true)).use { assertKeyboardReachable() }
     }
 
     /** То же у заглавных внутри слова; у кавычек пустое поле остается пустым - об этой кавычке молчать. */

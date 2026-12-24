@@ -213,6 +213,20 @@ class AheadDeviceTest {
         } finally { SynthJob.toModel = null; english.fail(null) }
     }
 
+    /** Впрок считает другой движок, и сбой его не останавливает; заглянули в его настройки - готовое устарело. */
+    @Test fun byOtherEngine() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE }); entry()
+        Prefs(ctx).run { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgOn = true }
+        val e = EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true)
+        try {
+            e.fail(EnglishProxy.GOOGLE)
+            assertEquals("модель не считала", 0L, mels { make() }.second); assertEquals(starts(), ready())
+            val said = java.util.concurrent.CopyOnWriteArrayList<String>(); SynthJob.toModel = { said += it }
+            assertTrue(read().sumOf { it.pcm.size } > sr * 5); assertEquals("звук с диска", emptyList<String>(), said)
+            Prefs(ctx).fgEpoch++; read(); assertTrue("прежний голос с диска", said.isNotEmpty())
+        } finally { SynthJob.toModel = null; e.fail(null); EnglishProxy.releasePlayer(ctx) }
+    }
+
     /** Служба с настоящим планировщиком: поставлена с условием зарядки, выключили - снята. */
     @Test fun jobFollowsSetting() {
         val js = ctx.getSystemService(android.app.job.JobScheduler::class.java)

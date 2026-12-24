@@ -74,7 +74,7 @@ object PlacesFolder {
 
     /** Файл в папке остается: он и на новом телефоне пригодится. */
     fun off(ctx: Context, done: (Result<Unit>) -> Unit) = job(ctx, done) { app ->
-        val old = setup(app); save(app, Setup(old.id, "", "", "")); release(app, old.tree)
+        val old = setup(app); save(app, Setup(old.id, "", "", "", old.edits)); release(app, old.tree)
     }
 
     private fun job(ctx: Context, done: (Result<Unit>) -> Unit, work: (Context) -> Unit) {
@@ -141,7 +141,8 @@ object PlacesFolder {
 
     /** null - тест со своей папкой, но с настоящими словарями человека, или наоборот. */
     private fun lines(app: Context, kind: Dicts.Kind, there: Fixes<String, String>? = null) =
-        if ((fileForTest == null) != (Dicts.testRoot == null)) null else OwnLines.sync(app.filesDir, kind, Prefs(app).fixDict(kind), there)
+        if ((fileForTest == null) != (Dicts.testRoot == null)) null
+        else Prefs(app).run { val on = enabledDictFiles(kind).mapTo(HashSet(), Dicts::name); OwnLines.sync(app.filesDir, kind, fixDict(kind), there, on::contains) }
 
     private fun send(app: Context) {
         val s = setup(app); if (s.tree.isEmpty()) return

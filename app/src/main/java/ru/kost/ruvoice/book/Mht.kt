@@ -13,7 +13,7 @@ internal object Mht {
         val r = input.bufferedReader(Charsets.ISO_8859_1); val bounds = HashSet<String>()
         while (true) {
             val head = head(r); val type = head["content-type"].orEmpty().trimStart()
-            boundRe.find(type)?.let { bounds += "--" + it.groupValues[1].trimEnd() }
+            boundRe.find(type)?.let { bounds += "--" + it.groupValues[1].ifEmpty { it.groupValues[2] }.trimEnd() }
             val page = type.startsWith("text/html", true); val body = StringBuilder()
             var l = r.readLine()
             while (l != null && l.trimEnd().let { it !in bounds && it.removeSuffix("--") !in bounds }) { checkStop(); if (page) body.append(l).append('\n'); l = r.readLine() }
@@ -54,6 +54,6 @@ internal object Mht {
         else -> s.toString().toByteArray(Charsets.ISO_8859_1)
     }
 
-    private val boundRe = Regex("""\bboundary\s*=\s*"?([^";]+)""", RegexOption.IGNORE_CASE)
+    private val boundRe = Regex("""\bboundary\s*=\s*(?:"([^"]+)"|([^";]+))""", RegexOption.IGNORE_CASE)
     private val charsetRe = Regex("""\bcharset\s*=\s*"?([\w.:-]+)""", RegexOption.IGNORE_CASE)
 }

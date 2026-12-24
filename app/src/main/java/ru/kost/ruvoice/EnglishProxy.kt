@@ -52,11 +52,10 @@ class EnglishProxy private constructor(private val context: Context, private val
     private var ttsLang: Locale? = null
     /** Голос, выставленный клиенту; "" — по умолчанию (офлайн, если есть). */
     private var appliedVoice: String? = null
-    @Volatile private var pending: String? = null
-    @Volatile private var ok = false
-    @Volatile private var latch: CountDownLatch? = null
-    /** Куда складывать звук и места слов по мере счета ([Live]); null - только файл. */
-    @Volatile private var heard: LinkedBlockingQueue<Any>? = null
+    /** Запрос со всем, что на него ответили: опоздавший ответ на прежний запрос пишет в прежний же. [heard] - звук и места слов
+     * по мере счета ([Live]); null - только файл. */
+    private class Ask(val id: String, val heard: LinkedBlockingQueue<Any>?) { @Volatile var ok = false; val done = CountDownLatch(1) }
+    @Volatile private var pending: Ask? = null
     private var counter = 0
     /** Свои имена файлов у каждого экземпляра: книга и чтец синтезируют разом. */
     private val id = ids.getAndIncrement()
@@ -66,16 +65,17 @@ class EnglishProxy private constructor(private val context: Context, private val
     @Volatile private var failedUntil = 0L
 
     private val listener = object : UtteranceProgressListener() {
+        private fun of(id: String?) = pending?.takeIf { it.id == id }
         override fun onStart(id: String?) {}
-        override fun onDone(id: String?) { if (id == pending) { ok = true; latch?.countDown() } }
+        override fun onDone(id: String?) { of(id)?.run { ok = true; done.countDown() } }
         @Deprecated("Deprecated in Java")
-        override fun onError(id: String?) { if (id == pending) latch?.countDown() }
-        override fun onError(id: String?, code: Int) { if (id == pending) latch?.countDown() }
-        override fun onStop(id: String?, interrupted: Boolean) { if (id == pending) latch?.countDown() }
+        override fun onError(id: String?) { of(id)?.done?.countDown() }
+        override fun onError(id: String?, code: Int) { of(id)?.done?.countDown() }
+        override fun onStop(id: String?, interrupted: Boolean) { of(id)?.done?.countDown() }
         // с Android 7 (места слов - с 8) система отдает звук клиенту и при записи в файл
-        override fun onBeginSynthesis(id: String?, rate: Int, format: Int, channels: Int) { if (id == pending) heard?.offer(Format(rate, format, channels)) }
-        override fun onAudioAvailable(id: String?, audio: ByteArray?) { if (id == pending && audio != null) heard?.offer(audio) }
-        override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { if (id == pending) heard?.offer(Range(start, end, frame)) }
+        override fun onBeginSynthesis(id: String?, rate: Int, format: Int, channels: Int) { of(id)?.heard?.offer(Format(rate, format, channels)) }
+        override fun onAudioAvailable(id: String?, audio: ByteArray?) { if (audio != null) of(id)?.heard?.offer(audio) }
+        override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { of(id)?.heard?.offer(Range(start, end, frame)) }
     }
 
     private class Format(val rate: Int, val format: Int, val channels: Int)
@@ -181,10 +181,8 @@ class EnglishProxy private constructor(private val context: Context, private val
             f.delete()
             t.setSpeechRate(rate)
             t.setPitch(pitch)
-            val utt = "ruvoice-${SystemClock.elapsedRealtimeNanos()}"
-            val done = CountDownLatch(1)
-            val q = if (live == null) null else LinkedBlockingQueue<Any>()
-            ok = false; latch = done; heard = q; pending = utt
+            val req = Ask("ruvoice-${SystemClock.elapsedRealtimeNanos()}", if (live == null) null else LinkedBlockingQueue())
+            val q = req.heard; val done = req.done; pending = req
             var format: Format? = null; var given = false
             /** Все, что уже пришло; true - был звук. */
             fun take(): Boolean {
@@ -195,7 +193,7 @@ class EnglishProxy private constructor(private val context: Context, private val
                     is ByteArray -> format?.let { f -> Wav.pcm(x, f.format, f.channels)?.let { pcm -> live!!.part(pcm, f.rate); some = true; given = true } }
                 }
             }
-            if (t.synthesizeToFile(text, Bundle().apply { putString(MARK, "1") }, f, utt) != TextToSpeech.SUCCESS) { shutdown(); lost = true; return null }
+            if (t.synthesizeToFile(text, Bundle().apply { putString(MARK, "1") }, f, req.id) != TextToSpeech.SUCCESS) { shutdown(); lost = true; return null }
             var ask = 0L; var idle = 0
             var deadline = (if (limits.total) start else SystemClock.elapsedRealtime()) + limit
             while (!done.await(20, TimeUnit.MILLISECONDS)) {
@@ -214,7 +212,7 @@ class EnglishProxy private constructor(private val context: Context, private val
                 }
             }
             take()
-            if (!ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg); return null }
+            if (!req.ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg); return null }
             if (given) return Wav.Audio(ShortArray(0), format!!.rate)
             val a = Wav.parse(f.readBytes())
             if (a == null || a.pcm.isEmpty() && text.any { it.isLetterOrDigit() }) { SileroTtsService.note("$tag: движок $pkg ${if (a == null) "дал звук, который не разобрать" else "не дал звука"}"); return null }
@@ -223,7 +221,7 @@ class EnglishProxy private constructor(private val context: Context, private val
         } catch (e: Exception) {
             Log.e(SileroModels.TAG, "$tag: сбой", e); shutdown(); return null
         } finally {
-            pending = null; latch = null; heard = null
+            pending = null
             f.delete()
         }
     }
