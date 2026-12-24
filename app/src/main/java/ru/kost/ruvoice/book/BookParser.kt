@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 20
+    const val VERSION = 21
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -666,14 +666,31 @@ object BookParser {
                 if (e > i + 9) out += s.substring(i + 9, e).replace("&", "&amp;").replace("<", "&lt;")
                 i = minOf(e + 3, to); continue
             }
-            val j = if (s[i] == '<') s.indexOf('>', i).let { if (it < 0 || it >= to) to else it + 1 } else s.indexOf('<', i).let { if (it < 0 || it > to) to else it }
-            val t = s.substring(i, j); i = j
+            if (s[i] != '<' || !opens(s, i)) {   // "<" перед пробелом, цифрой или русской буквой - знак в тексте, а не тег
+                var j = s.indexOf('<', i + 1); while (j in 0 until to && !opens(s, j)) j = s.indexOf('<', j + 1); if (j < 0 || j > to) j = to
+                out += s.substring(i, j).let { if ('<' in it) it.replace("<", "&lt;") else it }; i = j; continue
+            }
+            val j = tagEnd(s, i, to); val t = s.substring(i, j); i = j
             val del = (t.startsWith("<del", true) || t.startsWith("</del", true)) && nameOf(t) == "del"
             if (del && t[1] == '/') { if (dels.isNotEmpty()) out.subList(dels.removeAt(dels.size - 1), out.size).clear(); continue }
             if (del && !t.endsWith("/>")) dels += out.size
             out += t
         }
         return out
+    }
+    private fun opens(s: String, i: Int) = i + 1 < s.length && s[i + 1].let { it in 'a'..'z' || it in 'A'..'Z' || it == '!' || it == '?' || it == '/' }
+    /** Конец тега с места [i]: ">" в кавычках атрибута его не кончает. Кавычка без пары или с "<" внутри - порча, тогда по первой ">". */
+    private fun tagEnd(s: String, i: Int, to: Int): Int {
+        val first = s.indexOf('>', i).let { if (it < 0 || it >= to) return to else it }
+        var k = i
+        while (k < to) {
+            val c = s[k]; if (c == '>') return k + 1; if (c == '<' && k > i) return first + 1
+            k = if ((c == '"' || c == '\'') && s[k - 1].let { it == '=' || it.isWhitespace() }) {
+                var e = k + 1; while (e < to && s[e] != c && s[e] != '<') e++
+                if (e >= to || s[e] == '<') return first + 1 else e + 1
+            } else k + 1
+        }
+        return first + 1
     }
     internal val hrefRe = Regex("href\\s*=\\s*[\"']([^\"']*)[\"']")
 
@@ -726,7 +743,7 @@ object BookParser {
 
     private fun fb2(xml: String, isWord: (String) -> Boolean, pics: (String?) -> Pics): BookDoc {
         val s = noPrefix(xml); val info = tag(s, "title-info") ?: ""; val (title, author) = infoNames(info)
-        val lang = tag(info, "lang")?.let(::plain)?.takeIf { it.isNotEmpty() } ?: "ru"
+        val lang = tag(info, "lang")?.let(::plain)?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotEmpty() } ?: "ru"
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, List<Para>>(); val marked = HashSet<String>()
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.
@@ -874,6 +891,10 @@ object BookParser {
         private var pb: ParaBuilder? = null; private var pbTag = ""; private var pbAt = 0
         private val pics = ArrayList<ImageRef>()   // картинки внутри открытого абзаца: встанут за ним, фразу не рвут
 
+        /** Вместо тега у абзаца из текста, который стоит без <p>; кончается перед любым блоком [blocks]. */
+        private val BARE = "#"
+        private val blocks = setOf("section", "title", "epigraph", "poem", "stanza", "cite", "p", "v", "subtitle", "text-author", "table", "tr", "td", "th", "empty-line", "date", "annotation")
+
         private fun show(r: ImageRef) { refs += r; cur += Para(ParaKind.IMAGE, "", emptyList(), emptyList(), 0) }
 
         private fun flush() {
@@ -916,10 +937,16 @@ object BookParser {
         fun run() {
             for ((i, t) in tokens.withIndex()) {
                 if (i and 1023 == 0) checkStop()
-                if (!t.startsWith("<")) { pb?.text(unent(t)); continue }
+                if (!t.startsWith("<")) {
+                    // текст прямо в разделе или заголовке, без <p>: абзац до следующего блока
+                    if (pb == null && (sections.isNotEmpty() || containers.isNotEmpty()) && t.any(Char::isLetterOrDigit)) { pb = ParaBuilder(); pbTag = BARE; pbAt = i }
+                    pb?.text(unent(t)); continue
+                }
                 val name = nameOf(t) ?: continue
                 val closing = t.startsWith("</"); val selfClosing = t.endsWith("/>")
+                if (pbTag == BARE && name in blocks) endPara()
                 if (name == "section" || pbTag == "tr" && (name == "table" || name == "tr" && !closing)) endPara()
+                if (name == "section") containers.clear()   // незакрытый заголовок или цитата дальше раздела не идут
                 when (name) {
                     "section" -> if (closing) { if (sections.isNotEmpty()) sections.removeAt(sections.size - 1) } else {
                         if (!notesMode && (sections.isEmpty() || nextIsTitle(i))) { flush() }

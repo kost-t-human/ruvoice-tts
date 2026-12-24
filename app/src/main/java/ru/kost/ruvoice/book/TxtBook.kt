@@ -543,7 +543,7 @@ internal class Markdown(private val ls: List<TxtBook.Line>) {
         if (ls.isNotEmpty() && ls[0].s == "---") { val e = (1 until ls.size).firstOrNull { ls[it].s == "---" }; if (e != null && (1 until e).all { ':' in ls[it].s || ls[it].s.startsWith("-") }) i = e + 1 }   // шапка файла
         while (i < ls.size) {
             val l = ls[i++]; var s = l.s
-            if (s.startsWith("```") || s.startsWith("~~~")) { flush(); fence = !fence; continue }
+            if (s.startsWith("```") && '`' !in s.trimStart('`') || s.startsWith("~~~")) { flush(); fence = !fence; continue }
             if (fence) { out += TxtPara(TxtKind.TEXT, s); continue }
             if (cur.isNotEmpty() && l.gap == 0 && s.length >= 2 && (s.all { it == '=' } || s.all { it == '-' })) { val t = cur.toString(); cur.setLength(0); add(TxtKind.TITLE, t, if (s[0] == '=') 0 else 1); continue }
             if (l.gap > 0) flush()

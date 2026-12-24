@@ -11,14 +11,14 @@ internal class Tag(private val src: String) {
     val name: String = (if (close) 2 else 1).let { a -> var b = a; while (b < src.length && (src[b].isLetterOrDigit() || src[b] in ":_-.")) b++; src.substring(a, b).lowercase() }
     // Без Regex: на Android он на порядок медленнее, а тегов в книге десятки тысяч.
     private val attrs: Map<String, String> by lazy(LazyThreadSafetyMode.NONE) {
-        if ('=' !in src) return@lazy emptyMap()
+        if ('=' !in src && "hidden" !in src.lowercase()) return@lazy emptyMap()
         val m = HashMap<String, String>(); val n = src.length - 1; var i = name.length + 1   // n - место закрывающего >
         while (i < n) {
             if (!src[i].isLetterOrDigit() && src[i] != '_') { i++; continue }
             val a = i; while (i < n && (src[i].isLetterOrDigit() || src[i] in ":_.-")) i++
             val k = src.substring(a, i).lowercase()
             while (i < n && src[i].isWhitespace()) i++
-            if (i >= n || src[i] != '=') continue
+            if (i >= n || src[i] != '=') { if (k == "hidden" && k !in m) m[k] = ""; continue }
             i++; while (i < n && src[i].isWhitespace()) i++
             val v: String; val end = if (i < n && src[i] in "\"'") src.indexOf(src[i], i + 1) else -1
             if (end > 0) { v = src.substring(i + 1, end); i = end + 1 }

@@ -171,7 +171,14 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         // тегов <del> после чистки уже нет: вычеркнутое убирает tokenize до нее. <pre> бывает и в тексте скрипта
         val u = pre(BookParser.noJunk(s, scripts).let { if (it.contains("</del", true)) BookParser.tokenize(it).joinToString("") else it }).toByteArray()
         val r = HtmlCleaner(u, u.size, { a, e -> String(u, a, e - a) }, { -1 }, { t -> (t["src"] ?: t["data-src"] ?: t["href"] ?: "").let { if (it.startsWith("data:") || it.length > 2000) "" else it } }).run()
-        return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = one(langRe).lowercase(), damaged = r.cut, toc = r.toc)
+        return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = one(langRe).lowercase().let { if (it == "en" && russian(r.html)) "" else it }, damaged = r.cut, toc = r.toc)
+    }
+
+    /** Русская книга на странице, у которой от шаблона осталось lang="en". */
+    private fun russian(html: String): Boolean {
+        var tag = false; var ru = 0; var en = 0
+        for (i in 0 until minOf(html.length, 1 shl 18)) { val c = html[i]; if (c == '<') tag = true else if (c == '>') tag = false else if (!tag) { if (c in 'а'..'я') ru++ else if (c in 'a'..'z') en++ } }
+        return ru > en
     }
 
     /** Старые библиотеки держат книгу в одном <pre>, нарезанном на строки: это txt. Короткий <pre> остается как есть. */

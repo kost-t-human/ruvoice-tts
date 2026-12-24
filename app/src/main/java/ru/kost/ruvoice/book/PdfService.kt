@@ -99,7 +99,11 @@ class PdfService : Service() {
                     BROKEN -> throw BookError(BookError.Reason.DAMAGED, "pdf")
                     else -> { if (n !in 0..MAX_PAGE) throw BookError(BookError.Reason.DAMAGED, "pdf: длина $n"); out += String(ByteArray(n).also(i::readFully)) }
                 }
-            } catch (e: EOFException) { throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e) }
+            } catch (e: EOFException) {
+                // система упала на одной странице: то, что до нее, прочлось
+                if (out.any { !it.isNullOrBlank() }) return out + null
+                throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e)
+            }
         }
 
         /** Труба, которая помнит об отмене и о [WAIT]. */
