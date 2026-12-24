@@ -602,6 +602,8 @@ object Chapters {
     fun near(doc: BookDoc, offset: Int, step: Int): Int? = real(doc).run { getOrNull(indexOf(at(doc, offset)) + step) }?.let { doc.chapters[it].start }
     /** Откуда и докуда глава, в которой [offset]: до начала следующей, у последней - до конца книги. */
     fun span(doc: BookDoc, offset: Int): Pair<Int, Int> = (near(doc, offset, 0) ?: 0) to (near(doc, offset, 1) ?: doc.length)
+    /** Где кончается [n]-я глава от [offset], считая ту, в которой он; null - столько глав до конца книги нет. */
+    fun end(doc: BookDoc, offset: Int, n: Int): Int? = near(doc, offset, n) ?: doc.length.takeIf { near(doc, offset, n - 1) != null }
     /** На сколько глав [to] дальше [from]; оба - номера из [at]. */
     fun between(doc: BookDoc, from: Int, to: Int): Int = real(doc).run { indexOf(to) - indexOf(from) }
     fun starts(doc: BookDoc): Set<Int> = real(doc).map { doc.chapters[it].start }.toSet()

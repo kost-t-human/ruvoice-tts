@@ -1882,6 +1882,9 @@ class PlayerService : MediaLibraryService() {
         /** Сколько мс читать от [offset] до [end] нынешним темпом; 0, если книга не открыта. Главный поток. */
         fun timeLeft(offset: Int, end: Int): Long = self?.let { (end - offset).coerceAtLeast(0) * 60_000L / it.speed.perMin } ?: 0
 
+        /** То же до конца [n]-й главы, считая эту; 0 - столько глав в книге не осталось. Главный поток. */
+        fun chaptersTime(n: Int): Long = self?.run { book?.let { Chapters.end(it.doc, position, n) }?.let { timeLeft(position, it) } } ?: 0
+
         /** Впереди есть закладка: таймеру "до закладки" есть где встать. Главный поток. */
         fun markAhead(): Boolean = self?.nextMark() != null
         /** Где в открытой книге закладки. Главный поток. */

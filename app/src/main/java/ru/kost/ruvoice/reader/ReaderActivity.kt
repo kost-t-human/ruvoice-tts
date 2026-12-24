@@ -1395,7 +1395,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
-    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead()) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
+    private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead(), PlayerService::chaptersTime) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
         popup = this

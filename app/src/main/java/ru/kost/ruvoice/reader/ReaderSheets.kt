@@ -74,8 +74,8 @@ object ReaderSheets {
     }
 
     /** Таймер сна: одно касание заводит и закрывает лист. [left] - остаток из LiveState, [set] - минуты, 0, главы со знаком минус или
-     * TO_MARK. [markAhead] - впереди есть закладка, [settings] - "Настроить". */
-    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit, markAhead: Boolean = false, settings: () -> Unit = {}): Dialog {
+     * TO_MARK. [markAhead] - впереди есть закладка, [chaptersTime] - сколько мс читать столько глав (0 - неизвестно), [settings] - "Настроить". */
+    fun timer(ctx: Context, left: Long, prefs: PlayerPrefs, set: (Int) -> Unit, more: () -> Unit, markAhead: Boolean = false, chaptersTime: (Int) -> Long = { 0 }, settings: () -> Unit = {}): Dialog {
         val d = sheet(ctx, R.layout.sheet_timer); val toMark = left == PlayerRules.TO_MARK.toLong()
         d.findViewById<View>(R.id.timerSettings)!!.setOnClickListener { d.dismiss(); settings() }
         timerTitle(d, left, prefs.timerSeconds)
@@ -96,9 +96,10 @@ object ReaderSheets {
         var edit: Dialog? = null
         d.findViewById<View>(R.id.editTerms)!!.setOnClickListener { edit = terms(ctx, prefs, ::fill) }
         d.setOnDismissListener { edit?.dismiss() }
-        choice(d.findViewById(R.id.toChapterEnd)!!, -1)
+        fun chaptersTerm(n: Int) = listOf(term(ctx, -n), ctx.hours(ReaderRules.leftMin(chaptersTime(n)))).filter { it.isNotEmpty() }.joinToString(", ")
+        d.findViewById<MaterialButton>(R.id.toChapterEnd)!!.let { it.text = chaptersTerm(1); choice(it, -1) }
         d.findViewById<MaterialButton>(R.id.toMark)!!.let { choice(it, PlayerRules.TO_MARK); it.visibility = if (markAhead || toMark) View.VISIBLE else View.GONE }
-        rows(d, d.findViewById(R.id.chapters)!!, (2..PlayerRules.MAX_CHAPTERS).map { term(ctx, -it) }, even = true) { b, i -> choice(b, -(i + 2)) }
+        rows(d, d.findViewById(R.id.chapters)!!, (2..PlayerRules.MAX_CHAPTERS).map(::chaptersTerm), even = true) { b, i -> choice(b, -(i + 2)) }
         d.findViewById<MaterialButton>(R.id.timerMore)!!.apply {
             text = if (left < 0) ctx.getString(R.string.player_timer_chapter) else ctx.getString(R.string.player_timer_more, prefs.timerMoreMin)
             visibility = if (left != 0L && !toMark) View.VISIBLE else View.GONE
