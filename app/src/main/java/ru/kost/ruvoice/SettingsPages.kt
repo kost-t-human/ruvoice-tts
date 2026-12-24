@@ -1,5 +1,9 @@
 package ru.kost.ruvoice
 
+import ru.kost.ruvoice.reader.ReaderSheets
+import com.google.android.material.color.MaterialColors
+import android.view.Gravity
+import android.util.TypedValue
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -61,25 +65,41 @@ abstract class PageFragment(layout: Int) : Fragment(layout) {
 /** Язык интерфейса (выбранный в «Язык и тема» или системный): для чисел и названий языков на экране. */
 internal val Context.uiLocale: Locale get() = ConfigurationCompat.getLocales(resources.configuration)[0] ?: Locale.getDefault()
 
-// Slider падает при layout, если значение не на сетке шага 0.05 (импорт «0.73»,
-// старые quote_rate из текстового поля) — округляем к шагу и зажимаем в диапазон.
-private fun snap(raw: Float, from: Float, to: Float) = (Math.round((raw - from) / 0.05f) * 0.05f + from).coerceIn(from, to)
+private const val STEP = 0.05f
+private fun snap(raw: Float, from: Float, to: Float) = (Math.round((raw - from) / STEP) * STEP + from).coerceIn(from, to)
+/** Slider падает при layout, если значение не на сетке шага. Введенное числом и привезенное импортом («0.73») бывает и между
+ * делениями: пока ползунок не сдвинули, шаг у него сотая. */
+private fun Slider.put(raw: Float) {
+    val near = snap(raw, valueFrom, valueTo); val exact = (Math.round(raw * 100) / 100f).coerceIn(valueFrom, valueTo)
+    if (Math.abs(near - exact) < 0.001f) { stepSize = 0f; value = near; stepSize = STEP } else { stepSize = 0f; value = exact; stepSize = 0.01f }
+}
 
 /** Слайдер темпа/высоты: подпись «×1.25» над ним, поплавок «1,25» (по-английски «1.25») при перетаскивании. TalkBack
  * слышит один элемент — слайдер с названием [label] и значением из поплавка: строка подписи над
- * ним скрыта, а «×» из значения голос не произносит (или называет «знак умножения»). [top] - слова вместо числа у правого края. */
-internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: String, from: Float = 0.5f, to: Float = 2f, top: String? = null): Slider {
+ * ним скрыта, а «×» из значения голос не произносит (или называет «знак умножения»). [top] - слова вместо числа у правого края.
+ * Нажатие на строку подписи и действие чтеца у слайдера - ввести число. */
+internal fun View.rateSlider(sliderId: Int, valueId: Int, raw: Float, label: Int, from: Float = 0.5f, to: Float = 2f, top: String? = null): Slider {
     val valueView = findViewById<TextView>(valueId)
     fun words(v: Float) = top?.takeIf { v > to - 0.01f }
     fun format(v: Float) = words(v) ?: "×%.2f".format(Locale.ROOT, v)
-    val value = snap(raw, from, to)
-    valueView.text = format(value)
-    (valueView.parent as View).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    val head = valueView.parent as LinearLayout
+    head.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     return findViewById<Slider>(sliderId).apply {
-        contentDescription = label
+        contentDescription = context.getString(label)
         setLabelFormatter { words(it) ?: "%.2f".format(context.uiLocale, it) }
-        this.value = value
+        put(raw)
+        valueView.text = format(value)
         addOnChangeListener { _, v, _ -> valueView.text = format(v) }
+        addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(s: Slider) {}
+            override fun onStopTrackingTouch(s: Slider) { put(snap(value, from, to)) }
+        })
+        fun enter() { ReaderSheets.number(context, label, R.string.ps_num_value, from, to, false, value, if (top == null) 1f else to) { put(it) } }
+        head.minimumHeight = (48 * resources.displayMetrics.density).toInt(); head.gravity = Gravity.CENTER_VERTICAL
+        head.setBackgroundResource(TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
+        head.setOnClickListener { enter() }
+        valueView.setTextColor(MaterialColors.getColor(valueView, androidx.appcompat.R.attr.colorPrimary))
+        clearActions(); action(context.getString(R.string.ps_power_enter)) { enter() }
     }
 }
 
@@ -139,9 +159,9 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             voiceKept = false; voiceView.missing(null, ""); picked?.let { voiceView.bound(it) }
         }
         v.dropdown(R.id.sampleRate, rateItems, rateItems[rates.indexOf(prefs.sampleRate).coerceAtLeast(0)])
-        v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, getString(R.string.quote_rate), to = SileroTtsService.SR_MAX_RATE)
-        v.rateSlider(R.id.pitch, R.id.pitchValue, prefs.pitch, getString(R.string.quote_pitch))
-        v.rateSlider(R.id.volume, R.id.volumeValue, prefs.volume, getString(R.string.volume), to = 3f)
+        v.rateSlider(R.id.rate, R.id.rateValue, prefs.rate, R.string.quote_rate, to = SileroTtsService.SR_MAX_RATE)
+        v.rateSlider(R.id.pitch, R.id.pitchValue, prefs.pitch, R.string.quote_pitch)
+        v.rateSlider(R.id.volume, R.id.volumeValue, prefs.volume, R.string.volume, to = 3f)
         v.findViewById<Button>(R.id.sysTtsSettings).setOnClickListener { requireContext().openSysTtsSettings(v) }
         v.findViewById<TextView>(R.id.setupHelp).apply {
             paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG // иначе сливается с подписями ниже
@@ -347,8 +367,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             if (key == "sr_keep_loaded") {
                 extra(inflater.inflate(R.layout.item_sr_sliders, list, false).apply {
                     speedRows(this)
-                    rateSlider(R.id.srPitch, R.id.srPitchValue, prefs.srPitch, getString(R.string.sr_pitch))
-                    rateSlider(R.id.srVolume, R.id.srVolumeValue, prefs.srVolume, getString(R.string.sr_volume))
+                    rateSlider(R.id.srPitch, R.id.srPitchValue, prefs.srPitch, R.string.sr_pitch)
+                    rateSlider(R.id.srVolume, R.id.srVolumeValue, prefs.srVolume, R.string.sr_volume)
                 }, listOf(R.string.sr_rate, R.string.sr_max_rate, R.string.sr_max_rate_hint, R.string.sr_try, R.string.sr_try_hint).joinToString(" ") { getString(it) } + " " + getString(R.string.sr_pitch) + " " + getString(R.string.sr_volume) + " " + getString(R.string.sr_sliders_hint))
                 extra(callersBlock(inflater, list), getString(R.string.callers_title) + " " + getString(R.string.callers_hint) + " " + prefs.recentCallers().joinToString(" ") { it.first.label + " " + it.first.pkg })
             }
@@ -379,9 +399,9 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 extra(engineRow, getString(R.string.en_engine))
                 extra(voiceRow, getString(R.string.en_voice))
                 extra(inflater.inflate(R.layout.item_en_sliders, list, false).apply {
-                    rateSlider(R.id.enRate, R.id.enRateValue, prefs.enRate, getString(R.string.en_rate))
-                    rateSlider(R.id.enPitch, R.id.enPitchValue, prefs.enPitch, getString(R.string.en_pitch))
-                    rateSlider(R.id.enVolume, R.id.enVolumeValue, prefs.enVolume, getString(R.string.en_volume))
+                    rateSlider(R.id.enRate, R.id.enRateValue, prefs.enRate, R.string.en_rate)
+                    rateSlider(R.id.enPitch, R.id.enPitchValue, prefs.enPitch, R.string.en_pitch)
+                    rateSlider(R.id.enVolume, R.id.enVolumeValue, prefs.enVolume, R.string.en_volume)
                 }, getString(R.string.en_rate) + " " + getString(R.string.en_pitch) + " " + getString(R.string.en_volume) + " " + getString(R.string.en_sliders_hint))
                 checkOffline(voiceRow)
             }
@@ -412,8 +432,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
     private fun speedRows(box: View) {
         val trial = SrSpeed.trial()
         tryingSpeed = trial != null
-        val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, trial?.rate ?: prefs.srRate, getString(R.string.sr_rate))
-        val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, trial?.max ?: prefs.srMaxRate, getString(R.string.sr_max_rate), 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
+        val rate = box.rateSlider(R.id.srRate, R.id.srRateValue, trial?.rate ?: prefs.srRate, R.string.sr_rate)
+        val max = box.rateSlider(R.id.srMaxRate, R.id.srMaxRateValue, trial?.max ?: prefs.srMaxRate, R.string.sr_max_rate, 1f, SrSpeed.NO_LIMIT, getString(R.string.sr_max_rate_none))
         // ползунок вспомнил бы пробные числа и после конца пробы, а уход с экрана записал бы их в настройки
         for (s in listOf(rate, max)) s.isSaveEnabled = false
         val now = box.findViewById<TextView>(R.id.srNow)
@@ -431,7 +451,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         // сдвинули посреди пробы - слышно новое, и срок сначала
         for (s in listOf(rate, max)) s.addOnChangeListener { _, _, _ -> if (tryingSpeed) begin(); show() }
         fun say(text: Int) = Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
-        fun saved(r: Float, m: Float) = Math.abs(r - rate.value) < 0.01f && Math.abs(m - max.value) < 0.01f
+        fun saved(r: Float, m: Float) = Math.abs(r - rate.value) < 0.005f && Math.abs(m - max.value) < 0.005f
         button.setOnClickListener {
             if (tryingSpeed) {
                 tryingSpeed = false
@@ -482,8 +502,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         quoteView.helper(if (!quoteKept) null else if (stored == null) getString(R.string.voice_missing, Speaker.label(prefs.quoteVoice), shown)
             else getString(R.string.quote_voice_other_engine, Speaker.label(stored.name)))
         quoteView.setOnItemClickListener { _, _, _, _ -> quoteKept = false; quoteView.helper(null) }
-        v.rateSlider(R.id.quoteRate, R.id.quoteRateValue, prefs.quoteRate, getString(R.string.quote_rate_a11y))
-        v.rateSlider(R.id.quotePitch, R.id.quotePitchValue, prefs.quotePitch, getString(R.string.quote_pitch_a11y))
+        v.rateSlider(R.id.quoteRate, R.id.quoteRateValue, prefs.quoteRate, R.string.quote_rate_a11y)
+        v.rateSlider(R.id.quotePitch, R.id.quotePitchValue, prefs.quotePitch, R.string.quote_pitch_a11y)
         // голос, темп и высота видны только при включённом распознавании
         val quoteGroup = v.findViewById<View>(R.id.quoteGroup)
         v.findViewById<MaterialSwitch>(R.id.quoteOn).apply {

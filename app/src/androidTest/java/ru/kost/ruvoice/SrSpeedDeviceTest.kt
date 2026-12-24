@@ -146,6 +146,25 @@ class SrSpeedDeviceTest {
         assertEquals(1.2f, prefs.srRate, 0.001f)
     }
 
+    /** Число вводят нажатием на строку над ползунком; введенное между делениями переживает поворот и уход с экрана, а рукой
+     * ползунок снова ходит по делениям. */
+    @Test fun rateByNumber() {
+        ActivityScenario.launch(RulesActivity::class.java).use { sc ->
+            fun <T> at(f: (RulesActivity) -> T): T { var r: T? = null; sc.onActivity { r = f(it) }; return r!! }
+            fun slider() = at { it.findViewById<Slider>(R.id.srRate) }
+            at { (it.findViewById<android.view.View>(R.id.srRateValue).parent as android.view.View).performClick() }
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.EditText::class.java)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                .perform(androidx.test.espresso.action.ViewActions.replaceText("1,23"))
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(R.string.save)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click())
+            assertEquals(1.23f, slider().value, 0.001f); assertEquals("×1.23", at { it.findViewById<android.widget.TextView>(R.id.srRateValue).text.toString() })
+            sc.recreate(); assertEquals("поворот", 1.23f, slider().value, 0.001f); assertEquals(1.23f, prefs.srRate, 0.001f)
+            // нажать и отпустить правее середины
+            fun touch(what: Int) = at { a -> a.findViewById<Slider>(R.id.srRate).let { it.dispatchTouchEvent(android.view.MotionEvent.obtain(android.os.SystemClock.uptimeMillis(), android.os.SystemClock.uptimeMillis(), what, it.width * 0.6f, it.height / 2f, 0)) } }
+            touch(android.view.MotionEvent.ACTION_DOWN); touch(android.view.MotionEvent.ACTION_UP)
+            val v = slider().value; assertTrue("$v", v > 1.24f && Math.abs(v * 20 - Math.round(v * 20)) < 0.01f); assertEquals(0.05f, slider().stepSize, 0.0001f)
+        }
+    }
+
     /** Включили другой профиль - пробы поверх его темпа нет. */
     @Test fun profileEndsTrial() {
         val p = Profiles(ctx); val was = p.active().id
