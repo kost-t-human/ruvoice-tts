@@ -158,7 +158,19 @@ class PageView(ctx: Context) : View(ctx) {
         val c = b.layoutIfReady(p) ?: return
         picture(c, p, theme())
         for (i in p.span.firstPara..p.span.lastPara) c.image(i)?.let { b.bitmap(it) }  // картинки грузятся в фоне
+        if (cold && prefs.turnLook != TurnLook.NONE) { warmable = true; invalidate() }
     }
+    /** Снимка страницы в этом процессе еще не было. Первый стоит 50-70 мс (видеокарта готовит под него программы), и первый же поворот страницы
+     * пальцем вставал на 3-6 кадров. Поэтому он делается заранее, пока страница стоит: на экран идет одна точка, такая же, как под ней. */
+    private fun warm(canvas: Canvas) {
+        if (Build.VERSION.SDK_INT < 29 || !cold || !canvas.isHardwareAccelerated) return
+        cold = false
+        val n = RenderNode("warm").apply { setUseCompositingLayer(true, null); setPosition(0, 0, width, height) }
+        paint(n.beginRecording()); n.endRecording()
+        canvas.save(); canvas.clipRect(0, 0, 1, 1); canvas.drawRenderNode(n); canvas.restore()
+    }
+    private var warmable = false
+    private companion object { var cold = true }
 
     private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     /** Тема с учетом "как в системе". */
@@ -705,7 +717,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
-        flip?.let { flipped(canvas, it) } ?: paint(canvas)
+        flip?.let { flipped(canvas, it) } ?: run { paint(canvas); if (warmable) { warmable = false; warm(canvas) } }
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
     }
