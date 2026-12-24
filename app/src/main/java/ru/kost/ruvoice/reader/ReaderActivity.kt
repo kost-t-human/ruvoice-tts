@@ -576,6 +576,7 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.pickAgain).setOnClickListener { toBooks(pick = true) }
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
+        pv.caughtUp = { left && kept.follow }
         pv.onTapCenter = { x, y ->
             val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
             if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
@@ -1093,6 +1094,8 @@ class ReaderActivity : AppCompatActivity() {
         number(); controls()
     }
 
+    /** Листнули туда, где голоса нет. */
+    private var left = false
     private fun turnByHand(z: Zone) {
         val b = kept.pages ?: return; val p = pv.page ?: return
         PlayerService.awake()
@@ -1103,6 +1106,7 @@ class ReaderActivity : AppCompatActivity() {
         if (pv.scroll && pv.screen(z)) return   // нет - соседняя глава еще верстается, она и покажется
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
+        left = !kept.follow
         if (headTime) number()   // время - уже от этой страницы, а не от голоса
         pill()
     }
@@ -1272,6 +1276,8 @@ class ReaderActivity : AppCompatActivity() {
     /** Касание двумя пальцами: спрятать выбранное или вернуть, как было; если и так ничего не было, показать все. */
     private fun twoFingers() {
         if (prefs.twoFingers == TwoFingers.FULL) { prefs.fullScreen = !prefs.fullScreen; fullScreen(); return }
+        // один текст, а кнопки вернул сон: касание прячет их, как "Спрятать кнопки"
+        if (alone() && panel.isVisible) { declined = now.slept; bottom(); sayHidden(true); return }
         val on = !alone()
         if (on && controlsBack.isEnabled) return hidePanel(false)
         prefs.textOnly = on; declined = if (on) now.slept else null
@@ -2106,7 +2112,7 @@ class ReaderActivity : AppCompatActivity() {
     private val volumeKeys = VolumeKeys()
     /** При экранном чтеце, если не просили иного, это всегда громкость. */
     private fun ours() = prefs.volumeKeysWithReader || !byTouch()
-    private fun turns() = prefs.volumeKeysTurnPages && ours()
+    private fun turns() = prefs.volumeKeysTurnPages && ours() && pv.page != null   // листать нечего - клавиша меняет громкость
     private fun steps() = prefs.volumeKeysAloud.act != null && ours()
     /** Включен экранный чтец с исследованием касанием. */
     private fun byTouch() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled

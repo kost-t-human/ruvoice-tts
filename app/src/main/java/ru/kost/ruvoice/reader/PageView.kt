@@ -153,24 +153,12 @@ class PageView(ctx: Context) : View(ctx) {
     fun prepare(p: Page) {
         if (width == 0) return
         if (scroll) { theme().let { t -> eachBlock(drift - height, drift + 2 * height) { s, n -> block(s, n, t) } }; for (s in segs) s.c.image(s.para)?.let { book?.bitmap(it) }; return }
-        if (flip != null) { later = p; return }   // верстка строк заняла бы главный поток посреди движения
+        if (flip != null) { later = book?.layoutIfReady(p)?.let { p to it }; return }   // верстка строк заняла бы главный поток посреди движения
         val b = book ?: return
         val c = b.layoutIfReady(p) ?: return
         picture(c, p, theme())
         for (i in p.span.firstPara..p.span.lastPara) c.image(i)?.let { b.bitmap(it) }  // картинки грузятся в фоне
-        if (cold && prefs.turnLook != TurnLook.NONE) { warmable = true; invalidate() }
     }
-    /** Снимка страницы в этом процессе еще не было. Первый стоит 50-70 мс (видеокарта готовит под него программы), и первый же поворот страницы
-     * пальцем вставал на 3-6 кадров. Поэтому он делается заранее, пока страница стоит: на экран идет одна точка, такая же, как под ней. */
-    private fun warm(canvas: Canvas) {
-        if (Build.VERSION.SDK_INT < 29 || !cold || !canvas.isHardwareAccelerated) return
-        cold = false
-        val n = RenderNode("warm").apply { setUseCompositingLayer(true, null); setPosition(0, 0, width, height) }
-        paint(n.beginRecording()); n.endRecording()
-        canvas.save(); canvas.clipRect(0, 0, 1, 1); canvas.drawRenderNode(n); canvas.restore()
-    }
-    private var warmable = false
-    private companion object { var cold = true }
 
     private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     /** Тема с учетом "как в системе". */
@@ -717,7 +705,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
-        flip?.let { flipped(canvas, it) } ?: run { paint(canvas); if (warmable) { warmable = false; warm(canvas) } }
+        flip?.let { flipped(canvas, it) } ?: paint(canvas)
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
     }
@@ -776,13 +764,14 @@ class PageView(ctx: Context) : View(ctx) {
         var at = 0f; var anim: ValueAnimator? = null; var back = false
         /** Под пальцем обе страницы лежат снимками в памяти видеокарты, кадр их только сдвигает: касания приходят посреди кадра, и рисовать буквы
          * двух страниц заново уже некогда (замер на A32: пропущенных кадров 38 против 8-13). Листание касанием и без снимков идет ровно, а первый
-         * кадр у него раньше. ponytail: до Android 10 снимков нет, рисуется каждый кадр. */
+         * кадр у него раньше. ponytail: до Android 10 снимков нет, рисуется каждый кадр. Первый поворот пальцем после запуска стоит 3-6 кадров
+         * (видеокарта готовится); готовить снимки по нажатию хуже: рывки у касаний, 39 кадров вместо 10. */
         val leaves = if (finger && Build.VERSION.SDK_INT >= 29) List(2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
         fun drop() { if (Build.VERSION.SDK_INT >= 29) leaves?.forEach { it.discardDisplayList() } }
     }
     private var flip: Flip? = null
-    /** Страница, которую просили заготовить посреди движения. */
-    private var later: Page? = null
+    /** Страница, которую просили заготовить посреди движения, и ее верстка: пока ехало, шрифт могли сменить, и строк страницы в новой нет. */
+    private var later: Pair<Page, ChapterLayout>? = null
     /** Нынешняя страница изменилась с тех пор, как сняли снимок: новое слово, загрузилась картинка. */
     private var stale = true
     override fun invalidate() { stale = true; super.invalidate() }
@@ -811,8 +800,8 @@ class PageView(ctx: Context) : View(ctx) {
     private fun dropFlip() {
         val f = flip ?: return
         flip = null; f.anim?.cancel(); f.drop(); invalidate()
-        val p = later ?: return; val b = book
-        later = null; Looper.myQueue().addIdleHandler { if (book === b) prepare(p); false }
+        val (p, c) = later ?: return; val b = book
+        later = null; Looper.myQueue().addIdleHandler { if (book === b && b?.layoutIfReady(p) === c) prepare(p); false }
     }
 
     /** Довести до [to]: 1 - перелистнуть, 0 - вернуть прежнюю. */
@@ -842,12 +831,14 @@ class PageView(ctx: Context) : View(ctx) {
     }
     /** Путь пальца на всю страницу: у загиба край листа уходит вдвое дальше самого загиба. */
     private fun reach(f: Flip) = width * if (f.look == TurnLook.CURL) 1.6f else 1f
+    /** Пока страницу держали, на нее перешел голос: возвращать ее уже незачем. */
+    var caughtUp: () -> Boolean = { false }
     /** Палец сняли: дальше трети или броском в ту же сторону - перелистнуть. */
     private fun release(cancelled: Boolean) {
         val f = flip?.takeIf { it.finger } ?: return
         movedAt = SystemClock.uptimeMillis()
         val v = if (f.ahead) -thrown else thrown
-        run(f, if (!cancelled && v > -300 * density && (v > 300 * density || f.at * reach(f) > width * 0.3f)) 1f else 0f)
+        run(f, if (caughtUp() || !cancelled && v > -300 * density && (v > 300 * density || f.at * reach(f) > width * 0.3f)) 1f else 0f)
     }
 
     private val shadePaint = Paint()

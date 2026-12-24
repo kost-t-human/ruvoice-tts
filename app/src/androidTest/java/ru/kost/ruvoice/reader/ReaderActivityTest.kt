@@ -1851,6 +1851,51 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Листнули, и пока страница едет, сменился размер шрифта: заготовка соседней по прежней верстке не рисуется. */
+    @Test fun fontChangedWhileTurning() {
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.SLIDE; r.turnMs = 700; r.fontSizeSp = 16f; r.pinchFont = true
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }; main { pv.pinches = { r.pinchFont } }
+            for ((from, to) in listOf(0.4f to 0.2f, 0.2f to 0.4f, 0.4f to 0.2f)) { tap(0.9f); ins.waitForIdleSync(); pinch(from, to); Thread.sleep(1200); waitFor("доехала") { page != null && !main { pv.flipping } } }
+        }
+    }
+
+    /** Страницу тянут и держат, а голос тем временем перешел на нее: отпустили - она остается, и экран по-прежнему идет за голосом. */
+    @Test fun heldPageCatchesVoice() {
+        val r = ReadingPrefs(ctx); r.turnLook = TurnLook.SLIDE
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val first = page!!; seek(first.endOffset - 60); waitFor("та же страница") { page == first }; press(R.id.play); playing(); assertEquals("голос уже дальше", first, page)
+            val t = SystemClock.uptimeMillis(); fun finger(act: Int, x: Float) = main { MotionEvent.obtain(t, SystemClock.uptimeMillis(), act, pv.width * x, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            finger(MotionEvent.ACTION_DOWN, 0.6f); for (x in listOf(0.55f, 0.5f, 0.46f)) { finger(MotionEvent.ACTION_MOVE, x); Thread.sleep(30) }
+            val next = page!!; assertEquals(first.endOffset, next.startOffset); waitFor("голос перешел", 30_000) { now.offset >= next.startOffset }
+            Thread.sleep(200); finger(MotionEvent.ACTION_MOVE, 0.46f); finger(MotionEvent.ACTION_UP, 0.46f); waitFor("доехала") { !main { pv.flipping } }; Thread.sleep(300)
+            assertTrue("ушла от голоса", now.offset in page!!.run { startOffset until endOffset }); assertNotEquals("отцеплена", R.string.reader_to_reading, main { v<View>(R.id.pill).tag }); press(R.id.play); waitFor("пауза") { !now.playing }
+        }
+    }
+
+    /** Страницы еще нет: клавиши громкости меняют громкость, а не пропадают. */
+    @Test fun volumeWithoutPage() {
+        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(Uri.parse("content://gone/x.fb2"))).use { sc ->
+            sc.onActivity { a = it }; Thread.sleep(1500); assertNull(page)
+            assertFalse(main { a.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) })
+        }
+    }
+
+    /** Один текст, а после таймера сна кнопки вернулись: первое же касание двумя пальцами их прячет. */
+    @Test fun twoFingersAfterSleep() {
+        org.junit.Assume.assumeFalse("чтецу кнопки остаются", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx); r.twoFingers = TwoFingers.BOTH; r.textOnly = true
+        PlayerService.open(ctx, threeChapters, null, false); waitFor("открыта") { now.uri != null }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); store.put(e.copy(position = e.length / 2, slept = e.length / 3..e.length / 2, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
+        reader(Uri.parse(e.uri)) {
+            waitFor("кнопки после сна") { shown(R.id.panel) }; Thread.sleep(500)
+            pinch(0.3f, 0.3f); waitFor("один текст") { !shown(R.id.panel) && !shown(R.id.header) }; assertTrue(r.textOnly)
+            pinch(0.3f, 0.3f); waitFor("вернулись") { shown(R.id.panel) && shown(R.id.header) }
+        }
+    }
+
     /** Снимки двух страниц живут только пока страницу ведет палец: отпустили, сменили настройки, повернули, ушли с экрана - память видеокарты свободна. */
     @Test fun leavesDropped() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)

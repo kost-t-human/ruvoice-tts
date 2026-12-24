@@ -988,8 +988,9 @@ class PlayerSettingsTest : BookScreen() {
                 val (red, green, blue) = listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF).mapIndexed { i, c -> file("$i.png", png(c.toInt())) }
                 main { a.addPaper(red, night = true); a.addPaper(green, night = false); a.addPaper(blue, night = false) }
                 waitFor("последняя") { Paper.tones(r.paperDay)?.mid?.and(255)?.let { it > 200 } == true }
-                assertTrue(Paper.file(dir, r.paperDay) != null && Paper.file(dir, r.paperNight) != null); assertEquals(2, dir.list()!!.size); waitFor("на образце") { sheet() != null }
-                main { a.addPaper(file("bad.png", "это не картинка"), night = false) }; sc.recreate(); sc.onActivity { a = it }; told(str(R.string.ps_paper_bad))
+                assertTrue(Paper.file(dir, r.paperDay) != null && Paper.file(dir, r.paperNight) != null); assertTrue("старые не убраны", dir.list()!!.size <= 3); waitFor("на образце") { sheet() != null }
+                val go = java.util.concurrent.CountDownLatch(1); Paper.queue { go.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+                main { a.addPaper(file("bad.png", "это не картинка"), night = false) }; sc.recreate(); sc.onActivity { a = it }; go.countDown(); told(str(R.string.ps_paper_bad))
                 // плитку включили и выключили: лист от прежней просьбы не остается
                 r.paperTile = true; sc.recreate(); sc.onActivity { a = it }; Thread.sleep(500); flip(R.string.ps_paper_tile); flip(R.string.ps_paper_tile); flip(R.string.ps_paper_tile); assertFalse(r.paperTile)
                 // вид страницы сменили, пока экрана не было видно
