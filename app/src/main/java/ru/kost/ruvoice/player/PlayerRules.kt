@@ -439,21 +439,38 @@ object PlayerRules {
     const val NOISE = 0.2f
 
     /** Слияние с общей папкой, без человека и много раз подряд. [gone] - какие книги (content) здесь убрали и когда, [open] - uri книги,
-     * открытой в плеере: место и правки у нее держит он. */
+     * открытой в плеере: место у нее держит он. */
     class Auto(val gone: Map<String, Long>, val open: String?)
     private fun touchedAt(e: BookEntry) = maxOf(e.openedAt, readAt(e), e.finishedAt, e.bookmarks.maxOfOrNull { it.at } ?: 0)
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
     const val GONE_MS = 180 * 24 * 60 * MIN
     fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks.filterNot { same(it, p) }, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + Place(p.offset, now, p.words))
+    /** Запись [e], в которой человек сменил правки или "не читать" записи [was]: когда. */
+    fun timed(was: BookEntry, e: BookEntry, now: Long): BookEntry = if (e.edits == was.edits && e.skips == was.skips) e
+        else e.copy(editsAt = was.edits().changed(e.edits().set, now).at, skipsAt = was.skips().changed(e.skips().set, now).at)
+    /** Правки и "не читать" обеих записей ([Fixes.merge]). [mixed] - смещения в них по разным разборам: из общей папки тогда берется
+     * только то, что не привязано к месту. Остальное - когда обе книги откроют в одной версии. */
+    private fun fixed(here: BookEntry, there: BookEntry, now: Long, mixed: Boolean, auto: Boolean): BookEntry {
+        val theirs = there.edits().let { f -> if (mixed && auto) Fixes(f.set.filterKeys { it.whole }, f.at.filterKeys { it.whole }) else f }
+        val e = here.edits().merge(theirs, now, byHand = !auto).let { if (mixed) it else apart(it) }; val s = here.skips().merge(there.skips(), now, byHand = !auto)
+        return here.copy(edits = e.set.values.toList(), editsAt = e.at, skips = s.set.values.toList(), skipsAt = s.at)
+    }
+    /** На двух телефонах поправили слово и фразу с ним: остается поздняя, как если бы правили на одном. */
+    private fun apart(f: Fixes<ParaEdit, ParaEdit>): Fixes<ParaEdit, ParaEdit> {
+        val lost = HashMap<ParaEdit, Long>()
+        for (l in f.set.keys.filter { !it.whole }.groupBy { it.paraStart }.values) for (a in l)
+            l.filter { it.from < a.to && a.from < it.to && f.time(it) > f.time(a) }.maxOfOrNull(f::time)?.let { lost[a] = it }
+        return if (lost.isEmpty()) f else Fixes(f.set - lost.keys, f.at + lost)
+    }
     private fun same(a: Place, b: Place) = a.offset == b.offset && sameWords(a, b)
     private fun sameWords(a: Place, b: Place) = a.words == b.words || a.words.isEmpty() || b.words.isEmpty()
     /** Вместо uri у книги с другого телефона, пока ее файл не выбрали здесь. */
     const val LOST = "content://lost/"
 
     /** Одна книга с двух телефонов: место со всем, что к нему относится, - где читали позже, другое остается в недавних;
-     * недавние места, закладки и правки обоих, одна и та же - здешняя. Снятые закладки [auto] держит снятыми, а загруженные рукой ставит
-     * заново; правки и "не читать" он не складывает: удаленное возвращалось бы. */
+     * недавние места, закладки и правки обоих, одна и та же - здешняя, а с временем - поздняя. Снятое [auto] держит снятым, а загруженное
+     * рукой ставит заново. */
     private fun merge(here: BookEntry, there: BookEntry, now: Long, auto: Auto? = null): BookEntry {
         val mixed = here.parser != there.parser
         if (mixed && here.uri == auto?.open) return here   // чужие смещения открытой книге пересчитать некому
@@ -473,7 +490,8 @@ object PlayerRules {
         val marks = theirs.filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
         val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
-        if (here.uri == auto?.open) return here.copy(bookmarks = bookmarks, removed = removed, places = places)
+        val fixes = fixed(here, there, now, mixed, auto != null)
+        if (here.uri == auto?.open) return fixes.copy(bookmarks = bookmarks, removed = removed, places = places)
         val lost = (if (later) here else there).position
         // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали или где то ее потом сняли
         val unfinished = maxOf(here.unfinishedAt, there.unfinishedAt)
@@ -483,9 +501,8 @@ object PlayerRules {
             // Чужое из общей папки приходит снова и снова, и время у него свое: нынешнее каждый раз вытесняло бы здешнее
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
                 else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
-            edits = if (auto != null) here.edits else (here.edits + there.edits).distinctBy { listOf(it.paraStart, it.from, it.to, it.word) },
-            skips = if (auto != null) here.skips else (here.skips + there.skips).distinct(), signs = if (auto != null) here.signs else here.signs.or(there.signs),
-            offered = here.offered || auto == null && there.offered)   // без самих правок чужая отметка отняла бы предложение
+            edits = fixes.edits, editsAt = fixes.editsAt, skips = fixes.skips, skipsAt = fixes.skipsAt, signs = if (auto != null) here.signs else here.signs.or(there.signs),
+            offered = here.offered || there.offered)
         return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 
@@ -508,7 +525,8 @@ object PlayerRules {
     fun rebase(e: BookEntry, doc: BookDoc, other: Boolean = false): BookEntry {
         if (e.parser == BookParser.VERSION && !other) return e
         val found = anchors(e, doc)
-        val now = e.copy(parser = BookParser.VERSION, edits = e.edits.map { if (it.word.isEmpty()) it.copy(word = ParaEdit.UNKNOWN) else it })
+        fun known(x: ParaEdit) = if (x.word.isEmpty()) x.copy(word = ParaEdit.UNKNOWN) else x
+        val now = e.copy(parser = BookParser.VERSION, edits = e.edits.map(::known), editsAt = e.editsAt.mapKeys { known(it.key) })
             .let { if (other) it.copy(pages = 0, pagesFor = 0) else it }
         if (found.isEmpty() && (!other || e.length <= 0)) return now
         fun shift(o: Int) = found.minByOrNull { abs(it.key.offset - o) }?.let { it.value - it.key.offset } ?: ((o.toLong() * doc.length / e.length).toInt() - o)
@@ -519,7 +537,7 @@ object PlayerRules {
         fun edit(x: ParaEdit) = if (x.whole) x else found.entries.sortedBy { abs(it.key.offset - x.paraStart) }.map { x.paraStart + it.value - it.key.offset }.distinct()
             .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x
         val got = now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
-            slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit),
+            slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit), editsAt = now.editsAt.mapKeys { edit(it.key) },
             places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at), anchor = e.anchor?.let(::at))
         return if (other && doc.length - e.length > BookRules.TAIL && !BookRules.atEnd(got.copy(length = doc.length))) got.copy(finishedAt = 0) else got
     }

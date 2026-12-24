@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.audio.AacFile
@@ -38,7 +39,8 @@ import kotlin.math.abs
 
 /** Файл мест и закладок для другого телефона: записи о книгах без самих книг, настройки плеера и вида страницы. Отдельно
  * от экспорта настроек: тот выкладывают на форумы, а здесь названия книг и слова из них. Сами настройки есть в обоих. */
-class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>, private val reading: Map<String, Any>) {
+class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>, private val reading: Map<String, Any>,
+                /** Свои строки словарей ([OwnLines]): они бывают только в файле общей папки. */ val lines: Map<Dicts.Kind, Fixes<String, String>> = emptyMap()) {
     val hasPrefs get() = player.isNotEmpty() || reading.isNotEmpty()
 
     /** Настройки из файла поверх здешних. [tempo] false - открыта книга, и темп сейчас ее. */
@@ -67,19 +69,25 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
 
         private fun limit(e: BookEntry): BookEntry {
             fun places(l: List<Place>, n: Int) = l.takeLast(n).map { it.copy(words = it.words.take(MAX_TEXT)) }
+            val edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST); val skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST)
+            // время без самой правки значило бы, что ее сняли
+            fun <K, V> times(all: Fixes<K, V>, kept: Set<K>) = (all.at - (all.set.keys - kept)).toList().takeLast(2 * MAX_LIST).toMap()
             return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
                 places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), removed = places(e.removed, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] }, anchor = e.anchor?.let { places(listOf(it), 1)[0] },
-                edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST),
-                skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST))
+                edits = edits, editsAt = times(e.edits(), edits.mapTo(HashSet()) { it.key }), skips = skips, skipsAt = times(e.skips(), skips.toSet()))
         }
 
         /** Без записей, которые не к чему привязать: без хеша и своих текстов, их файла на другом телефоне не будет. Без uri: в нем
          * папки человека, а другому телефону он не нужен. Без пачки: очередь - выбор файлов на этом телефоне, на том ее собирают
          * своим выбором, и узнанные по хешу места в нее попадут. */
-        fun build(books: List<BookEntry>, player: Map<String, *>, reading: Map<String, *>): String = JSONObject()
+        fun build(books: List<BookEntry>, player: Map<String, *>, reading: Map<String, *>, lines: Map<Dicts.Kind, Fixes<String, String>> = emptyMap()): String = JSONObject()
             .put("app", APP).put("version", VERSION).put("parser", BookParser.VERSION)
             .put("books", JSONArray(books.filter { it.content.isNotEmpty() && !OwnText.mine(it.uri) }.map { BookStore.toJson(it.copy(uri = "", queue = "", order = 0, pages = 0, pagesFor = 0)) }))
-            .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get))).toString()
+            .put("player", JSONObject(known(PLAYER, player::get))).put("reading", JSONObject(known(READING, reading::get)))
+            .apply { if (lines.isNotEmpty()) put("lines", JSONObject().also { for ((k, f) in lines) it.put(k.dir, OwnLines.json(f)) }) }.toString()
+
+        /** Запись без правок человека: общая папка с выключенными правками. */
+        internal fun bare(e: BookEntry) = e.copy(edits = emptyList(), editsAt = emptyMap(), skips = emptyList(), skipsAt = emptyMap(), offered = false)
 
         fun build(ctx: Context): ByteArray = bytes(build(PlayerService.store(ctx).all(),
             ctx.getSharedPreferences("player", Context.MODE_PRIVATE).all, ctx.getSharedPreferences("reading", Context.MODE_PRIVATE).all))
@@ -113,7 +121,8 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             if (list.length() > 0 && books.isEmpty()) throw alien()
             fun prefs(name: String, keys: Map<String, (Any) -> Any?>) = o.optJSONObject(name)?.let { known(keys, it::opt) }.orEmpty()
             val once = books.filter { it.content.length in 1..64 }.groupBy { it.content }.values.map { it.maxBy(PlayerRules::readAt) }
-            return BooksFile(once, prefs("player", PLAYER), prefs("reading", READING))
+            return BooksFile(once, prefs("player", PLAYER), prefs("reading", READING),
+                o.optJSONObject("lines")?.let { l -> Dicts.Kind.values().associateWith { OwnLines.parse(it, l.optJSONArray(it.dir)) } }.orEmpty())
         }
 
         /** Выбрать могли и фильм: столько мест и закладок не бывает, дальше [MAX_BYTES] не читать. */
