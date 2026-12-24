@@ -51,10 +51,11 @@ object BookParser {
     /** То же у epub: читаются опись книги и сама картинка. */
     internal fun epubCover(zip: BookZip): ByteArray? {
         val e = zip.entries.firstOrNull { it.name.lowercase().endsWith(".opf") } ?: return null; val opf = zip.head(e, 2 shl 20)?.let(Book::decode) ?: return null
-        return epubCover(itemTagRe.findAll(opf).map { it.value }.toList(), opf, dirOf(e.name), pictures(zip).toHashSet())?.let { zipBytes(zip, it) }
+        return epubCover(itemTagRe.findAll(opf).map { it.value }.toList(), opf, dirOf(e.name), zip)?.let { zipBytes(zip, it) }
     }
 
-    private fun pictures(zip: BookZip?): List<String> = zip?.entries?.map { it.name }?.filter { it.lowercase().substringAfterLast('.') !in Book.bookExts }?.map(Book::normalize) ?: emptyList()
+    private fun pictures(zip: BookZip?): List<String> = zip?.entries?.map { it.name }?.filter(::beside)?.map(Book::normalize) ?: emptyList()
+    private fun beside(name: String) = name.lowercase().substringAfterLast('.') !in Book.bookExts
     private fun zipSize(zip: BookZip?, path: String) = zip?.find(path)?.let { zip.head(it, ImageHead.LIMIT) }?.let(ImageHead::size)
     /** Файл архива; больше [MAX_COVER] - null, без разжимания целиком. */
     private fun zipBytes(zip: BookZip?, path: String) = zip?.find(path)?.let { zip.head(it, MAX_COVER + 1) }?.takeIf { it.size in 1..MAX_COVER }
@@ -187,7 +188,7 @@ object BookParser {
         val (shown, found) = if (pics == null || refs.isEmpty()) refs to null else silence(chapters.flatMap { it.paras }, refs, pics, own == null)
         var off = 0; var ri = 0; val images = LinkedHashMap<Int, ImageRef>()
         val chs = chapters.flatMap(::splitChapter).map { c -> c.copy(paras = c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = shown[ri++]; off += p.text.length + 1 } }) }
-        return BookDoc(title, author, lang, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images, printed(pages, chs))
+        return BookDoc(title, author, langCode(lang).ifEmpty { "ru" }, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images, printed(pages, chs))
     }
 
     /** Места страниц в готовой книге: на первом знаке страницы, а не на пробеле перед ним и не в хвосте прошлого абзаца. */
@@ -294,12 +295,11 @@ object BookParser {
         val names = (spine ?: files.keys.toList()).distinct().filter { it.lowercase().substringAfterLast('.') in pageExt && Book.normalize(it) !in navs }
         names.count { it !in files && zip.find(it) == null }.let { if (it > 0) gap(it, names.size) }
         val htmls = names.mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { n to noJunk(Book.decode(it)) } }
-        val beside = pictures(zip)
-        val pics = Pics(beside, { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
-            { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), beside.toHashSet()))
+        val pics = Pics(pictures(zip), { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
+            { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), zip))
         val (title, author) = epubNames(opf)
-        val (tocs, lists) = tocs(files, items, dirOf(opfName), navs)
-        return pages(htmls, tocs, title, author, dc(opf, "language").substringBefore('-'), pics, isWord, lists)
+        val (tocs, lists) = tocs(zip, files, items, dirOf(opfName), navs)
+        return pages(htmls, tocs, title, author, dc(opf, "language"), pics, isWord, lists)
     }
     private fun dc(opf: String, n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
     /** Название, автор и серия из opf, пусто - нет. */
@@ -316,6 +316,10 @@ object BookParser {
         return head(seriesName(c.second), about(c, "group-position"))
     }
     private val opfMetaRe = Regex("<(?:\\w+:)?meta\\b([^<>]*)>([^<]*)")
+
+    /** Код языка, каким его знают голоса и переносы: "uk-UA", "uk_UA" и "ukr" - это "uk". */
+    internal fun langCode(s: String) = s.trim().lowercase().substringBefore('-').substringBefore('_').let { iso3[it] ?: it }
+    private val iso3 = mapOf("rus" to "ru", "bel" to "be", "ukr" to "uk", "eng" to "en")
 
     /** Книга чужого формата ([HtmlConverter]), [image] - байты картинки по ключу. */
     internal fun html(b: HtmlBook, image: (String, Int) -> ByteArray?, isWord: (String) -> Boolean): BookDoc {
@@ -359,12 +363,12 @@ object BookParser {
         } }.firstOrNull { it.isNotEmpty() } ?: pages.filter { it.label != null }
         val chapters = tocs.firstNotNullOfOrNull { cut(byFile, it, starts, anchors, title) }
             ?: byFile.singleOrNull()?.paras?.let { ps -> byHeads(ps, heads, heads.indices.map { TocPoint(ps[heads[it]].text, "", null, levels[it]) }, title) } ?: byFile
-        return assemble(title, author, lang.ifEmpty { "ru" }, chapters, notes, refs, pics, isWord, printed).let { if (glossary.isEmpty()) it else it.copy(glossary = Glossary.fit(glossary)) }
+        return assemble(title, author, lang, chapters, notes, refs, pics, isWord, printed).let { if (glossary.isEmpty()) it else it.copy(glossary = Glossary.fit(glossary)) }
     }
 
     /** Оглавления книги и ее списки страниц по порядку доверия: nav.xhtml, потом toc.ncx. */
-    private fun tocs(files: Map<String, ByteArray>, items: List<String>, dir: String, navs: Set<String>): Pair<List<List<TocPoint>>, List<List<TocPoint>>> {
-        fun read(path: String) = files.entries.firstOrNull { Book.normalize(it.key) == path }?.let { noJunk(Book.decode(it.value)) }
+    private fun tocs(zip: BookZip, files: Map<String, ByteArray>, items: List<String>, dir: String, navs: Set<String>): Pair<List<List<TocPoint>>, List<List<TocPoint>>> {
+        fun read(path: String) = files[zip.find(path)?.name]?.let { noJunk(Book.decode(it)) }
         val ncx = items.firstOrNull { "dtbncx" in it }?.let { Book.attr(it, "href") }?.let { Book.normalize(dir + urlDecode(it)) }
             ?: files.keys.firstOrNull { it.lowercase().endsWith(".ncx") }?.let(Book::normalize)
         val nav = navs.mapNotNull { f -> read(f)?.let { f to it } }; val old = listOfNotNull(ncx?.let { f -> read(f)?.let { f to it } })
@@ -416,9 +420,9 @@ object BookParser {
     private fun opening(ps: List<Para>): String? = ps.firstOrNull { p -> p.text.any(Char::isLetterOrDigit) }?.text?.let { if (it.length <= 40) it else it.take(41).substringBeforeLast(' ').take(40).trimEnd(',', '.', ':', ';', ' ') + "…" }
 
     /** `<meta name="cover" content="id">` -> item манифеста -> путь файла; запасной вариант EPUB3 properties="cover-image". */
-    private fun epubCover(items: List<String>, opf: String, dir: String, files: Set<String>): String? {
+    private fun epubCover(items: List<String>, opf: String, dir: String, zip: BookZip): String? {
         val id = metaCoverRe.findAll(opf).firstNotNullOfOrNull { m -> if (Book.attr(m.value, "name") == "cover") Book.attr(m.value, "content") else null }
-        fun path(item: String) = Book.attr(item, "href")?.let { Book.normalize(dir + urlDecode(entities(it.substringBefore('#')))) }?.takeIf { p -> files.any { it.equals(p, ignoreCase = true) } }   // бывает id страницы cover.xhtml
+        fun path(item: String) = Book.attr(item, "href")?.let { Book.normalize(dir + urlDecode(entities(it.substringBefore('#')))) }?.takeIf { p -> zip.find(p)?.let { beside(it.name) } == true }   // бывает id страницы cover.xhtml
         return items.firstOrNull { id != null && Book.attr(it, "id") == id }?.let(::path)
             ?: items.firstOrNull { Book.attr(it, "properties")?.contains("cover-image") == true }?.let(::path)
     }
@@ -743,7 +747,7 @@ object BookParser {
 
     private fun fb2(xml: String, isWord: (String) -> Boolean, pics: (String?) -> Pics): BookDoc {
         val s = noPrefix(xml); val info = tag(s, "title-info") ?: ""; val (title, author) = infoNames(info)
-        val lang = tag(info, "lang")?.let(::plain)?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotEmpty() } ?: "ru"
+        val lang = tag(info, "lang")?.let(::plain) ?: ""
         val chapters = ArrayList<Chapter>(); val refs = ArrayList<ImageRef>()
         val notes = LinkedHashMap<String, List<Para>>(); val marked = HashSet<String>()
         // Первый body всегда текст (бывает <body name="Название книги">), именованные после него - сноски, безымянные складываются.

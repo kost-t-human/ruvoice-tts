@@ -16,6 +16,7 @@ import ru.kost.ruvoice.book.BookError
 import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookOpen
+import ru.kost.ruvoice.book.BookZip
 import ru.kost.ruvoice.book.checkStop
 import ru.kost.ruvoice.library.LibRules
 import java.io.Closeable
@@ -56,7 +57,7 @@ object BookFiles {
             if (doc != null && doc.images.isEmpty()) return LoadedBook(source, content, doc, null, null, name = name)
             read = doc?.let { content to it }
         }
-        val snap = own ?: File.createTempFile("book", TMP, dir(ctx).apply { mkdirs() })
+        val snap = own ?: BookZip.temp("book", TMP, dir(ctx).apply { mkdirs() })
         try {
             val torn = pick != null && extract(ctx, source, pick, snap)
             val content = if (own != null || pick != null) hash(snap.inputStream(), null) else hash(input(ctx, source), snap.outputStream())
@@ -78,11 +79,12 @@ object BookFiles {
             if (images == null) tmp?.delete()
             return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name, gap = opened?.gap, cut = opened?.draft == true)
         } catch (e: Throwable) {
+            val full = e is IOException && e !is FileNotFoundException && PlayerService.full(ctx, e)   // пока снимок занимает место
             if (own == null) snap.delete()
             // отменили - ее же могут открыть снова, а отданное право второй раз не берется
             if (own == null && stays && !had && e !is InterruptedException && !Thread.currentThread().isInterrupted) release(ctx, source)
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
-                else if (e is IOException && e !is FileNotFoundException && dir(ctx).usableSpace < 1 shl 20) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
+                else if (full) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }
     }
 
@@ -106,7 +108,7 @@ object BookFiles {
 
     /** Книга [path] из архива [source] в файл [to]; true - запись в архиве испорчена. */
     private fun extract(ctx: Context, source: Uri, path: String, to: File): Boolean {
-        val zip = File.createTempFile("book", TMP, dir(ctx))
+        val zip = BookZip.temp("book", TMP, dir(ctx))
         try { hash(input(ctx, source), zip.outputStream()); return BookOpen.extract(zip, path, to) } finally { zip.delete() }
     }
 

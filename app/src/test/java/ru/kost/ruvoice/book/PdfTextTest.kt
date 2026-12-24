@@ -91,6 +91,15 @@ class PdfTextTest {
         assertEquals("оборвалась - прочитанное цело", listOf("дом", null), read(dom.size, dom)); assertTrue("и это обрезок", read(dom.size, dom).cut); assertFalse(read(dom.size, dom, -1).cut); assertEquals("ничего не прочла", BookError.Reason.DAMAGED, why(-2)); assertEquals("посреди страницы", BookError.Reason.DAMAGED, why(100, dom))
     }
 
+    /** Разбор завис: труба молчит, и чтение кончается ошибкой, а не концом. */
+    @Test fun hungPageKeepsTheRest() {
+        fun read(vararg pages: String) = PdfService.pages(java.io.DataInputStream(java.io.SequenceInputStream(
+            java.io.ByteArrayOutputStream().also { o -> java.io.DataOutputStream(o).run { for (p in pages) { val b = p.toByteArray(); writeInt(b.size); write(b) } } }.toByteArray().inputStream(),
+            object : java.io.InputStream() { override fun read(): Int = throw java.io.IOException("нет ответа") })))
+        val p = read("дом", "лес"); assertEquals(listOf("дом", "лес", null), p); assertTrue(p.cut)
+        assertEquals("ничего не прочла", BookError.Reason.DAMAGED, try { read(""); null } catch (e: BookError) { e.reason })
+    }
+
     /** Обрезок держит за последней прочитанной страницей пустую, и целая книга бывает той же длины. */
     @Test fun wholeBeatsCut() {
         fun p(n: Int, cut: Boolean) = PdfService.Companion.Pages(List(n) { "$it" }, cut)

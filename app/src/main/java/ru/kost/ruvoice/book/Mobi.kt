@@ -180,7 +180,7 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
         if (t.damaged || r.cut) lostText = true
         if (r.empty) throw BookError(if (lostText) BookError.Reason.DAMAGED else BookError.Reason.EMPTY, "mobi")
         val (title, author) = fields()
-        return HtmlBook(r.html, title, author, ex(524).firstOrNull()?.substringBefore('-')?.lowercase() ?: langs[field(92) and 255] ?: "",
+        return HtmlBook(r.html, title, author, ex(524).firstOrNull() ?: langs[field(92) and 255] ?: "",
             cover(), lostText || lostPictures, r.toc)
     }
 

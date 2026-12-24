@@ -915,6 +915,13 @@ class BookRecorderDeviceTest {
         isStopped(rec.run(), null, 0); drop(); assertFalse("Туман" in list(tree, "mem:out")); clean()
     }
 
+    /** Открытая книга - обрезок, а теперь файл прочелся дальше: главы выбирали по обрезку, записи нет. */
+    @Test fun cutBookIsNotRecorded() {
+        val uri = bookFile("Поздним вечером старый смотритель запер ворота. ", 30); val r = request(newFile(), RecordSplit.ONE).copy(uri = "$uri")
+        assertEquals(RecordState.Failed(r, RecordError.OTHER, 0), BookRecorder(ctx, r, two.copy().also { it.torn = true }, voice) {}.run()); clean()
+        BookFiles.load(ctx, uri, null).run { close(); BookFiles.delete(ctx, this.uri) }   // копия, которую сделала запись
+    }
+
     /** Отмена, пока разбирается закрытая книга. */
     @Test fun cancelWhileOpening() {
         val uri = bookFile("Поздним вечером старый смотритель запер ворота. Над рекой поднимался туман. ".repeat(20), 3000)

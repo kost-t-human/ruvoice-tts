@@ -43,8 +43,8 @@ import kotlin.concurrent.thread
 enum class RecordMode { NEW, RESUME, MOVE, SAVE }
 
 /** Одна запись: синтез тем же циклом, что чтение ([BookSynth.Run]), в дописываемый поток [STREAM] с дневником [RecordLog], из него
- * m4a во временном файле, готовый копируется на место [RecordRequest.target]. [open] - книга, если она открыта в плеере, иначе ее
- * читает [run]; [voice] - голос на всю запись, у продолжения - прежний. */
+ * m4a во временном файле, готовый копируется на место [RecordRequest.target]. [open] - книга, если она открыта в плеере; нет ее
+ * или прочлась не вся - читает [run]; [voice] - голос на всю запись, у продолжения - прежний. */
 class BookRecorder(private val app: Context, private val r: RecordRequest, private val open: BookDoc?, private val voice: String?,
                    private val mode: RecordMode = RecordMode.NEW, private val onState: (RecordState) -> Unit) {
     @Volatile private var stopped = false
@@ -106,8 +106,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     /** Запись с начала или, если есть [rest], дальше. [begun] - дневник, с этого места он свой. */
     private fun write(engine: Prefs, place: Place, rest: RecordLog?, begun: (RecordLog) -> Unit) {
         val old = PlayerService.store(app).get(r.uri)
-        val loaded = if (open == null) load(old?.title) else null
-        val doc = open ?: loaded!!.doc
+        val loaded = if (open?.torn != false) load(old?.title) else null   // открытая прочлась не вся: испорчен файл или оборвался разбор, видно только по новому чтению
+        val doc = loaded?.doc ?: open!!
         title = title.ifBlank { doc.title }
         check()
         val spans = BookRecording.spans(doc, r.chapters)
@@ -192,7 +192,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
     private fun load(title: String?): LoadedBook {
         synchronized(this) { check(); opening = Thread.currentThread() }
-        try { return BookFiles.load(app, Uri.parse(r.uri), title).also { it.close() } }
+        // конца книги нет, а в открытой не было: главы выбирали по обрезку, и файл с ним сошел бы за всю книгу. В другой раз прочтется дальше
+        try { return BookFiles.load(app, Uri.parse(r.uri), title).also { it.close(); if (it.cut || open != null && it.doc.length != open.length) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся") } }
         catch (e: Exception) { throw NoBook(e) }
         finally { synchronized(this) { opening = null; Thread.interrupted() } }   // дальше прерывание помешало бы уборке
     }

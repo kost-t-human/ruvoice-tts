@@ -228,4 +228,10 @@ class BookZipTest {
             try { BookZip(b, 1 shl 20).use { z -> z.entries.forEach { e -> z.head(e, 50); z.read(e) } } } catch (e: BookError) { } catch (e: Throwable) { fail("$i: $e ${e.stackTrace.take(4)}") }
         }
     }
+
+    /** Место кончилось: к проверке его мог освободить кто то другой, поэтому верим и самой ошибке. */
+    @Test fun noSpaceByMessage() {
+        fun why(s: String) = try { BookZip.toTemp(null) { throw java.io.IOException(s) }; null } catch (e: BookError) { e.reason }
+        assertEquals(BookError.Reason.NO_SPACE, why("write failed: ENOSPC (No space left on device)")); assertEquals(BookError.Reason.DAMAGED, why("read"))
+    }
 }

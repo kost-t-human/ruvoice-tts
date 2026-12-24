@@ -29,10 +29,10 @@ object Book {
     /** epub — главы по spine из .opf: в архиве файлы часто лежат не по порядку чтения, и книга собиралась вперемешку
      * (жалоба 15.12.2026, «первые главы в конце»). Без .opf и для fb2.zip — порядок архива. */
     private fun zip(bytes: ByteArray): String = buildString {
-        val files = BookZip(bytes).use { zipEntries(it) }
+        val zip = BookZip(bytes); val files = zip.use { zipEntries(it) }
         val order = spine(files) ?: files.keys.toList()
         for (name in order) {
-            val b = files[name] ?: files.entries.firstOrNull { it.key.equals(name, true) }?.value ?: continue
+            val b = files[zip.find(name)?.name] ?: continue
             when (name.lowercase().substringAfterLast('.')) {
                 "xhtml", "html", "htm" -> append(strip(decode(b))).append('\n')
                 "fb2" -> append(fb2(decode(b))).append('\n')

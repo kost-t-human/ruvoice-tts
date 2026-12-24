@@ -171,7 +171,7 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         // тегов <del> после чистки уже нет: вычеркнутое убирает tokenize до нее. <pre> бывает и в тексте скрипта
         val u = pre(BookParser.noJunk(s, scripts).let { if (it.contains("</del", true)) BookParser.tokenize(it).joinToString("") else it }).toByteArray()
         val r = HtmlCleaner(u, u.size, { a, e -> String(u, a, e - a) }, { -1 }, { t -> (t["src"] ?: t["data-src"] ?: t["href"] ?: "").let { if (it.startsWith("data:") || it.length > 2000) "" else it } }).run()
-        return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = one(langRe).lowercase().let { if (it == "en" && russian(r.html)) "" else it }, damaged = r.cut, toc = r.toc)
+        return HtmlBook(r.html, BookParser.plain(one(titleRe)).replace(spaces, " "), lang = BookParser.langCode(one(langRe)).let { if (it == "en" && russian(r.html)) "" else it }, damaged = r.cut, toc = r.toc)
     }
 
     /** Русская книга на странице, у которой от шаблона осталось lang="en". */
@@ -214,7 +214,7 @@ internal class HtmlFile(private val file: File, private val charset: String? = n
         /** То же место, что находит [cuts]: номера картинок обязаны совпасть. */
         val dataRe = Regex("data:image/[^,\"'<> \\t\\r\\n]{0,989},")
         val titleRe = Regex("<title\\b[^>]*>([^<]*)", RegexOption.IGNORE_CASE)
-        val langRe = Regex("<html\\b[^>]*\\blang\\s*=\\s*[\"']?([a-zA-Z]{2})\\b", RegexOption.IGNORE_CASE)
+        val langRe = Regex("<html\\b[^>]*\\blang\\s*=\\s*[\"']?([a-zA-Z]{2,3})(?![a-zA-Z])", RegexOption.IGNORE_CASE)
         val preRe = Regex("<pre\\b[^<>]*>", RegexOption.IGNORE_CASE); val preEndRe = Regex("</pre>", RegexOption.IGNORE_CASE)
         val spaces = Regex("\\s+"); val scripts = listOf("style", "script")
     }
