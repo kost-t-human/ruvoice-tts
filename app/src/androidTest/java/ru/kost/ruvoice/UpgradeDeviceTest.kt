@@ -56,10 +56,10 @@ class UpgradeDeviceTest {
         assertTrue("голос говорит", spoken() > 20_000)
     }
 
-    /** Все, что было, есть и сейчас и то же самое; новое не в счет. */
+    /** Все, что было, есть и сейчас и то же самое; новое не в счет, системный словарь у версии свой. */
     private fun same(at: String, was: Any?, now: Any?, bad: MutableList<String>) {
         when (was) {
-            is JSONObject -> for (k in was.keys()) if (k !in setOf("version", "app", "date")) { if (now !is JSONObject || !now.has(k)) bad += "$at/$k: нет" else same("$at/$k", was.get(k), now.get(k), bad) }
+            is JSONObject -> for (k in was.keys()) if (k !in setOf("version", "app", "date", Dicts.SYSTEM)) { if (now !is JSONObject || !now.has(k)) bad += "$at/$k: нет" else same("$at/$k", was.get(k), now.get(k), bad) }
             is JSONArray -> if (now !is JSONArray || now.length() != was.length()) bad += "$at: $was -> $now" else for (i in 0 until was.length()) same("$at/$i", was.get(i), now.get(i), bad)
             is Number -> if (now !is Number || Math.abs(was.toDouble() - now.toDouble()) > 1e-6) bad += "$at: $was -> $now"
             else -> if (was != now) bad += "$at: ${was.toString().take(80)} -> ${now.toString().take(80)}"
