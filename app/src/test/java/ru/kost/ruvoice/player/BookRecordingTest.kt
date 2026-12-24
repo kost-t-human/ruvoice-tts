@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +26,17 @@ class BookRecordingTest {
         assertEquals("01 а б.m4a", name("а\n\u00A0<|>\\\tб"))
         assertEquals("01 Глава 1.m4a", name("Глава 1."))
         assertEquals("01.m4a", name("")); assertEquals("01.m4a", name(" ... ")); assertEquals("01.m4a", name("???"))
+    }
+
+    /** Туда же ли продолжают: начатое место - право писать, право читать, файл, папка. */
+    @Test fun samePlace() {
+        val none = List<String?>(4) { null }
+        fun same(target: String, log: String?, vararg job: String?) = BookRecorder.same(target, log, (job.toList() + none).take(4))
+        assertTrue("туда же", same("a", "a", "a", "a", "a")); assertTrue("права были и до нас", same("a", "a")); assertTrue("глава в папке с чужими правами", same("a", "a", null, null, "a/1", "a"))
+        assertFalse("переезд", same("b", "a", "a", "a", "a")); assertFalse("переезд, права не наши", same("b", "a"))
+        assertTrue("переезд встал раньше дневника", same("b", "a", "b", "b", "b")); assertTrue("на непустой файл", same("b", "a", "b", "b")); assertTrue("прав не дали", same("b", "a", null, null, "b"))
+        assertFalse("и переезжают снова", same("c", "a", "b", "b", "b")); assertFalse("процесс умер, а дневник о прежнем", same("a", "a", "b", "b", "b"))
+        assertFalse("новая поверх старой", same("a", null, "a", "a", "a")); assertFalse("новая", same("a", null))
     }
 
     @Test fun longNamesFit() {

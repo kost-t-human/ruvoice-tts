@@ -271,6 +271,30 @@ class BookRecorderDeviceTest {
         BookRecorder.forget(ctx); assertEquals(listOf(tree), rights().map { it.first }); assertNull("записи не было", handed(true))
     }
 
+    /** Вторая запись подряд в ту же папку: право читать не отдано ни на миг, оно по-прежнему наше, и новая запись в другое место его отдает. */
+    @Test fun secondIntoSameFolderKeepsRight() {
+        val read = { ctx.contentResolver.persistedUriPermissions.filter { it.uri.authority == Docs.AUTHORITY && it.isReadPermission }.map { it.uri } }
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS)
+        for (i in 1..2) {
+            docs.pickToWrite("mem:out", tree = true)
+            assertEquals("$i", RecordState.Done(r, 2), recorder(r).run())
+            assertEquals("$i", listOf(tree), read()); assertEquals("$i", tree, BookRecorder.borrowed(ctx)); assertEquals("$i", 2, BookRecorder.recorded(ctx).size)
+        }
+        val target = newFile(); assertTrue(recorder(request(target, RecordSplit.ONE)).run() is RecordState.Done); assertEquals(listOf(target), read()); clean()
+    }
+
+    /** Папку библиотеки, запись в которую не закончена, из библиотеки убрали: право остается, и запись дописывается. */
+    @Test fun removedFromLibraryStaysWritable() {
+        val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); var rec: BookRecorder? = null
+        onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { Library.index.folders.any { it.tree == "$tree" } }
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 1)
+        assertNull("право было и до записи", BookRecorder.borrowed(ctx))
+        onMain { Library.remove(ctx, "$tree") }; docs.restart()   // ждет, пока библиотека управится
+        assertTrue("убрана", Library.now(ctx).folders.none { it.tree == "$tree" })
+        assertTrue("право отдано", ctx.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission })
+        assertEquals(RecordState.Done(r, 2), recorder(r, mode = RecordMode.RESUME).run()); assertEquals(setOf("01 Вечер.m4a", "02 Утро.m4a"), list(tree, "mem:out/Туман").keys)
+    }
+
     @Test fun cancelKeepsReadyChaptersOnly() {
         val tree = newFolder(); var rec: BookRecorder? = null
         val r = request(tree, RecordSplit.CHAPTERS)
@@ -391,6 +415,21 @@ class BookRecorderDeviceTest {
         docs.write("out/Другая.m4a", "прежняя запись"); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false)
         assertEquals(RecordState.Done(r.copy(target = other), 1), recorder(r.copy(target = other), mode = RecordMode.MOVE).run())
         assertTrue(duration(other) > 3000); assertTrue("$n ${chunks.size}", chunks.size - n in 1 until n); assertFalse("прежний пустой файл убран", exists(first)); clean()
+    }
+
+    /** Выбрали другой файл, пустой или на замену, и запись встала снова, раньше дневника: файл цел, и записанное уходит в него. */
+    @Test fun movedAndStoppedAgain() {
+        for (old in listOf("", "прежняя запись")) for (mode in listOf(RecordMode.SAVE, RecordMode.RESUME, RecordMode.MOVE)) {
+            val what = "$mode, \"$old\""; val first = newFile(); val r = request(first, RecordSplit.ONE); var rec: BookRecorder? = null
+            rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 0)
+            docs.write("out/Другая.m4a", old); val other = docs.pickToWrite("mem:out/Другая.m4a", tree = false); val moved = r.copy(target = other)
+            BookRecorder.testFree = 1000
+            val end = recorder(moved, mode = RecordMode.MOVE).run(); BookRecorder.testFree = null
+            isStopped(end, RecordError.NO_SPACE, 0); assertEquals(what, other, (end as RecordState.Stopped).request.target)
+            assertEquals("дневник о прежнем", "$first", BookRecorder.left(ctx)!!.head.target); assertEquals(what, old, text(other)); assertFalse("прежний пустой файл убран", exists(first))
+            assertEquals(what, RecordState.Done(moved, 1), recorder(moved, mode = mode).run())
+            assertTrue(what, duration(other) > 2000); clean()
+        }
     }
 
     /** Записанное сохраняют как есть: без синтеза и без самой книги. */

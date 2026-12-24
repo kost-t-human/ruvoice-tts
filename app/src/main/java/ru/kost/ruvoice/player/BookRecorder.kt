@@ -299,20 +299,24 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             var was = List<Uri?>(4) { null }
             synchronized(BookRecording) {   // cleanStale могла начать раньше
                 // места в дневнике и в [JOB] расходятся, если умерли сразу после переезда
-                val j = job(app); val same = old?.head?.target == "${r.target}" && j.take(2).all { it == null || it == r.target }
+                val j = job(app); val same = same("${r.target}", old?.head?.target, j.map { it?.toString() })
                 if (same) was = j else clean(app, j, keep = old != null)
                 dir(app).mkdirs()
             }
-            forget(app)
+            // прошлая запись была сюда же: право читать уже наше, а отданное второй раз не дадут
+            val mine = ready(app)[0] == r.target
+            if (!mine) forget(app)
             // право от системного окна живет, пока жив экран, а запись дольше. Читать надо при уборке: пуста ли папка, наш ли файл
             val held = cr.persistedUriPermissions.filter { it.uri == r.target }
-            write = was[0] != null || held.none { it.isWritePermission }; read = was[1] != null || held.none { it.isReadPermission }
+            write = was[0] != null || held.none { it.isWritePermission }; read = mine || was[1] != null || held.none { it.isReadPermission }
             folder = was[3]
             file = was[2]
             save()   // раньше самих прав: процесс могут убить и здесь
+            if (mine) File(app.noBackupFilesDir, DONE).delete()   // право записано уже в [JOB]
             write = write && take(Intent.FLAG_GRANT_WRITE_URI_PERMISSION); read = read && take(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // начатый файл, а выбранный пустым - начатый и без записи в [JOB]: чужому в нем взяться можно было когда угодно
-            (was[2] ?: r.target.takeIf { !tree && old?.head?.blank == true })?.takeIf { tree || !picked }?.let { f ->
+            // начатый файл, а выбранный пустым - начатый и без записи в [JOB]: чужому в нем взяться можно было когда угодно. Дневник
+            // о прежнем файле про новый этого не говорит
+            (was[2] ?: r.target.takeIf { !tree && old?.head?.blank == true && old.head.target == "$it" })?.takeIf { tree || !picked }?.let { f ->
                 val c = copied(app, f)
                 ready = c == true
                 if (tree) { if (c == false) delete(app, f) }
@@ -337,8 +341,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         /** Папка книги [name], до синтеза: заодно видно, что писать дают. Прежняя - если место то же, в ней уже [files] глав. */
         fun folder(name: String, old: RecordLog.Head?, files: Int) {
             if (!tree) return
-            val was = old?.takeIf { it.target == "${r.target}" }?.folder?.let(Uri::parse)
-            if (was != null && there(was)) { folder = was; empty = files == 0; save(); return }
+            val own = old?.target == "${r.target}"
+            val was = if (own) old?.folder?.let(Uri::parse) else folder   // переезд встал раньше дневника, а папку уже завел
+            if (was != null && there(was)) { folder = was; if (own) empty = files == 0; save(); return }
             val parent = DocumentsContract.buildDocumentUriUsingTree(r.target, DocumentsContract.getTreeDocumentId(r.target))
             folder = DocumentsContract.createDocument(cr, parent, DocumentsContract.Document.MIME_TYPE_DIR, name) ?: throw FileNotFoundException()
             save()
@@ -398,6 +403,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
             .map { it.takeIf(String::isNotEmpty)?.let(Uri::parse) }
         private fun job(app: Context) = uris(File(dir(app), JOB))
         private fun cleanJob(app: Context) = clean(app, job(app))
+        /** Продолжают туда же, куда писали: [job] ([Place.left]) - начатое в [target]. Дневник с местом [log] отстает: переезд мог встать
+         * раньше, чем его переписали. [log] null - запись новая, начатое прежней ей не нужно. */
+        internal fun same(target: String, log: String?, job: List<String?>) = log != null && (job.take(3).any { it == target } || log == target && job.take(2).all { it == null })
         /** Папка или файл, право читать которые взято только ради записи, и сейчас, и после смерти процесса. */
         fun borrowed(app: Context): Uri? = job(app)[1] ?: ready(app)[0]
 
