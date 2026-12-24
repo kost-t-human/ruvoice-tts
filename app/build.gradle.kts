@@ -46,7 +46,8 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
         // debug тем же ключом: ставится поверх релиза с телефона без удаления настроек и словарей
-        debug { signingConfigs.findByName("release")?.let { signingConfig = it } }
+        // -Pbench: то же без отладки, для замеров времени: отладочный процесс рисует и считает в разы медленнее
+        debug { signingConfigs.findByName("release")?.let { signingConfig = it }; isDebuggable = !project.hasProperty("bench") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

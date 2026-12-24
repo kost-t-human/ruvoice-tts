@@ -1790,6 +1790,10 @@ class ReaderActivityTest : BookScreen() {
                 tap(0.9f); tap(0.9f); still(); assertTrue("$look подряд", page!!.startOffset >= second.endOffset); tap(0.1f); tap(0.1f); still(); assertEquals(first, page)
                 drag(0.3f, 0.5f, 0.8f, 0.5f); still(); assertEquals("$look начало книги", first, page)
             }
+            // листают подряд: нажатие движения не обрывает, недотянутая страница под ним сразу на месте
+            fun finger(act: Int) = main { val t = SystemClock.uptimeMillis(); MotionEvent.obtain(t, t, act, pv.width / 2f, pv.height / 2f, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            tap(0.9f); finger(MotionEvent.ACTION_DOWN); assertTrue("встала под пальцем", main { pv.flipping }); finger(MotionEvent.ACTION_CANCEL); waitFor("доехала") { !main { pv.flipping } }; assertEquals(second, page)
+            drag(0.45f, 0.5f, 0.6f, 0.5f, back = true); finger(MotionEvent.ACTION_DOWN); assertFalse("возврат не кончился", main { pv.flipping }); finger(MotionEvent.ACTION_CANCEL); assertEquals(second, page); tap(0.1f); waitFor("доехала") { !main { pv.flipping } }; assertEquals(first, page)
             r.turnVoice = false; main { pv.turn(pv.book!!.pageAt(first.endOffset), byVoice = true) }; assertFalse("голос без анимации", main { pv.flipping })
             r.turnVoice = true; main { pv.turn(first, byVoice = true) }; assertTrue("голос", main { pv.flipping }); waitFor("доехала") { !main { pv.flipping } }
         }

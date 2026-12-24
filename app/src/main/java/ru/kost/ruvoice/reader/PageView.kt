@@ -16,9 +16,11 @@ import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.ContextThemeWrapper
@@ -150,6 +152,7 @@ class PageView(ctx: Context) : View(ctx) {
     fun prepare(p: Page) {
         if (width == 0) return
         if (scroll) { theme().let { t -> eachBlock(drift - height, drift + 2 * height) { s, n -> block(s, n, t) } }; for (s in segs) s.c.image(s.para)?.let { book?.bitmap(it) }; return }
+        if (flip != null) { later = p; return }   // верстка строк заняла бы главный поток посреди движения
         val b = book ?: return
         val c = b.layoutIfReady(p) ?: return
         picture(c, p, theme())
@@ -751,8 +754,22 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Новая страница уже текущая, прежняя осталась картинкой [old]. [ahead] - листают вперед, [at] - 0 видна прежняя, 1 новая.
      * [finger] - страницу ведет палец. */
-    private class Flip(val old: Picture, val ahead: Boolean, val look: TurnLook, var finger: Boolean) { var at = 0f; var anim: ValueAnimator? = null }
+    private class Flip(val old: Picture, val ahead: Boolean, val look: TurnLook, var finger: Boolean) {
+        var at = 0f; var anim: ValueAnimator? = null; var back = false
+        /** Под пальцем обе страницы лежат снимками в памяти видеокарты, кадр их только сдвигает: касания приходят посреди кадра, и рисовать буквы
+         * двух страниц заново уже некогда (замер на A32: пропущенных кадров 38 против 8-13). Листание касанием и без снимков идет ровно, а первый
+         * кадр у него раньше. ponytail: до Android 10 снимков нет, рисуется каждый кадр. */
+        val leaves = if (finger && Build.VERSION.SDK_INT >= 29) List(2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
+        fun drop() { if (Build.VERSION.SDK_INT >= 29) leaves?.forEach { it.discardDisplayList() } }
+    }
     private var flip: Flip? = null
+    /** Страница, которую просили заготовить посреди движения. */
+    private var later: Page? = null
+    /** Нынешняя страница изменилась с тех пор, как сняли снимок: новое слово, загрузилась картинка. */
+    private var stale = true
+    override fun invalidate() { stale = true; super.invalidate() }
+    /** Новый кадр движения: сами страницы прежние. */
+    private fun step() = super.invalidate()
     /** Страницу попросил палец, который ее поведет. */
     private var pulling = false
     /** Не дотянули, страница возвращается: движение уже было. */
@@ -772,17 +789,22 @@ class PageView(ctx: Context) : View(ctx) {
         return Flip(pic, ahead, look, pulling)
     }
 
-    private fun dropFlip() { val f = flip ?: return; flip = null; f.anim?.cancel(); invalidate() }
+    private fun dropFlip() {
+        val f = flip ?: return
+        flip = null; f.anim?.cancel(); f.drop(); invalidate()
+        val p = later ?: return; val b = book
+        later = null; Looper.myQueue().addIdleHandler { if (book === b) prepare(p); false }
+    }
 
     /** Довести до [to]: 1 - перелистнуть, 0 - вернуть прежнюю. */
     private fun run(f: Flip, to: Float) {
-        f.finger = false
+        f.finger = false; f.back = to == 0f
         f.anim = ValueAnimator.ofFloat(f.at, to).apply {
             duration = (prefs.turnMs * max(0.35f, abs(to - f.at))).toLong(); interpolator = DecelerateInterpolator(1.5f)
-            addUpdateListener { f.at = it.animatedValue as Float; invalidate() }
+            addUpdateListener { f.at = it.animatedValue as Float; step() }
             doOnEnd {
                 if (flip !== f) return@doOnEnd
-                flip = null; invalidate()
+                dropFlip()
                 if (to == 0f) { undoing = true; onZone?.invoke(if (f.ahead) Zone.PREV else Zone.NEXT); undoing = false }
             }
             start()
@@ -796,7 +818,7 @@ class PageView(ctx: Context) : View(ctx) {
             if (prefs.turnLook == TurnLook.NONE || !animates() || abs(dx) <= abs(e2.y - e1.y)) return false
             pulling = true; onZone?.invoke(if (dx < 0) Zone.NEXT else Zone.PREV); pulling = false
         }
-        flip?.takeIf { it.finger }?.let { it.at = ((if (it.ahead) -dx else dx) / reach(it)).coerceIn(0f, 1f); invalidate() }
+        flip?.takeIf { it.finger }?.let { it.at = ((if (it.ahead) -dx else dx) / reach(it)).coerceIn(0f, 1f); step() }
         return true
     }
     /** Путь пальца на всю страницу: у загиба край листа уходит вдвое дальше самого загиба. */
@@ -823,10 +845,18 @@ class PageView(ctx: Context) : View(ctx) {
     private fun flipped(canvas: Canvas, f: Flip) {
         val w = width.toFloat(); val h = height.toFloat()
         val p = if (f.ahead) f.at else 1 - f.at   // 0 - видна та, что в книге раньше, 1 - следующая
+        val shots = if (canvas.isHardwareAccelerated) f.leaves else null
+        if (Build.VERSION.SDK_INT >= 29 && shots != null) {
+            fun shoot(n: RenderNode, draw: (Canvas) -> Unit) { n.setPosition(0, 0, width, height); draw(n.beginRecording()); n.endRecording() }
+            if (!shots[0].hasDisplayList()) shoot(shots[0]) { it.drawPicture(f.old) }
+            if (stale || !shots[1].hasDisplayList()) shoot(shots[1], ::paint)
+            stale = false
+        }
         /** Страница, сдвинутая на [x], видна между [l] и [r] своей ширины. */
         fun leaf(early: Boolean, x: Float = 0f, l: Float = 0f, r: Float = w) {
             canvas.save(); canvas.translate(x, 0f); canvas.clipRect(l, 0f, r, h)
-            if (early == f.ahead) canvas.drawPicture(f.old) else paint(canvas)
+            if (Build.VERSION.SDK_INT >= 29 && shots != null) canvas.drawRenderNode(shots[if (early == f.ahead) 0 else 1])
+            else if (early == f.ahead) canvas.drawPicture(f.old) else paint(canvas)
             canvas.restore()
         }
         when (f.look) {
@@ -972,7 +1002,9 @@ class PageView(ctx: Context) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
     override fun onTouchEvent(e: MotionEvent): Boolean {
         held = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) flip?.anim?.end()   // листают подряд: прежнее движение кончается сразу
+        // недотянутая возвращается: касание застает уже прежнюю страницу. А листнутая доезжает и под пальцем: оборванная на нажатии, она
+        // стояла бы, пока палец не снимут, и листание подряд шло рывками
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) flip?.takeIf { it.back }?.anim?.end()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 holds = false; downX = e.x; downY = e.y; removeCallbacks(holding)
