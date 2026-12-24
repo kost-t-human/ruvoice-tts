@@ -18,6 +18,7 @@ import androidx.core.view.children
 import androidx.core.view.descendants
 import androidx.lifecycle.MutableLiveData
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
@@ -364,6 +365,8 @@ class MenuFitTest : BookScreen() {
     }
     /** Кнопки над списком и сколько пунктов в меню каждой, 0 - меню нет. [must] - видны все без прокрутки. Возвращает, сколько видно. */
     private fun tools(must: Boolean, vararg all: Pair<Int, Int>) = all.count { (id, count) ->
+        // экран построен заново без касаний: фокус сам встает в поле поиска, и закрытое меню возвращает его вместе с клавиатурой
+        if (main { ViewCompat.getRootWindowInsets(a.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime()) }) { Espresso.closeSoftKeyboard(); Thread.sleep(500) }
         val b = main { shown(id) } as? TextView
         if (b == null) { if (must) bad += "$look: кнопки ${ctx.resources.getResourceEntryName(id)} не видно"; return@count false }
         finger("${b.text}", b); main { if (b.text.isNotEmpty() && cut(b)) bad += "$look: кнопка '${b.text}' обрезана" }
