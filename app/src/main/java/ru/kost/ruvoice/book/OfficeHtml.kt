@@ -222,7 +222,7 @@ internal class HtmlWriter(private val budget: Budget) {
         list(false)
         if (out.length == HEAD.length) throw BookError(if (damaged) BookError.Reason.DAMAGED else BookError.Reason.EMPTY)
         for ((key, id) in noteIds) out.append("<aside epub:type=\"footnote\" id=\"").append(id).append("\">").append(noteHtml[key] ?: "").append("</aside>\n")
-        return HtmlBook(out.append("</body></html>").toString(), cut(title.trim(), NAME), cut(author.trim(), NAME), cut(lang.trim(), 20).substringBefore('-').lowercase(), damaged = damaged)
+        return HtmlBook(out.append("</body></html>").toString(), cut(title.trim(), NAME), cut(author.trim(), NAME), cut(lang.trim(), 20), damaged = damaged)
     }
 
     private fun push(k: Kind, key: String = "") { if (flows.size > 200) throw OfficeLimit(); flows += Flow(k, key) }

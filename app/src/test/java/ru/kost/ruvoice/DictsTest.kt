@@ -293,6 +293,8 @@ class DictsTest {
         assertEquals("Книга (3)", Dicts.freeName(tmp.root, Dicts.Kind.STRESS, "Книга"))
         // импорт файла «Системный удалённые.txt», пока своего такого нет, не становится списком удалённых
         assertEquals("${Dicts.REMOVED} (2)", Dicts.freeName(tmp.root, Dicts.Kind.STRESS, Dicts.REMOVED))
+        val long = "к".repeat(60); dir.resolve("$long.txt").writeText("")
+        Dicts.freeName(tmp.root, Dicts.Kind.STRESS, long).let { assertTrue(it, Dicts.validName(it) && it.endsWith("к (2)")) }
     }
 
     @Test fun validNameRejectsSlashesEmptyAndLong() {

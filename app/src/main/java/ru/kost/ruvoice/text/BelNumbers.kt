@@ -548,7 +548,7 @@ object BelNumbers {
      * ступені». «Ціск 120/80» — «сто дваццаць на восемдзесят», «у прапорцыі 1:4» — «адзін да чатырох». Не проверено
      * носителем. */
     fun arith(text: String): String {
-        var s = DIMENSION_RE.replace(text, " на ")
+        var s = dimensions(text)
         s = TIMES_SIZE_RE.replace(s, " на ")
         s = Normalizer.compareSigns(s, COMPARE_WORDS)
         s = SQRT_RE.replace(s) { m ->
@@ -580,6 +580,8 @@ object BelNumbers {
             }
         }
     }
+    /** Размер «3x4», «5х10 м» — «на»; [BelNormalizer] зовёт до латиницы, иначе латинская «x» стала бы «экс». */
+    internal fun dimensions(text: String) = DIMENSION_RE.replace(text, " на ")
     private val ARITH_OPS = mapOf("+" to "плюс", "×" to "памножыць на", "*" to "памножыць на", "÷" to "падзяліць на",
         "=" to "роўна", "^" to "у ступені", "−" to "мінус")
     private val ARITH_RE = Regex("""(?<=[\d)])\s*([+×*÷^−])\s*(?=[-−]?[\d(])""")
@@ -589,7 +591,7 @@ object BelNumbers {
     private val EQUALS_MINUS_RE = Regex("""\s*=\s*[-−–—]\s*(?=\d)""")
     /** «5х10», «3x4x5» — размер; не «0x1F» и не латиница за числом («5800X3D»). */
     private val DIMENSION_RE = Regex("""(?<=\d)(?<!(?<![\d.,])0)\s*[xXхХ]\s*(?=\d++(?:[.,]\d++)?+(?![A-Za-z](?!\d)))""")
-    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
+    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*[×*]\s*(?=\d+(?:[.,]\d+)?(?:\s*[×*]\s*\d+(?:[.,]\d+)?)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
     private val COMPARE_WORDS = mapOf("≥" to "больш або роўна", "≤" to "менш або роўна", "≠" to "не роўна", "<" to "менш за",
         ">" to "больш за")
     private val SQRT_RE = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")
@@ -701,7 +703,11 @@ object BelNumbers {
      * Через точку — только после предлога ([TIME_DOT]): «а 19.00», «у 7.30»; без него «10.05» — дата, «1.5» — дробь. */
     fun times(text: String): String {
         // через точку — раньше: «па» смотрит на цифры времени перед ним («з 9:00 па 18.00»)
-        val s = TIME_DOT.replace(text) { m ->
+        val ranges = TIME_DOT_RANGE.replace(text) { m ->
+            val (h1, m1, dash, h2, m2) = m.destructured
+            if (m1 != "00" && m2 != "00") m.value else "$h1:$m1$dash$h2:$m2"
+        }
+        val s = TIME_DOT.replace(ranges) { m ->
             val p = m.groupValues[1].lowercase()
             // «з/да…» перед «дд.мм» с месяцем 01–12 — скорее дата («з 12.05 па 15.05»); «а», «у», «ў» — всегда время
             if (p != "а" && p != "у" && p != "ў" && m.groupValues[4].toInt() in 1..12) return@replace m.value
@@ -1183,6 +1189,9 @@ object BelNumbers {
     private val DAY_MONTH = Regex("""(?<![\d.,])$DATE_PREP(\d{1,2})\.(\d{2})(?!\d|[.,]\d)(?!\s*(?!г\.)$UNIT)""", RegexOption.IGNORE_CASE)
     private val TIME = Regex("""(?<!\d)(\d{1,2}):(\d{2})(?!\d)""")
     private val TIME_SEC = Regex("""(?<![\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])""")
+    /** Часы через точку диапазоном, если хоть у одного края ноль минут: «Рэжым працы: 9.00-18.00», «Пн-Пт 10.00–19.30»; не цена и не процент. */
+    private val TIME_DOT_RANGE = Regex("""(?<![\d.,:])(?<![$€₽£₴] ?)([01]?\d|2[0-4])\.([0-5]\d)(\s*[-–—]\s*)([01]?\d|2[0-4])\.([0-5]\d)""" +
+        """(?!\d|[.,:]\d|\s*%)(?!\s*(?!г\.)$UNIT)(?!\s*(?:$MULT_WORD)(?!\p{L}))""", RegexOption.IGNORE_CASE)
     /** «чч.мм» после предлога ([times]); не кусок даты «у 12.05.2026» и не число с единицей «1.50 руб.», «ў 1.25 раза»,
      * «каля 1.30 мільёна». «па» с числом — чаще цена («па 2.50 за кілаграм»), время — только сразу за другим
      * («з 15.30 па 16.30», «з 9:00 па 18.00»: в [times] идёт раньше [TIME]). Слово-единица — целым словом: «а 18.30 разам»,

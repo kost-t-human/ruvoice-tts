@@ -363,6 +363,9 @@ class PlayerService : MediaLibraryService() {
      * следующего файла пачки, который открывается сам. */
     private class Request(val uri: Uri, val from: Int?, val play: Boolean, val same: Boolean = false, val pick: String? = null, val queued: String? = null)
 
+    /** Какую книгу открывают или открыли; его же смотрит io. */
+    @Volatile private var wanted: Request? = null
+
     private fun openBook(r: Request) {
         val open = book
         if (open != null && r.uri == bookUri) {
@@ -378,7 +381,7 @@ class PlayerService : MediaLibraryService() {
         }
         dropTaps()
         closeBook()
-        bookUri = r.uri; playWhenLoaded = r.play; queued = r.queued
+        bookUri = r.uri; wanted = r; playWhenLoaded = r.play; queued = r.queued
         metadata = MediaMetadata.Builder().setTitle(r.queued ?: getString(R.string.player_opening)).setArtist(getString(R.string.app_name)).build()
         changed()
         val id = loadId; val app = applicationContext; val store = store(app)
@@ -393,9 +396,15 @@ class PlayerService : MediaLibraryService() {
                     // читать можно и без записи: место кончилось. Список есть, а не прочелся - нельзя: место в книге неизвестно
                     try { io.submit {
                         // отменили, пока разбиралась: книгу уже убрали из списка или открыли другую, последней должна остаться та
-                        if (id != loadId) throw InterruptedException()
+                        if (id != loadId) {
+                            // копия присланной книги, которой нет в списке, так и осталась бы на диске. Ту же могли открыть снова: ее чтение
+                            // начнется после нас, оно ждет очереди io
+                            val next = wanted
+                            if (b.uri != r.uri && !(next != null && (next.uri == b.uri || next.uri == r.uri && next.pick == r.pick)) && store.get(b.uri.toString()) == null) BookFiles.delete(app, b.uri)
+                            throw InterruptedException()
+                        }
                         store.opened { l ->
-                            if (PlayerRules.torn(l, b.content, b.doc.length, b.damaged, b.cut)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
+                            if (PlayerRules.torn(l, b.content, b.doc.length, b.doc.torn, b.cut)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
                             PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
                         }
                         written()
@@ -485,7 +494,7 @@ class PlayerService : MediaLibraryService() {
         book?.let { b -> io.execute { b.close() } }   // ждет, если картинку как раз читают
         book = null
         loadId++; loading?.cancel(true); loading = null; reopening = null
-        bookUri = null; heldUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
+        bookUri = null; wanted = null; heldUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
         back = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()

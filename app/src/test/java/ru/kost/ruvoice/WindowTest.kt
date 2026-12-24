@@ -27,6 +27,14 @@ class WindowTest {
         assertEquals(600, SynthJob.window(5000, 2f, 12.5f, Int.MAX_VALUE))
     }
 
+    @Test fun longPauseInSamples() {
+        assertEquals(60 * 48_000, SynthJob.samples(48_000, 60_000)); assertEquals(100 * 48_000, SynthJob.samples(48_000, 100_000)); assertEquals(7_200, SynthJob.samples(24_000, 300))
+    }
+
+    @Test fun partsJoined() {
+        assertArrayEquals(shortArrayOf(1, 2, 3, 4), SynthJob.joined(listOf(shortArrayOf(1, 2), shortArrayOf(), shortArrayOf(3, 4)))); assertEquals(0, SynthJob.joined(emptyList()).size)
+    }
+
     @Test fun tempoInParts() {
         val pcm = ShortArray(48_000) { (8000 * sin(it * 0.02) * sin(it * 0.0003)).toInt().toShort() }
         for (rate in listOf(0.7f, 1f, 1.6f, 3f)) {

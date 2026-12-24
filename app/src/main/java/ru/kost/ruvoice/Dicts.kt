@@ -254,8 +254,9 @@ object Dicts {
     }
 
     /** Кладёт (или обновляет после апдейта приложения) системный список; читает assets через [read].
-     * Полная копия — в Системный.full, в Системный.txt — она же без удалённых пользователем строк. */
-    fun installSystem(root: File, read: (String) -> String?) {
+     * Полная копия — в Системный.full, в Системный.txt — она же без удалённых пользователем строк. Под замком: после обновления
+     * Prefs создают сразу из нескольких потоков, а временный файл у списка один. */
+    @Synchronized fun installSystem(root: File, read: (String) -> String?) {
         File(root, "audit_unsure.txt").delete()  // список «неуверенных» до 0.11.1
         for (kind in Kind.values()) {
             val text = read("dicts/${kind.dir}/$SYSTEM.txt") ?: continue
@@ -272,9 +273,8 @@ object Dicts {
     /** name, если свободно, иначе «name (2)», «name (3)»… Имена системных заняты всегда. */
     fun freeName(root: File, kind: Kind, name: String): String {
         if (!isSystem(name) && !file(root, kind, name).exists()) return name
-        var n = 2
-        while (file(root, kind, "$name ($n)").exists()) n++
-        return "$name ($n)"
+        // не длиннее, чем берет [validName]: такой список не перенесся бы с настройками
+        return generateSequence(2) { it + 1 }.map { " ($it)" }.map { name.take(MAX_NAME - it.length).trimEnd() + it }.first { !file(root, kind, it).exists() }
     }
 
     /** UTF-8 (BOM срезается); файл в windows-1251, как у Демагога, — cp1251. Пара битых байт на большой UTF-8

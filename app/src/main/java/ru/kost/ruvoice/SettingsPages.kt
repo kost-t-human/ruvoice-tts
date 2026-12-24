@@ -654,6 +654,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
                 accepted = true
                 // согласие — на этот движок: его и запоминаем, на другой сервис молча не перейдёт
                 if (prefs.enEngine != engine.pkg) { prefs.enEngine = engine.pkg; prefs.enVoice = "" }
+                asking = null; saveNow()   // строка голоса смотрит уже на записанное правило
                 refreshEnglish()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -858,7 +859,7 @@ internal class EnglishSample(private val ctx: android.content.Context, pkg: Stri
     private val tts: android.speech.tts.TextToSpeech = android.speech.tts.TextToSpeech(ctx, { status ->
         ready = status == android.speech.tts.TextToSpeech.SUCCESS
         pending?.let { pending = null; if (ready) play(it) }
-    }, pkg)
+    }, pkg).apply { setAudioAttributes(ru.kost.ruvoice.reader.SoundTrial.SAMPLE) }
 
     fun play(item: Int) {
         if (!ready) { pending = item; return }

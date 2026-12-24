@@ -18,10 +18,12 @@ class Prefs(private val context: Context) {
     private val p = context.getSharedPreferences("ruvoice", Context.MODE_PRIVATE)
     var voice: String get() = p.getString("voice", "xenia")!!; set(v) = p.edit().putString("voice", v).apply()
     var sampleRate: Int get() = p.getInt("sr", 48000); set(v) = p.edit().putInt("sr", v).apply()
-    var sentencePauseMs: Int get() = p.getInt("pause_sentence", 0); set(v) = p.edit().putInt("pause_sentence", v).apply()
-    var paragraphPauseMs: Int get() = p.getInt("pause_paragraph", 300); set(v) = p.edit().putInt("pause_paragraph", v).apply()
-    var commaPauseMs: Int get() = p.getInt("pause_comma", 100); set(v) = p.edit().putInt("pause_comma", v).apply()
-    var dashPauseMs: Int get() = p.getInt("pause_dash", 150); set(v) = p.edit().putInt("pause_dash", v).apply()
+    /** Лишний ноль в поле паузы (или в файле настроек) оставил бы читалку молчать минутами. */
+    private fun pause(key: String, usual: Int) = p.getInt(key, usual).coerceIn(0, MAX_PAUSE_MS)
+    var sentencePauseMs: Int get() = pause("pause_sentence", 0); set(v) = p.edit().putInt("pause_sentence", v).apply()
+    var paragraphPauseMs: Int get() = pause("pause_paragraph", 300); set(v) = p.edit().putInt("pause_paragraph", v).apply()
+    var commaPauseMs: Int get() = pause("pause_comma", 100); set(v) = p.edit().putInt("pause_comma", v).apply()
+    var dashPauseMs: Int get() = pause("pause_dash", 150); set(v) = p.edit().putInt("pause_dash", v).apply()
     var idleMinutes: Int get() = p.getInt("idle_min", 5); set(v) = p.edit().putInt("idle_min", v).apply()
     /** Выгружать модели по простою; выключено — держать в памяти, пока жив сервис. */
     var idleOn: Boolean get() = p.getBoolean("idle_on", true); set(v) = p.edit().putBoolean("idle_on", v).apply()
@@ -418,6 +420,7 @@ class Prefs(private val context: Context) {
     }
 
     companion object {
+        const val MAX_PAUSE_MS = 20_000
         const val FG_PLUS = "plus"; const val FG_ACUTE = "acute"; const val FG_OWN = "own"; const val FG_OFF = "off"
         val FG_SIGNS = listOf(FG_ACUTE, FG_PLUS, FG_OWN, FG_OFF)
         const val FG_WAIT_DEFAULT = 10; const val FG_WAIT_MIN = 2; const val FG_WAIT_MAX = 60

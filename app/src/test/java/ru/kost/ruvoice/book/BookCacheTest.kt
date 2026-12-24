@@ -28,6 +28,7 @@ class BookCacheTest {
         assertEquals(d, BookCache.read(f))
         assertFalse(BookCache.read(f)!!.chess); d.chessKnown = null
         val party = doc().also { it.chessKnown = true }; BookCache.write(party, f); assertTrue("из файла, а не заново", BookCache.read(f)!!.chess)
+        assertFalse(BookCache.read(f)!!.torn); BookCache.write(doc().also { it.torn = true }, f); assertTrue("обрезок помнится", BookCache.read(f)!!.torn)
     }
 
     @Test fun concurrentWritesSameKey() {

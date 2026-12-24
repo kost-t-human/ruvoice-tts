@@ -64,8 +64,10 @@ class EnglishProxy private constructor(private val context: Context, private val
     private var appliedVoice: String? = null
     /** Запрос со всем, что на него ответили: опоздавший ответ на прежний запрос пишет в прежний же. [heard] - звук и места слов
      * по мере счета ([Live]); null - только файл. */
-    private class Ask(val id: String, val heard: LinkedBlockingQueue<Any>?) { @Volatile var ok = false; val done = CountDownLatch(1) }
+    private class Ask(val id: String, val heard: LinkedBlockingQueue<Any>?) { @Volatile var ok = false; @Volatile var begun = false; val done = CountDownLatch(1) }
     @Volatile private var pending: Ask? = null
+    /** Запрос, на который ждем ответа. */
+    @get:androidx.annotation.VisibleForTesting internal val asking: String? get() = pending?.id
     private var counter = 0
     /** Свои имена файлов у каждого экземпляра: книга и чтец синтезируют разом. */
     private val id = ids.getAndIncrement()
@@ -85,7 +87,7 @@ class EnglishProxy private constructor(private val context: Context, private val
     @androidx.annotation.VisibleForTesting internal val listener: UtteranceProgressListener = object : UtteranceProgressListener() {
         private fun of(id: String?) = pending?.takeIf { it.id == id }
         // начал - еще не ответил: бывает, что на этом и завис. До Android 7 о звуке не говорят, и верить больше нечему
-        override fun onStart(id: String?) { if (Build.VERSION.SDK_INT < 24) unanswered = 0 }
+        override fun onStart(id: String?) { of(id)?.begun = true; if (Build.VERSION.SDK_INT < 24) unanswered = 0 }
         override fun onDone(id: String?) { unanswered = 0; of(id)?.run { ok = true; done.countDown() } }
         @Deprecated("Deprecated in Java")
         override fun onError(id: String?) { of(id)?.done?.countDown() }
@@ -104,10 +106,10 @@ class EnglishProxy private constructor(private val context: Context, private val
     class Live(val part: (ShortArray, Int) -> Unit, val word: (start: Int, frame: Int) -> Unit)
 
     /** Запрос перебили через [ms] ожидания без ответа. Накопилось два срока [limit] - движок завис: листающий быстрее срока чтец иначе
-     * молчал бы, пока не остановится. */
-    private fun cut(pkg: String, ms: Long, limit: Long, sr: Boolean) {
+     * молчал бы, пока не остановится. Движок хотя бы начал этот запрос ([begun]) - скорее жив, но медленный: ждем четыре. */
+    private fun cut(pkg: String, ms: Long, limit: Long, sr: Boolean, begun: Boolean = false) {
         unanswered += ms
-        if (unanswered <= limit * 2) return
+        if (unanswered <= limit * if (begun) 4 else 2) return
         SileroTtsService.note("$tag: движок $pkg не отвечает, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(pkg, sr); shutdown()
     }
 
@@ -249,7 +251,7 @@ class EnglishProxy private constructor(private val context: Context, private val
             var deadline = (if (sr) start else asked) + limit
             while (!done.await(20, TimeUnit.MILLISECONDS)) {
                 if (take()) deadline = SystemClock.elapsedRealtime() + limit   // считает долго, но считает
-                if (stopped()) { runCatching { t.stop() }; if (penalize && !given) cut(pkg, SystemClock.elapsedRealtime() - asked, limit, sr); return null }
+                if (stopped()) { runCatching { t.stop() }; if (penalize && !given) cut(pkg, SystemClock.elapsedRealtime() - asked, limit, sr, req.begun); return null }
                 val now = SystemClock.elapsedRealtime()
                 // о том, что движок умер, система слушателю не говорит: молчит, а сам движок уже ничего не читает
                 if (now > ask) {

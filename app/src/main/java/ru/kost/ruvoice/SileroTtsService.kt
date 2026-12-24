@@ -350,9 +350,10 @@ class SileroTtsService : TextToSpeechService() {
         phrases.dir = java.io.File(cacheDir, "phrases")
         // процесс перезапущен при работающем чтеце — сразу на передний план (из фона система может не дать)
         if (srHold()) handler.post { enterForeground() }
-        // режим бэкбона — до любой загрузки: фраза чтеца может прийти раньше прогрева, и прогрев перегружал бы бэкбон
-        models.resident = srHold()
-        Thread { runCatching { warmUp() }.onFailure { Log.e(SileroModels.TAG, "прогрев", it) } }.start()
+        born = births.incrementAndGet()
+        // Режим бэкбона — до загрузки в прогреве, иначе бэкбон грузился бы дважды. Не на главном потоке: монитор модели бывает
+        // занят загрузкой прошлого экземпляра сервиса
+        Thread { runCatching { models.resident = srHold(); warmUp() }.onFailure { Log.e(SileroModels.TAG, "прогрев", it) } }.start()
         // английский для чтеца: подключаемся к движку сейчас, а не на первой фразе с латиницей
         Thread { runCatching { if (prefs.rules().on("en_proxy_sr")) EnglishProxy.chosen(this, prefs.enEngine)?.let {
             english.warm(it.pkg, prefs.enVoice) } } }.start()
@@ -413,8 +414,12 @@ class SileroTtsService : TextToSpeechService() {
         if (prefs.idleOn) handler.postDelayed(unload, prefs.idleMinutes.coerceAtLeast(1) * 60_000L)
     }
 
-    /** Клиенты других движков закрываются в фоне: прогрев держит их замок до ответа на главном потоке. */
-    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool); if (models.releaseIfIdle()) Thread { english.release(); EnglishProxy.releaseForeign(false) }.start(); super.onDestroy() }
+    /** Который по счету экземпляр сервиса в процессе. */
+    private var born = 0
+    /** Выгрузка в фоне: монитор модели занят всю ее загрузку, замок клиентов других движков - прогревом до ответа на главном потоке.
+     * Сервис за это время могли поднять снова - тогда модель и клиенты уже его. */
+    override fun onDestroy() { handler.removeCallbacks(unload); handler.removeCallbacks(fgOff); leaveForeground(); current?.cancel(); SynthJob.shutdown(synthPool)
+        Thread { if (synchronized(models) { births.get() == born && models.releaseIfIdle() } && births.get() == born) { english.release(); EnglishProxy.releaseForeign(false) } }.start(); super.onDestroy() }
 
     // Binder-loadLanguage у TextToSpeechService отдаёт клиенту именно этот ответ (onLoadLanguage
     // в очереди, его результат выбрасывается), поэтому «голосов нет» (lite без пака) — здесь.
@@ -610,6 +615,7 @@ class SileroTtsService : TextToSpeechService() {
     }
 
     companion object {
+        private val births = AtomicInteger()
         /** Ошибка читалке. До первого звука error только запоминает код, и без done читалка ждала бы ответа; а начатому запросу
          * done до конца обработки сказал бы, что фраза дочитана. */
         private fun fail(callback: SynthesisCallback, code: Int) { callback.error(code); if (!callback.hasStarted()) callback.done() }

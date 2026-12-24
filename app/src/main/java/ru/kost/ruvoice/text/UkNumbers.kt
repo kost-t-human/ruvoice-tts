@@ -881,7 +881,7 @@ object UkNumbers {
     private val EQUALS_MINUS_RE = Regex("""\s*=\s*[-−–—]\s*(?=\d)""")
     /** «5х10», «3x4x5» — размер; не «0x1F» и не латиница за числом («5800X3D»). */
     private val DIMENSION_RE = Regex("""(?<=\d)(?<!(?<![\d.,])0)\s*[xXхХ]\s*(?=\d++(?:[.,]\d++)?+(?![A-Za-z](?!\d)))""", RegexOption.IGNORE_CASE)
-    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*×\s*(?=\d+(?:[.,]\d+)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
+    private val TIMES_SIZE_RE = Regex("""(?<=\d)\s*[×*]\s*(?=\d+(?:[.,]\d+)?(?:\s*[×*]\s*\d+(?:[.,]\d+)?)?\s*$UNIT)""", RegexOption.IGNORE_CASE)
     private val COMPARE_WORDS = mapOf("≥" to "більше або дорівнює", "≤" to "менше або дорівнює", "≠" to "не дорівнює", "<" to "менше за",
         ">" to "більше за")
     private val SQRT_RE = Regex("""√\s*([-−–]?)\s*(\d+)(?![\d.,])""")
@@ -1017,7 +1017,11 @@ object UkNumbers {
      * Не проверено носителем. */
     fun times(text: String): String {
         // через точку — раньше: «по» смотрит на цифры времени перед ним («з 9:00 по 18.00»)
-        val s = TIME_DOT.replace(text) { m ->
+        val ranges = TIME_DOT_RANGE.replace(text) { m ->
+            val (h1, m1, dash, h2, m2) = m.destructured
+            if (m1 != "00" && m2 != "00") m.value else "$h1:$m1$dash$h2:$m2"
+        }
+        val s = TIME_DOT.replace(ranges) { m ->
             val p = m.groupValues[1].lowercase()
             // «з/до…» перед «дд.мм» с месяцем 01–12 — скорее дата («з 12.05 по 15.05»); «о», «об», «у», «в» — всегда время
             if (p !in AT_PREPS && m.groupValues[4].toInt() in 1..12) return@replace m.value
@@ -1438,6 +1442,9 @@ object UkNumbers {
     private val SLASH_RE = Regex("""(?<![\d/.,])(\d+)/(\d+)(?![\d/]|[.,]\d)(\s*$UNIT)?""", RegexOption.IGNORE_CASE)
     private val TIME = Regex("""(?<!\d)(\d{1,2}):(\d{2})(?!\d)""")
     private val TIME_SEC = Regex("""(?<![\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])""")
+    /** Часы через точку диапазоном, если хоть у одного края ноль минут: «Режим роботи: 9.00-18.00», «Пн-Пт 10.00–19.30»; не цена и не процент. */
+    private val TIME_DOT_RANGE = Regex("""(?<![\d.,:])(?<![$€₽£₴] ?)([01]?\d|2[0-4])\.([0-5]\d)(\s*[-–—]\s*)([01]?\d|2[0-4])\.([0-5]\d)""" +
+        """(?!\d|[.,:]\d|\s*%)(?!\s*$UNIT)(?!\s*(?:$MULT_WORD)(?!\p{L}))""", RegexOption.IGNORE_CASE)
     /** «чч.мм» после предлога ([times]); не кусок даты «о 12.05.2026» и не число с единицей «1.50 грн», «у 1.25 раза», «близько
      * 1.30 мільйона». «по» с числом — чаще цена («по 2.50 за кілограм»), время — только сразу за другим («з 15.30 по 16.30»,
      * «з 9:00 по 18.00»: в [times] идёт раньше [TIME]). Слово-единица — целым словом: «о 18.30 разом», «метро» — время. */

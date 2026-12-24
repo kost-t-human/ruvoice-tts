@@ -24,7 +24,6 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.EOFException
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -74,7 +73,7 @@ class PdfService : Service() {
         /** Из двух чтений одного файла: целое, а из обрезков - который длиннее. */
         internal fun better(a: Pages, b: Pages) = if (!b.cut || a.cut && b.size > a.size) b else a
 
-        /** [cut] - процесс умер, не дойдя до конца: то, что до этого, прочлось. */
+        /** [cut] - процесс умер или завис, не дойдя до конца: то, что до этого, прочлось. */
         class Pages(list: List<String?>, val cut: Boolean) : List<String?> by list
 
         private fun once(ctx: Context, file: File): Pages {
@@ -107,10 +106,10 @@ class PdfService : Service() {
                     BROKEN -> throw BookError(BookError.Reason.DAMAGED, "pdf")
                     else -> { if (n !in 0..MAX_PAGE) throw BookError(BookError.Reason.DAMAGED, "pdf: длина $n"); out += String(ByteArray(n).also(i::readFully)) }
                 }
-            } catch (e: EOFException) {
-                // система упала на одной странице: то, что до нее, прочлось
+            } catch (e: IOException) {
+                // система упала на одной странице или зависла на ней ([WAIT]): то, что до нее, прочлось
                 if (out.any { !it.isNullOrBlank() }) return Pages(out + null, true)
-                throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер", e)
+                throw BookError(BookError.Reason.DAMAGED, "pdf: процесс умер или завис", e)
             }
         }
 

@@ -122,8 +122,13 @@ object SpanSay {
     )
     private val femaleUnits = setOf("mile", "ounce", "week", "millisecond")
 
-    private fun unitKey(u: String) = u.lowercase().replace('-', ' ').replace('_', ' ').trim().removeSuffix("s")
-        .let { if (it.endsWith("inche")) "inch" else if (it == "feet") "foot" else it }
+    /** Слово как есть («celsius»), потом без «s» на конце и у первого слова («kilometers per hour»). */
+    private fun unitKey(u: String): String {
+        val w = u.lowercase().replace('-', ' ').replace('_', ' ').trim()
+        if (w == "inches") return "inch"
+        if (w == "feet") return "foot"
+        return listOf(w, w.removeSuffix("s"), w.replaceFirst("s ", " ")).firstOrNull { it in unitAbbr || it in unitWords } ?: w
+    }
 
     private fun measure(a: Map<String, Any?>): String? {
         val num = amount(a) ?: return null

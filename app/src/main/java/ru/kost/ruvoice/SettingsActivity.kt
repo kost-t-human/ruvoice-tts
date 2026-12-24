@@ -44,6 +44,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.BooksActivity
 import ru.kost.ruvoice.reader.NowReading
+import ru.kost.ruvoice.reader.SoundTrial
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Marks
@@ -378,7 +379,7 @@ class SettingsActivity : AppCompatActivity() {
                 showSnackbar(getString(R.string.preview_failed, status.toString()))
                 release(button)
             }
-        }, ctx.packageName)
+        }, ctx.packageName).apply { setAudioAttributes(SoundTrial.SAMPLE) }
     }
 
     /** Кнопка на время звука — «Стоп»: у кнопки с текстом текст и значок, у значка — картинка и

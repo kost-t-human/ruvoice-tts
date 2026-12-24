@@ -256,6 +256,18 @@ class PlayerRulesTest {
         assertEquals(share(a.position, d), share(e.position, n), 0.01); assertEquals(share(a.bookmarks[0].offset, d), share(e.bookmarks[0].offset, n), 0.01)
     }
 
+    /** Копирование поверх книги оборвали: место за концом обрезка ждет целого файла, а не прижимается к последней уцелевшей фразе. */
+    @Test fun cutCopyKeepsPlace() {
+        val whole = doc((1..40).map { "Абзац номер $it про старую мельницу и реку." }); val cut = doc((1..10).map { "Абзац номер $it про старую мельницу и реку." })
+        val read = open(emptyList(), "u", whole, "h1").entry.copy(position = whole.length * 7 / 10, readAt = 900, bookmarks = listOf(Place(6, 800, "номер 1 про")))
+        fun opened(all: List<BookEntry>, d: BookDoc, content: String, damaged: Boolean) = open(all, "u", d.also { it.torn = damaged }, content, 2000)
+        val short = opened(listOf(read), cut, "h2", true)
+        assertEquals(0, short.entry.position); assertFalse(short.updated); assertEquals(setOf("h1", "h2"), short.all.map { it.content }.toSet())
+        val back = opened(short.all, whole, "h1", false)
+        assertEquals(read.position to read.bookmarks, back.entry.run { position to bookmarks }); assertEquals(listOf("u"), back.all.map { it.uri })
+        assertEquals("место уцелело - читают дальше", 100, opened(listOf(read.copy(position = 100)), cut, "h2", true).entry.position)
+    }
+
     @Test fun updatedTwice() {
         val d = doc(story); val a = read("u", d, "h1")
         val n = doc(listOf("Предисловие к книге."), story); val m = doc(listOf("Предисловие к книге."), listOf("Еще одно, подлиннее прежнего."), story)

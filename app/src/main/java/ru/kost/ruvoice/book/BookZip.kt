@@ -59,7 +59,7 @@ class BookZip internal constructor(private val file: BookBytes?, private val mem
 
         /** Пишет файл, при любой ошибке удаляет его. Кончилось место на диске - NO_SPACE. */
         internal fun toFile(to: File, f: (OutputStream) -> Unit) = try { to.outputStream().use(f) } catch (e: Throwable) {
-            val full = to.usableSpace < 1 shl 20; to.delete()
+            val full = to.usableSpace < 1 shl 20 || e.message?.contains("ENOSPC") == true; to.delete()
             throw if (e is IOException) BookError(if (full) BookError.Reason.NO_SPACE else BookError.Reason.DAMAGED, "temp", e) else e
         }
 
@@ -113,8 +113,12 @@ class BookZip internal constructor(private val file: BookBytes?, private val mem
 
     private val exact by lazy { entries.associateBy { it.name } }
 
-    /** Запись по пути: точное имя ("a.txt" и "./a.txt" - разные записи), потом приведенное, потом без учета регистра. */
-    fun find(path: String): Entry? = exact[path] ?: Book.normalize(path).let { byName[it] ?: byLower[it.lowercase()] }
+    /** Проценты в самих именах: ссылку на "ch%201.xhtml" раскодировали, как велит стандарт, а запись зовут так же, как в ссылке. */
+    private val byPlain by lazy { entries.filter { '%' in it.name }.associateBy { plain(it.name) } }
+    private fun plain(name: String) = BookParser.urlDecode(Book.normalize(name)).lowercase()
+
+    /** Запись по пути: точное имя ("a.txt" и "./a.txt" - разные записи), потом приведенное, потом без учета регистра, потом без процентов. */
+    fun find(path: String): Entry? = exact[path] ?: Book.normalize(path).let { byName[it] ?: byLower[it.lowercase()] } ?: byPlain[plain(path)]
 
     /** Вся запись в памяти. Битый конец или сумма: отдает прочитанное и ставит [damaged]. [BookError]: пароль, чужое сжатие, TOO_BIG
      *  (запись больше четверти кучи или все прочитанные вместе больше limit). */

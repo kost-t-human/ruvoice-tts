@@ -1344,7 +1344,7 @@
     <string name="rec_done">音频文件已录制</string>
     <string name="rec_failed">录制未完成</string>
     <string name="rec_no_space">手机存储空间不足</string>
-    <string name="rec_no_voice">语音加载失败。如果由其他引擎朗读图书，请检查该引擎是否仍在手机上</string>
+    <string name="rec_no_voice">开始录制时使用的语音目前不可用。如果此后开启、关闭或更换过其他引擎或其语音，请恢复原来的设置。该引擎必须仍在手机上</string>
     <string name="rec_no_access">无法保存到所选位置</string>
     <string name="rec_busy">文件已被其他应用占用，请选择其他文件</string>
     <string name="rec_changed">书籍或应用已更改，无法继续录制</string>

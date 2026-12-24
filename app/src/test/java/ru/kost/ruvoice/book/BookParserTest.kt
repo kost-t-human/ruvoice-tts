@@ -81,7 +81,15 @@ class BookParserTest {
         assertEquals(listOf("Первая", "Вторая"), texts("<section><title><p>Первая</p><p>А.</p></section><section><title><p>Вторая</p></title><p>Б.</p><p>В.</p></section>").map { it.first.substringBefore(" ") })
         assertEquals(listOf(ParaKind.TITLE, ParaKind.TEXT, ParaKind.TEXT), parse(fb2("<body><section><title><p>Первая</p></section><section><title><p>Вторая</p></title><p>Б.</p><p>В.</p></section></body>")).chapters.last().paras.map { it.kind })
         assertEquals(listOf("Глава 1" to listOf("Глава 1", "Текст раз.", "Текст два.", "Абзац.")), texts("<section><title>Глава 1</title>Текст раз.<empty-line/>Текст два.<p>Абзац.</p></section>"))
-        for ((l, want) in listOf("ru-RU" to "ru", "uk_UA" to "uk", " RU " to "ru")) assertEquals(l, want, parse(fb2("<body><section><p>А.</p></section></body>", "<lang>$l</lang>")).lang)
+    }
+
+    /** Язык записывают по-разному, а код нужен один, в любом формате. */
+    @Test fun langCodes() {
+        for ((l, want) in listOf("ru-RU" to "ru", "uk_UA" to "uk", " RU " to "ru", "be_BY" to "be", "ukr" to "uk", "bel" to "be", "rus" to "ru", "eng-US" to "en", "de" to "de", "" to "ru")) {
+            assertEquals("fb2 $l", want, parse(fb2("<body><section><p>А.</p></section></body>", "<lang>$l</lang>")).lang)
+            assertEquals("epub $l", want, BookParser.parse(zip("c.xhtml" to xhtml("<p>А.</p>"), "content.opf" to opf("c").replace("<metadata>", "<metadata><dc:language>$l</dc:language>")), "b.epub").lang)
+            assertEquals("html $l", want, BookParser.parse("<html lang=\"$l\"><body><p>River.</p></body></html>".toByteArray(), "a.html").lang)
+        }
     }
 
     @Test fun noteRefMissingIgnored() {
@@ -204,6 +212,22 @@ class BookParserTest {
             val doc = BookParser.parse(zip("a.xhtml" to xhtml("<h1>Один</h1><p>Первая.</p>"), file to xhtml("<h1>Два</h1><p>Вторая.</p>"), "content.opf" to opf), "b.epub")
             assertEquals(href, listOf("Один", "Два"), doc.chapters.map { it.title })
         }
+    }
+
+    /** Проценты бывают и в самих именах файлов архива: главы, оглавление, сноски и картинки на месте. */
+    @Test fun epubPercentInEntryNames() {
+        val opf = """<package><metadata><dc:title>Книга</dc:title><meta name="cover" content="p"/></metadata><manifest><item id="a" href="ch%201.xhtml"/><item id="b" href="ch%202.xhtml"/><item id="n" href="no%20tes.xhtml"/>
+            <item id="p" href="p%201.png"/><item id="ncx" href="to%20c.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="n"/></spine></package>"""
+        val ncx = "<ncx><navMap>" + listOf("Первая" to "ch%201.xhtml", "Вторая" to "ch%202.xhtml#x").joinToString("") { (t, s) -> "<navPoint><navLabel><text>$t</text></navLabel><content src=\"$s\"/></navPoint>" } + "</navMap></ncx>"
+        val b = zip("O%20E/ch%201.xhtml" to xhtml("<p>Один<a epub:type=\"noteref\" href=\"no%20tes.xhtml#n1\">1</a>.</p><p><img src=\"p%201.png\" alt=\"Дом\"/></p>"), "O%20E/ch%202.xhtml" to xhtml("<p id=\"x\">Два.</p>"),
+            "O%20E/no%20tes.xhtml" to xhtml("<aside epub:type=\"footnote\" id=\"n1\"><p>Сноска.</p></aside>"), "O%20E/p%201.png" to "картинка", "O%20E/to%20c.ncx" to ncx, "O%20E/content.opf" to opf)
+        val doc = BookParser.parse(b, "b.epub")
+        assertEquals(listOf("Первая", "Вторая"), doc.chapters.map { it.title }); assertEquals("картинка", doc.cover?.let { String(it) })
+        assertEquals(listOf("Сноска."), doc.notes[doc.chapters[0].paras[0].notes.single().id]!!.map { it.text })
+        BookZip(b).use { z -> assertEquals("картинка", String(z.read(z.find(doc.images.values.single().key)!!))) }
+        assertEquals("тот же текст без разметки", listOf("Один1.", "Два."), ru.kost.ruvoice.Book.text(b).lines().map { it.trim() }.filter { it.endsWith(".") }.take(2))
+        // лежат и "a b", и "a%20b" - каждое имя ведет к своему
+        BookZip(zip("a b" to "1", "a%20b" to "2")).use { z -> assertEquals(listOf("a b", "a%20b"), listOf("a b", "a%20b").map { z.find(it)?.name }) }
     }
 
     @Test fun cdataAndOpenParagraphs() {

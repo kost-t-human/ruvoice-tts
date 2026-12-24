@@ -60,6 +60,10 @@ class SpanSayTest {
         assertEquals("2,5 кг", say("measure", "integer_part" to "2", "fractional_part" to "5", "unit" to "kilogram"))
         assertEquals("три мили", say("measure", "number" to "3", "unit" to "miles"))
         assertEquals("пять дюймов", say("measure", "number" to "5", "unit" to "inches"))
+        for (u in listOf("celsius", "degree celsius", "degrees celsius")) assertEquals("5 °C", say("measure", "number" to "5", "unit" to u))
+        assertEquals("60 км/ч", say("measure", "number" to "60", "unit" to "kilometers per hour"))
+        assertEquals("5 м²", say("measure", "number" to "5", "unit" to "square meters"))
+        assertEquals("пять футов", say("measure", "number" to "5", "unit" to "feet"))
     }
 
     @Test fun notRussianVoiceGetsNoRussianWords() {

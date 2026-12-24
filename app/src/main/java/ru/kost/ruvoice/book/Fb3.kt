@@ -87,7 +87,7 @@ internal class Fb3(private val file: File) : HtmlConverter {
                 fun v(k: String) = HtmlOut.label(got.remove(k)?.toString() ?: "")   // прочитанное не копится: иначе повтор тега разбирал бы все заново
                 when (path.drop(1).joinToString("/")) {
                     "title" -> title = v("title/main").ifEmpty { title }
-                    "lang" -> lang = v("lang").substringBefore('-').lowercase()
+                    "lang" -> lang = v("lang")
                     "fb3-relations/subject" -> if (author) { val s = "fb3-relations/subject"; v("$s/title/main").ifEmpty { listOf("first-name", "middle-name", "last-name").map { v("$s/$it") }.filter { it.isNotEmpty() }.joinToString(" ") }.takeIf { it.isNotEmpty() }?.let { authors += it } }
                 }
                 val i = path.lastIndexOf(n); if (i >= 0) while (path.size > i) path.removeAt(path.size - 1)

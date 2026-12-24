@@ -85,7 +85,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** сноски в [text] со своим голосом, темпом и высотой; null - как все остальное */
                    val aside: Aside? = null,
                    /** читать самим и при включенном "Читать другим движком": проба голоса RuVoice */
-                   val ours: Boolean = false)
+                   val ours: Boolean = false,
+                   /** кто должен читать вместо голоса RuVoice ([SynthJob.who]): оказался другой - ERROR_NOT_INSTALLED_YET, а не чужой голос; null - кто угодно */
+                   val fg: String? = null)
 
 /** Куски [ranges] текста читает голос [voice] (пустой или не из пака голоса книги - ее же голос), темп и высота - множители. */
 class Aside(val ranges: List<IntRange>, val voice: String, val rate: Float, val pitch: Float)
@@ -249,6 +251,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val locale = Layers.of(lang).locale
             val fg = foreignFor(req, screenReader)
             val foreign = fg?.let { EnglishProxy.foreign(context, locale, req.player) }
+            val fgVoice = prefs.fgVoice; val fgQuoteVoice = prefs.fgQuoteVoice
+            if (req.fg != null && req.fg != if (fg == null) "" else who(fg.pkg, fgVoice, fgQuoteVoice)) { sink.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return null }
             // Короткая фраза уже звучала с теми же голосом, темпом и настройками — отдаём готовый звук.
             // Сбор имён («Проверка»), прослушивание без словаря и плеер книги идут мимо кэша.
             val cacheKey = if (!req.player && reqText.length <= PhraseCache.MAX_TEXT && !noDict && !auditNames)
@@ -294,7 +298,6 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val fgRules = ForeignText.rules(prefs, rules)
             val fgStress by lazy { Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), fgRules, layer = layer) }
             val fgLook = ForeignText.look(prefs, voice.lang, d)
-            val fgVoice = prefs.fgVoice; val fgQuoteVoice = prefs.fgQuoteVoice
             val fgRate = prefs.fgRate.coerceIn(0.5f, 2f); val fgPitch = prefs.fgPitch.coerceIn(0.5f, 2f); val fgVolume = prefs.fgVolume.coerceIn(0.5f, 3f)
             val fgLimits = if (screenReader) EnglishProxy.screenReader(prefs.enSrTimeoutMs.coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX))
                 else (prefs.fgWaitS.coerceIn(Prefs.FG_WAIT_MIN, Prefs.FG_WAIT_MAX) * 1000L).let { EnglishProxy.Timeouts(init = it, base = it, perChar = 100) }
@@ -416,7 +419,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     (req.pitch / 100f * fgPitch).coerceIn(0.5f, 2f) * pitchOf(seg), fgLimits, EnglishProxy.Live({ pcm, hz -> give(spoken.add(pcm, hz)) }, spoken::word), dead)
                     ?: return if (dead()) null else if (some && live != null) SegOut.Cut else SegOut.Missed
                 give(spoken.end()); fgCount++
-                return if (live != null) SegOut.Streamed else SegOut.Proxied(got.flatMap { it.pcm.asList() }.toShortArray(), got.flatMap { it.words })
+                return if (live != null) SegOut.Streamed else SegOut.Proxied(joined(got.map { it.pcm }), got.flatMap { it.words })
             }
             // плеер — под монитором своей тройки, мимо гейта; гейт делят запросы сервиса на общей тройке
             fun <T> gated(block: () -> T): T = when {
@@ -695,7 +698,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     if (!voiced.begun) { voiced.begin(res.synth.durs, res.synth.audio.size / (sr / 80), res.tokens); if (!voiced.add(res.synth.audio)) return null }
                 }
                 if (seg.breakMs > 0) {
-                    val n = sr * seg.breakMs / 1000
+                    val n = samples(sr, seg.breakMs)
                     if (pauseMin) { owed += (n - trail).coerceAtLeast(0); trail = 0; cutNext = !dash(segments.getOrNull(si + 1)?.text.orEmpty()) }
                     else { val sil = ShortArray(n); recorder?.audio(sil); giving(n); if (!sink.silence(sil.size)) return null; written += sil.size }
                 }
@@ -743,6 +746,12 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
 
     companion object {
         private val END = Any()
+        /** Другой движок и его голоса одной строкой; "" - читает RuVoice. */
+        fun who(engine: String, voice: String, quote: String) = "$engine|$voice|$quote"
+        /** Сэмплов в [ms]: пауза бывает и больше 44 с (SSML - до минуты), в Int произведение не влезает. */
+        internal fun samples(sr: Int, ms: Int): Int = (sr.toLong() * ms / 1000).toInt()
+        /** Части подряд одним массивом. */
+        internal fun joined(parts: List<ShortArray>): ShortArray { val out = ShortArray(parts.sumOf { it.size }); var at = 0; for (p in parts) { p.copyInto(out, at); at += p.size }; return out }
         private fun level(was: Float, now: Float) = if (was == 0f) now else was * 0.8f + now * 0.2f
         /** Окно меньше не окупает своих полей. */
         private const val MIN_WINDOW = 40

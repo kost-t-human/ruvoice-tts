@@ -146,7 +146,12 @@ object UkNormalizer {
                     TOWN_AFTER_RE.containsMatchIn(after))
                 spell(m.value) else m.value
         }
-        s = CODE_AFTER_WORD_RE.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + spell(m.groupValues[3]) }
+        val t = s
+        s = CODE_AFTER_WORD_RE.replace(t) { m ->
+            val rest = t.substring(m.range.last + 1)
+            if (CODE_COUNTED_RE.containsMatchIn(rest) || CODE_COUNT_GAP_RE.containsMatchIn(m.groupValues[2]) && WORD_AHEAD_RE.containsMatchIn(rest)) m.value
+            else m.groupValues[1] + m.groupValues[2] + spell(m.groupValues[3])
+        }
         return CODE_BEFORE_WORD_RE.replace(s) { m -> spell(m.groupValues[1]) }
     }
     private val DIGIT_NAMES = Array(10) { UkNumbers.digits(it.toString()) }
@@ -168,16 +173,23 @@ object UkNormalizer {
     private const val CODE_NOT_AFTER = """(?!\d|[.,:]\d|\s*(?:%|₴|\$|€|°|грн|руб|р\.|рік|рок|році|шт|хв|сек|раз|км|кг|м(?!\p{L})))"""
     private val CODE_AFTER_WORD_RE = Regex("""(?<![\p{L}\d])($CODE_WORD_FORMS)(?!\p{L})([^\d.!?\n]{0,40}?)(?<![\p{L}\d,.])($CODE_DIGITS)$CODE_NOT_AFTER""",
         RegexOption.IGNORE_CASE)
+    /** Число после слова «код», а не код — количество: «код на 500 рядків», «Код містить 1500 рядків». */
+    private val CODE_COUNT_GAP_RE = Regex("""(?:,|(?<!\p{L})(?:на|із|з|в|у|за|до|від))\s+$""", RegexOption.IGNORE_CASE)
+    private val WORD_AHEAD_RE = Regex("""^\s+\p{L}""")
+    private val CODE_COUNTED_RE = Regex("""^\s+(?:\p{L}+[иі]х\s+)?(?:\p{L}{2,}(?:ів|їв|ей)|осіб|тисяч|гривень|сторінок|штук)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val CODE_BEFORE_WORD_RE = Regex("""(?<![\p{L}\d,.+])(\d{4,8})(?!\d|[.,]\d)(?=\s*[-–—:]?\s*(?:це\s+)?(?:ваш[аі]?\s+)?$CODE_WORD(?!\p{L}))""",
         RegexOption.IGNORE_CASE)
     private val CARD_RE = Regex("""(?<![\d.,])(\d{4})([ -])(\d{4})\2(\d{4})\2(\d{4})(?:\2(\d{1,3}))?(?![\d.,]\d|\d)""")
-    private val CARD_MASK_RE = Regex("""(?-i:(?<![\p{L}\d])[*•·xх]{1,12}\s?(\d{4})(?!\d))""", RegexOption.IGNORE_CASE)
+    // одна «х» — «на» («1920 x 1080»), точка с пробелом — пункт списка («• 1941 рік»), как у русского
+    private val CARD_MASK_RE = Regex("""(?-i:(?<![\p{L}\d])(?:[*•·xх]{2,12}\s?|•|(?<!\d\s{1,2})[*·])(\d{4})(?!\d))""", RegexOption.IGNORE_CASE)
     private val REQUISITE_RE = Regex("""(?-i:(?<![\p{L}])(ЄДРПОУ|ЕДРПОУ|РНОКПП|ІПН|ІНН|ИНН|МФО|КПП)(\s*:?\s*)(\d[\d -]{2,20}\d)(?![\d.,]\d))""",
         RegexOption.IGNORE_CASE)
 
     /** Сноски — не число в тексте (правило footnotes, как у русского): «[1]», «{5}», номер вплотную к слову («дослідники2.»,
-     * «словах¹», «інструмента(12)»). Слово — от трёх строчных; «м²» короче, «#Наука2025» — хештег. */
-    private fun footnotes(t: String) = GLUED_FOOTNOTE_RE.replace(FOOTNOTE_RE.replace(t, ""), "").replace(DOUBLE_SPACE_RE, " ")
+     * «словах¹», «інструмента(12)»). Слово — от трёх строчных; «м²» короче, «#Наука2025» — хештег. У экранного чтеца номер
+     * вплотную («Файл12», «під'їзд2») остаётся. */
+    private fun footnotes(t: String, glued: Boolean) =
+        FOOTNOTE_RE.replace(t, "").let { if (glued) GLUED_FOOTNOTE_RE.replace(it, "") else it }.replace(DOUBLE_SPACE_RE, " ")
     private val FOOTNOTE_RE = Regex("""\[\d+\]|\{\d+\}""")
     private val GLUED_FOOTNOTE_RE = Regex("""(?-i:(?<=(?<![#@\p{L}])\p{L}?[а-яєіїґ'’ʼ]{3,40})(?:(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еєіїюя])(\d{1,2})(?=\s)|""" +
         """[¹²³⁴⁵⁶⁷⁸⁹⁰]{1,3}(?=[\s.,;:!?)»…—–]|$)|\(\d{1,3}\)(?=[\s.,;:!?)»…—–]|$)))""", RegexOption.IGNORE_CASE)
@@ -198,7 +210,7 @@ object UkNormalizer {
      * родовий («з м. Києва» → «з міста»), иначе падеж по [UkNumbers.SIGN_PREP]. До опускания регистра: назву узнаём по заглавной,
      * до римских: «кн. II» — «книга друга». Формы VESUM; не проверено носителем. */
     private fun nounAbbrs(text: String): String {
-        val t = SMT_RE.replace(text, "смт.")
+        val t = IN_THAT_NUMBER_RE.replace(SMT_RE.replace(text, "смт."), "$1 тому числі")
         // падеж предлога по перечню частей документа: «згідно з п. 2, ст. 15 і ч. 3» — «пунктом…, статтею…, частиною»
         var chainCase: Case? = null
         var chainEnd = 0
@@ -329,6 +341,8 @@ object UkNormalizer {
     private val NOUN_ABBR_RE = Regex("""(?:(?<![\p{L}\d])(${UkNumbers.SIGN_PREP.keys.sortedByDescending { it.length }.joinToString("|")})\s+)?""" +
         """(?<![\p{L}\d.])(${(DIGIT_ABBRS.keys + NAME_ABBRS.keys).sortedByDescending { it.length }.joinToString("|")})\.\s*""" +
         """(?-i:(?:((?:[IVX]|І(?=[IVXІХ]|\s*$))[IVXІХ]*)(?![\p{L}\d])|(?=([\d+(:]))|(?=\p{Lu})|(?=\s*$)))""", RegexOption.IGNORE_CASE)
+    /** «у т. ч. 5 дітей» — «у тому числі», не «частина п'ята». */
+    private val IN_THAT_NUMBER_RE = Regex("""(?<![\p{L}\d])([ув])\s+т\.\s*ч\.(?!\p{L})""", RegexOption.IGNORE_CASE)
     /** Сокращение в конце куска («Дзвоніть за тел. Ми чекаємо.» — Splitter режет после «тел.» перед заглавной): словом в падеже
      * предлога, точка — конец предложения. */
     private val END_ABBRS = setOf("тел")
@@ -634,7 +648,7 @@ object UkNormalizer {
         // «·», «→» между словами — пауза; с symbol_names (у чтеца — sr_symbols) знак называется по имени в фильтре ниже
         if (!rules.on("symbol_names")) s = Normalizer.symbolPauses(s)
         s = OTHER_DIGIT_RE.replace(s) { Character.digit(it.value.codePointAt(0), 10).toString() }
-        step("footnotes", ::footnotes)                // «[1]», «словах¹» — до скобок-пауз и чисел
+        step("footnotes") { footnotes(it, glued = !rules.on(Rules.SCREEN_READER)) }   // «[1]», «словах¹» — до скобок-пауз и чисел
         step("codes", ::codes)                        // «код 4829», «PIN 1234», «ЄДРПОУ …» — до латиницы и spell_cyr
         step("abbrev", ::floors)                      // «на 5 пов.» — «на п'ятому поверсі»: число ещё цифрами
         step("abbrev", ::nounAbbrs)                   // «буд. 5», «м. Київ», «кн. II» — по заглавной и до римских

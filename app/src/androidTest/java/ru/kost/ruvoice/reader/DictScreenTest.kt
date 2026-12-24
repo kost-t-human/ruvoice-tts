@@ -229,7 +229,9 @@ class DictScreenTest : BookScreen() {
         }
     }
     private fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsActivity>().firstOrNull() }
-    private fun shown() = a.supportFragmentManager.fragments.first { it.isResumed }.requireView()
+    private fun shown() = open()!!
+    /** null - вкладки меняются: прежняя уже ушла, новая еще не встала. */
+    private fun open() = a.supportFragmentManager.fragments.firstOrNull { it.isResumed }?.view
     /** Удалить строку действием чтеца. */
     private fun delete(i: Int) = main { row(i)!!.run { val x = createAccessibilityNodeInfo().actionList.first { it.label == ctx.getString(R.string.delete) || it.label == a.getString(R.string.delete) }; performAccessibilityAction(x.id, null) } }
     /** Уйти на "Голос", а прежнюю вкладку пейджер убирает совсем, как после долгого пути по вкладкам. */
@@ -246,7 +248,7 @@ class DictScreenTest : BookScreen() {
             main { shown().findViewById<Slider>(R.id.pitch).value = 1.2f; a.saveAllVisiblePages() }; assertEquals(1.2f, p.pitch, 0.001f); assertEquals(1.5f, p.rate, 0.001f)
             sc.moveToState(Lifecycle.State.STARTED); p.rate = 0.75f; sc.moveToState(Lifecycle.State.RESUMED)
             waitFor("окно с новым темпом") { top()?.let { w -> a = w; main { w.findViewById<Slider>(R.id.rate)?.value } } == 0.75f }
-            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { shown().findViewById<View>(R.id.pauseSentence) } != null }
+            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { open()?.findViewById<View>(R.id.pauseSentence) } != null }
             p.commaPauseMs = 555
             // шторку опустили: паузы у окна нет, а плитка профиля сейчас унесет настройки
             main { shown().findViewById<TextView>(R.id.pauseSentence).text = "777"; a.onWindowFocusChanged(false) }; assertEquals(777, p.sentencePauseMs)
@@ -259,7 +261,7 @@ class DictScreenTest : BookScreen() {
     @Test fun oldFieldsAreNotRestored() = screen(0) {
         fun back(change: (View) -> Unit) = shown().let { v -> val st = SparseArray<Parcelable>(); v.saveHierarchyState(st); change(v); v.restoreHierarchyState(st); v }
         main { assertEquals(1.7f, back { it.findViewById<Slider>(R.id.rate).value = 1.7f }.findViewById<Slider>(R.id.rate).value, 0.001f) }
-        main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { shown().findViewById<View>(R.id.pauseSentence) } != null }
+        main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(1, false) }; waitFor("паузы") { main { open()?.findViewById<View>(R.id.pauseSentence) } != null }
         main { assertEquals("777", back { it.findViewById<TextView>(R.id.pauseSentence).text = "777" }.findViewById<TextView>(R.id.pauseSentence).text.toString()) }
     }
 
@@ -308,7 +310,7 @@ class DictScreenTest : BookScreen() {
         val audit = Prefs(ctx).audit; val k = Audit.Kind.NAMES; val before = audit.text(k)
         try { screen(0) {
             audit.load(k, ""); audit.add(k, "Мавромихали", "Мавромих+али", "Вошел Мавромихали.", 1)
-            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(4, false) }; waitFor("проверка") { main { shown().findViewById<View>(R.id.clear)?.isShown } == true }
+            main { a.findViewById<ViewPager2>(R.id.pager).setCurrentItem(4, false) }; waitFor("проверка") { main { open()?.findViewById<View>(R.id.clear)?.isShown } == true }
             main { shown().findViewById<View>(R.id.clear).performClick() }; tapOn(withText(R.string.audit_clear), isDialog()); waitFor("очищено") { audit.entries(k).isEmpty() }
             seen(withText(R.string.undo), RootMatchers.DEFAULT); dropTab(); tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("вернулось") { audit.entries(k).any { it.word == "Мавромихали" } }
         } } finally { audit.load(k, before) }
