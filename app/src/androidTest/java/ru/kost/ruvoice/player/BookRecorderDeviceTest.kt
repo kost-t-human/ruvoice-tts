@@ -917,9 +917,14 @@ class BookRecorderDeviceTest {
 
     /** Открытая книга - обрезок, а теперь файл прочелся дальше: главы выбирали по обрезку, записи нет. */
     @Test fun cutBookIsNotRecorded() {
-        val uri = bookFile("Поздним вечером старый смотритель запер ворота. ", 30); val r = request(newFile(), RecordSplit.ONE).copy(uri = "$uri")
+        val uri = bookFile("Поздним вечером старый смотритель запер ворота. ", 1); val r = request(newFile(), RecordSplit.ONE).copy(uri = "$uri")
         assertEquals(RecordState.Failed(r, RecordError.OTHER, 0), BookRecorder(ctx, r, two.copy().also { it.torn = true }, voice) {}.run()); clean()
-        BookFiles.load(ctx, uri, null).run { close(); BookFiles.delete(ctx, this.uri) }   // копия, которую сделала запись
+        val b = BookFiles.load(ctx, uri, null); b.close()
+        // файл испорчен, но тот же - пишем; подменили другим той же длины - нет
+        val one = r.copy(target = newFile()); assertEquals(RecordState.Done(one, 1), BookRecorder(ctx, one, b.doc.copy().also { it.torn = true }, voice) {}.run()); clean()
+        val other = b.doc.copy(chapters = b.doc.chapters.map { c -> c.copy(paras = c.paras.map { it.copy(text = it.text.replace("вечером", "полднем")) }) }).also { it.torn = true }; assertEquals(b.doc.length, other.length)
+        assertEquals(RecordState.Failed(r, RecordError.OTHER, 0), BookRecorder(ctx, r, other, voice) {}.run()); clean()
+        BookFiles.delete(ctx, b.uri)   // копия, которую сделала запись
     }
 
     /** Отмена, пока разбирается закрытая книга. */

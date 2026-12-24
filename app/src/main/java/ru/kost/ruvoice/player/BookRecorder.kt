@@ -192,8 +192,9 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
 
     private fun load(title: String?): LoadedBook {
         synchronized(this) { check(); opening = Thread.currentThread() }
-        // конца книги нет, а в открытой не было: главы выбирали по обрезку, и файл с ним сошел бы за всю книгу. В другой раз прочтется дальше
-        try { return BookFiles.load(app, Uri.parse(r.uri), title).also { it.close(); if (it.cut || open != null && it.doc.length != open.length) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся") } }
+        // конца книги нет, а в открытой не было: главы выбирали по обрезку, и файл с ним сошел бы за всю книгу. В другой раз прочтется дальше.
+        // И файл за это время могли подменить
+        try { return BookFiles.load(app, Uri.parse(r.uri), title).also { it.close(); if (it.cut || open != null && it.doc != open) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся") } }
         catch (e: Exception) { throw NoBook(e) }
         finally { synchronized(this) { opening = null; Thread.interrupted() } }   // дальше прерывание помешало бы уборке
     }
