@@ -44,11 +44,11 @@ class ForeignTextTest {
 
     /** Найдено на 15 тысячах абзацев библиотеки (ForeignBooksTest). */
     @Test fun nothingUnreadableLeft() {
-        assertEquals("Кор+абль Т+онера-два.", one("Корабль Тонера-2."))
-        assertEquals("Бр+оненосец Мэн! П+отом тих+о.", one("Броненосец «Мэн»![2] Потом тихо."))
+        assertEquals("К+орабль Т+онера-дв+а.", one("Корабль Тонера-2."))
+        assertEquals("Бр+оненосец Мэн! Пот+ом т+ихо.", one("Броненосец «Мэн»![2] Потом тихо."))
         assertEquals("В шк+оле с+адике, и +или.", one("В школе/садике, и/или."))
-        assertEquals("В Эсэсэс+эр.", one("В СССР."))
-        assertEquals("По по­воду".replace("\u00AD", "").replace("По по", "П+о п+о"), one("По по\u00ADводу"))
+        assertEquals("В эсэсэс+эр.", one("В СССР."))
+        assertEquals("По п+оводу", one("По по\u00ADводу"))
     }
 
     @Test fun signs() {

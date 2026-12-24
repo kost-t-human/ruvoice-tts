@@ -62,8 +62,9 @@ object ForeignText {
             val own = if (ws.isEmpty()) null else spelled(src, ws, ts.map { toks[it] }, look)
             if (own != null) { out[ts[0]] = own; for (i in ts.drop(1)) out[i] = "" }
             else for ((n, i) in ts.withIndex()) out[i] = render(toks[i], look, false).let { w ->
-                val at = w.indexOfFirst { it.isLetter() }
-                if (n == 0 && at >= 0 && ws.size == 1 && ws[0].value.firstOrNull { it.isLetterOrDigit() }?.isUpperCase() == true) w.substring(0, at) + w[at].uppercaseChar() + w.substring(at + 1) else w }
+                // заглавная - от слова книги; сокращения и римские числа целиком заглавные, их прочтение остается строчным
+                val at = w.indexOfFirst { it.isLetter() }; val own = ws.singleOrNull()?.value.orEmpty()
+                if (n == 0 && at >= 0 && own.firstOrNull { it.isLetterOrDigit() }?.isUpperCase() == true && own.any { it.isLowerCase() }) w.substring(0, at) + w[at].uppercaseChar() + w.substring(at + 1) else w }
         }
         var pt = -1; var pw = -1
         for ((ti, wj) in BookAccent.anchors(at.map { Marks.key(toks[it]) }, words.map { Marks.key(it.value) }) + (at.size to words.size)) {
