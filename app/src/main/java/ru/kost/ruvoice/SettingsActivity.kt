@@ -46,7 +46,9 @@ import ru.kost.ruvoice.reader.BooksActivity
 import ru.kost.ruvoice.reader.NowReading
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
+import ru.kost.ruvoice.text.Marks
 import ru.kost.ruvoice.text.Stress
+import ru.kost.ruvoice.text.YoDict
 
 /**
  * Экран настроек: тулбар с меню (экспорт/импорт настроек, «О программе»), вкладки и
@@ -417,8 +419,12 @@ class SettingsActivity : AppCompatActivity() {
                 val lang = speaker?.lang ?: "ru"
                 val stress = Stress(d, models, prefs.userDict(lang), rules, layer = layer)
                 // «Разбор» — как «Прослушать»: запрос из самого приложения сервис читает по правилам книг
+                // читает другой движок - показываем, что получит он (SynthJob.foreignText)
+                val other = EnglishProxy.reader(ctx, prefs)
+                val hints = prefs.systemReplacements(lang); val otherLook = ForeignText.look(prefs, lang, d); val otherRules = ForeignText.rules(prefs, rules)
+                val otherStress = Stress(d, models, prefs.userDict(lang), otherRules, layer = layer)
                 val enEngine = if (rules.on("en_proxy_books")) EnglishProxy.chosen(ctx, prefs.enEngine) else null
-                val segments = speaker?.pack.withMorph { Pipeline.plan(text, d, prefs.sentencePauseMs, prefs.paragraphPauseMs, prefs.replacements(lang), rules,
+                val segments = speaker?.pack.withMorph { Pipeline.plan(text, d, prefs.sentencePauseMs, prefs.paragraphPauseMs, if (other == null) prefs.replacements(lang) else prefs.ownReplacements(lang), rules,
                     if (enEngine == null) 0 else prefs.enMinWords.coerceIn(English.MIN_WORDS, English.MAX_WORDS), layer = layer, allowed = allowed) }
                 buildString {
                     // Пометки словами, не значками: «[¶]» и «→» TalkBack не произносит, «[речь]» — через скобки
@@ -434,6 +440,15 @@ class SettingsActivity : AppCompatActivity() {
                         }
                         // монитор models — тот же, что у синтеза и выгрузки в сервисе: форварды не параллелим; акцентор —
                         // голоса разбора (сервис мог оставить акцентор другого языка)
+                        if (other != null) {
+                            val said = ForeignText.make(Marks.parse(seg.text, 0).text, otherLook) { t ->
+                                val x = hints.apply(t).let { if (rules.on("yo_text")) YoDict.keepTextYo(it, t) else it }
+                                synchronized(models) { models.ensureStress(speaker?.pack); speaker?.pack.withMorph { Pipeline.accent(x, d, otherStress, allowed, otherRules) } }
+                            }
+                            appendLine(getString(R.string.analyze_other, said))
+                            if (seg.breakMs > 0) appendLine(getString(R.string.analyze_pause, seg.breakMs))
+                            appendLine(); continue
+                        }
                         val trace = ArrayList<String>().also { if (rules.on("verbose_log")) stress.trace = it }
                         val accented = synchronized(models) { models.ensureStress(speaker?.pack); speaker?.pack.withMorph { Pipeline.accent(seg.text, d, stress, allowed, rules) } }
                         appendLine(getString(R.string.analyze_model, stress.forModel(stress.stretchShort(accented)).split(' ').joinToString(" ") { DictLines.accentDisplay(it) }))
@@ -564,6 +579,7 @@ class SettingsActivity : AppCompatActivity() {
         internal const val EXTRA_TAB = "tab"
         /** Номер вкладки «Профили» в pages — для плитки в шторке. */
         internal const val TAB_PROFILES = 5
+        internal const val TAB_VOICE = 0
         private const val TAB_AUDIT = 4
         private const val TAB_STRESS = 2; private const val TAB_REPLACE = 3
         private const val EXTRA_NAMES = "names"

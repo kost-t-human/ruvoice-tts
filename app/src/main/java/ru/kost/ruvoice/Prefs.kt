@@ -62,7 +62,7 @@ class Prefs(private val context: Context) {
     var fgVoice: String get() = p.getString("fg_voice", "")!!; set(v) = p.edit().putString("fg_voice", v).apply()
     var fgQuoteVoice: String get() = p.getString("fg_quote_voice", "")!!; set(v) = p.edit().putString("fg_quote_voice", v).apply()
     /** Как показать ударение другому движку: [FG_PLUS], [FG_ACUTE], [FG_OWN] - свой знак [fgOwnSign], за гласной при [fgOwnAfter], или [FG_OFF]. */
-    var fgStress: String get() = p.getString("fg_stress", FG_PLUS)!!; set(v) = p.edit().putString("fg_stress", v).apply()
+    var fgStress: String get() = p.getString("fg_stress", FG_ACUTE)!!; set(v) = p.edit().putString("fg_stress", v).apply()
     var fgOwnSign: String get() = p.getString("fg_own_sign", "'")!!; set(v) = p.edit().putString("fg_own_sign", v.trim().take(8)).apply()
     var fgOwnAfter: Boolean get() = p.getBoolean("fg_own_after", true); set(v) = p.edit().putBoolean("fg_own_after", v).apply()
     /** Знаки только в омографах: остальные слова движок знает сам. */
@@ -408,7 +408,7 @@ class Prefs(private val context: Context) {
 
     companion object {
         const val FG_PLUS = "plus"; const val FG_ACUTE = "acute"; const val FG_OWN = "own"; const val FG_OFF = "off"
-        val FG_SIGNS = listOf(FG_PLUS, FG_ACUTE, FG_OWN, FG_OFF)
+        val FG_SIGNS = listOf(FG_ACUTE, FG_PLUS, FG_OWN, FG_OFF)
         const val FG_WAIT_DEFAULT = 10; const val FG_WAIT_MIN = 2; const val FG_WAIT_MAX = 60
         @Volatile private var installed = 0L
         @Volatile private var laidFailed = false

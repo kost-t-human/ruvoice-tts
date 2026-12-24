@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import ru.kost.ruvoice.text.Marks
+import ru.kost.ruvoice.text.Rules
 
 /** Текст для чужого движка ("Читать другим движком"): слова, как их прочтет наш конвейер (числа и сокращения словами, "ё", омографы), в обычном
  * написании книги и со знаком ударения, который движок понимает. Знаков, что остаются в тексте, ровно столько, сколько дает нормализация. */
@@ -14,6 +15,11 @@ object ForeignText {
 
     /** [homo] - знак только в словах, для которых оно истинно; [latin] - латиницу оставить движку как написано; [hardE] - "э" вместо "е", где так читают. */
     class Look(val sign: Sign = Sign.PLUS, val homo: ((String) -> Boolean)? = null, val latin: Boolean = false, val hardE: Boolean = false)
+
+    /** Вид текста по настройкам. Омографы известны только русские. */
+    fun look(prefs: Prefs, lang: String, d: SileroData) = Look(prefs.fgSign, if (prefs.fgHomo && lang == "ru") BookAccent.homographs(d) else null, prefs.fgLatin, prefs.fgHardE)
+    /** Правила подготовки для чужого движка: [rules] голоса RuVoice с поправками из его настроек. */
+    fun rules(prefs: Prefs, rules: Rules) = rules.with("hard_e", prefs.fgHardE).let { if (prefs.fgAbbr) it.with("spell_cyr", false).with("spell_lat", false) else it }
 
     private val wordRe = Regex("\\S+")
     private const val KNOWN = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіўїєґ"

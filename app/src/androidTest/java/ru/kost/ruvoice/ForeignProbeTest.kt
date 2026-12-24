@@ -69,4 +69,16 @@ class ForeignProbeTest {
             }
         } finally { p.release() }
     }
+
+    /** Записи вариантов ударения в files/probe - разбирать на компьютере: -e pkg, -e tag, -e texts "имя=текст|...". */
+    @Test fun record() {
+        val args = InstrumentationRegistry.getArguments()
+        val pkg = args.getString("pkg"); assumeTrue(pkg != null && args.getString("texts") != null)
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = File(ctx.filesDir, "probe").apply { mkdirs() }; val p = EnglishProxy.create(ctx, Locale("ru", "RU"))
+        try { for (x in args.getString("texts")!!.split("|")) {
+            val a = p.synth(x.substringAfter("=").replace("_", " "), pkg!!, args.getString("voice").orEmpty(), 1f, 1f, EnglishProxy.BOOKS) { false } ?: continue
+            File(dir, "${args.getString("tag")}-${x.substringBefore("=")}.wav").writeBytes(ru.kost.ruvoice.audio.Wav.build(a.pcm, a.sampleRate))
+        } } finally { p.release() }
+    }
 }

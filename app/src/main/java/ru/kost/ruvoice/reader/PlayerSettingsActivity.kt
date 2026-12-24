@@ -58,6 +58,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Packs
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.audio.AacFile
@@ -561,6 +562,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun voiceRows() {
         val p = player
         pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
+        // включен - голос выше только запасной; настройка общая с RuVoice, поэтому ведет туда
+        pick(R.string.fe_title, { EnglishProxy.reader(this, Prefs(this))?.label ?: getString(if (Prefs(this).fgOn) R.string.fe_gone else R.string.fe_off) }, back = null, note = { getString(R.string.ps_fe_hint) }) {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE))
+        }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })
         slider(R.string.reader_tempo, { 0.5f }, PlayerRules.MAX_TEMPO, 0.05f, ::number, p::tempo) { p.tempo = Math.round(it * 100) / 100f }
         into.addView(ChipGroup(this).apply {
@@ -1066,7 +1071,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         t.silence()
         if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
         if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
-        t.play(t.reader(sampleBook(), voice = { name }) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
+        t.play(t.reader(sampleBook(), voice = { name }, ours = true) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
         return true
     }
 

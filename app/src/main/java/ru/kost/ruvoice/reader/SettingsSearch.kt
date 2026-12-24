@@ -74,7 +74,7 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
     companion object {
         /** Другие слова настройки: человек ищет "звонок", а строка называется "Играть вместе с музыкой". Подсказка под строкой ищется и так. */
         val WORDS = mapOf(
-            R.string.ps_voice to R.string.ps_words_voice, R.string.reader_tempo to R.string.ps_words_tempo, R.string.ps_tempos to R.string.ps_words_tempo, R.string.ps_tempo_step to R.string.ps_words_tempo, R.string.ps_tempo_shared to R.string.ps_words_tempo,
+            R.string.ps_voice to R.string.ps_words_voice, R.string.fe_title to R.string.ps_words_voice, R.string.reader_tempo to R.string.ps_words_tempo, R.string.ps_tempos to R.string.ps_words_tempo, R.string.ps_tempo_step to R.string.ps_words_tempo, R.string.ps_tempo_shared to R.string.ps_words_tempo,
             R.string.ps_header_place to R.string.ps_words_head, R.string.ps_note_words to R.string.ps_words_notes, R.string.ps_note_voice to R.string.ps_words_notes, R.string.ps_note_tempo to R.string.ps_words_notes, R.string.ps_note_pitch to R.string.ps_words_notes, R.string.ps_image_words to R.string.ps_words_image, R.string.ps_brackets to R.string.ps_words_brackets,
             R.string.signs_pairs to R.string.ps_words_pairs, R.string.signs_book to R.string.ps_words_pairs, R.string.signs_math to R.string.ps_words_math, R.string.signs_chess to R.string.ps_words_chess,
             R.string.ps_breaks to R.string.ps_words_breaks, R.string.ps_chapter to R.string.ps_words_chapter, R.string.ps_lead to R.string.ps_words_lead,

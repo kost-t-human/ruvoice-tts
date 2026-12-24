@@ -83,7 +83,9 @@ class SynthRequest(val text: CharSequence?, val voiceName: String?, val language
                    /** как читать "10:10", математику и ходы партий вместо правил; null - как в правилах */
                    val signs: Signs? = null,
                    /** сноски в [text] со своим голосом, темпом и высотой; null - как все остальное */
-                   val aside: Aside? = null)
+                   val aside: Aside? = null,
+                   /** читать самим и при включенном "Читать другим движком": проба голоса RuVoice */
+                   val ours: Boolean = false)
 
 /** Куски [ranges] текста читает голос [voice] (пустой или не из пака голоса книги - ее же голос), темп и высота - множители. */
 class Aside(val ranges: List<IntRange>, val voice: String, val rate: Float, val pitch: Float)
@@ -287,9 +289,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val replacements = req.lists?.replacements ?: if (fg == null) prefs.replacements(voice.lang) else prefs.ownReplacements(voice.lang)
             val hints = if (fg == null || req.lists != null) null else prefs.systemReplacements(voice.lang)
             fun hinted(t: String) = hints?.apply(t)?.let { if (rules.on("yo_text")) YoDict.keepTextYo(it, t) else it } ?: t
-            val fgRules = rules.with("hard_e", prefs.fgHardE).let { if (prefs.fgAbbr) it.with("spell_cyr", false).with("spell_lat", false) else it }
+            val fgRules = ForeignText.rules(prefs, rules)
             val fgStress by lazy { Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), fgRules, layer = layer) }
-            val fgLook = ForeignText.Look(prefs.fgSign, if (prefs.fgHomo && voice.lang == "ru") BookAccent.homographs(d) else null, prefs.fgLatin, prefs.fgHardE)
+            val fgLook = ForeignText.look(prefs, voice.lang, d)
             val fgVoice = prefs.fgVoice; val fgQuoteVoice = prefs.fgQuoteVoice
             val fgRate = prefs.fgRate.coerceIn(0.5f, 2f); val fgPitch = prefs.fgPitch.coerceIn(0.5f, 2f); val fgVolume = prefs.fgVolume.coerceIn(0.5f, 3f)
             val fgLimits = if (screenReader) EnglishProxy.screenReader(prefs.enSrTimeoutMs.coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX))
@@ -703,7 +705,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
 
     /** Движок, который читает этот запрос вместо голоса RuVoice; null - читаем сами. Запрос самого этого движка читаем сами: иначе круг. */
     private fun foreignFor(req: SynthRequest, screenReader: Boolean): EnglishProxy.Engine? {
-        if (!prefs.fgOn || screenReader && !prefs.fgSr) return null
+        if (!prefs.fgOn || req.ours || screenReader && !prefs.fgSr) return null
         val e = EnglishProxy.reader(context, prefs)
         if (e == null) { noteOnce("другой движок: «${prefs.fgEngine.ifEmpty { "не выбран" }}» не найден, читает голос RuVoice"); return null }
         val uid = runCatching { context.packageManager.getApplicationInfo(e.pkg, 0).uid }.getOrNull()

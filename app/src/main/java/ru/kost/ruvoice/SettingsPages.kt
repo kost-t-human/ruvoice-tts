@@ -134,6 +134,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
      * тот, которым сейчас читается, но в prefs он не пишется, пока голос не выберут сами, — вернули пак,
      * и профиль снова читает своим голосом. */
     private var voiceKept = false
+    private var foreign: ForeignBlock? = null
+    override fun onDestroyView() { foreign = null; super.onDestroyView() }
 
     override fun load(v: View) {
         // lite без пака: голосов нет — пустые выпадашки, кнопки ниже ничего не делают.
@@ -175,6 +177,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
         }
         val previewText = v.findViewById<EditText>(R.id.previewText)
         if (previewText.text.isEmpty()) previewText.setText(prefs.previewText.ifEmpty { getString(R.string.preview_text) })
+
+        foreign = ForeignBlock(this, prefs, v.findViewById(R.id.foreignBox)) { on -> if (!voiceKept) voiceView.missing(null, ""); if (on) voiceView.helper(getString(R.string.fe_spare)) else if (!voiceKept) nameOf(voiceView.str())?.let { voiceView.bound(it) } }
 
         v.findViewById<LinearLayout>(R.id.previewButtons).stackIfTight()
         v.findViewById<Button>(R.id.preview).setOnClickListener { btn ->
@@ -222,9 +226,8 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
             getString(R.string.sys_values, read("tts_default_rate"), read("tts_default_pitch"))
         // привязку могли поменять на вкладке «Профили» — подпись под голосом заново
         val voiceView = view?.findViewById<TextView>(R.id.voice) ?: return
-        if (voiceKept) return
-        voiceView.missing(null, "")
-        nameOf(voiceView.str())?.let { voiceView.bound(it) }
+        if (!voiceKept) { voiceView.missing(null, ""); nameOf(voiceView.str())?.let { voiceView.bound(it) } }
+        foreign?.refresh()   // и с экрана остальных настроек движка
     }
 
 }
@@ -634,17 +637,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             .show()
     }
 
-    /** Строка выбора без тумблера («Движок…», «Голос…»): для TalkBack — кнопка с названием и значением.
-     * Подпись со значением — живая область: сменили движок или голос, ждём список — чтец скажет сам,
-     * фокус остаётся на строке. */
-    private fun pickerRow(inflater: LayoutInflater, parent: LinearLayout, title: Int, pickLabel: Int): View =
-        inflater.inflate(R.layout.item_picker, parent, false).apply {
-            findViewById<TextView>(R.id.title).setText(title)
-            ViewCompat.setAccessibilityLiveRegion(findViewById(R.id.hint), ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
-            asButton()
-            clickLabel(getString(pickLabel))
-        }
-
     private fun message(title: Int, text: String) =
         MaterialAlertDialogBuilder(requireContext()).setTitle(title).setMessage(text).setPositiveButton(R.string.close, null).show()
 
@@ -697,13 +689,6 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         }
         return row
     }
-
-    /** Пункт списка голосов словами, без «·» и без технического имени целиком: «Английский (США), голос iol,
-     * нужен интернет». Имя вида en-us-x-iol-local TalkBack читал бы по кускам. */
-    private fun voiceLabel(v: EnglishProxy.VoiceInfo): String =
-        listOfNotNull(EnglishProxy.voiceTitle(v.name, v.locale, requireContext().uiLocale, getString(R.string.en_voice_word)),
-            getString(R.string.en_voice_network).takeIf { v.network },
-            getString(R.string.en_voice_not_installed).takeIf { !v.installed }).joinToString(", ")
 
     /** Есть ли у выбранного движка офлайн-голос для английского: null — ещё не знаем. */
     @Volatile private var offline: Boolean? = null
@@ -819,10 +804,29 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
     }
 }
 
+/** Строка выбора без тумблера («Движок…», «Голос…»): для TalkBack — кнопка с названием и значением.
+ * Подпись со значением — живая область: сменили движок или голос, ждём список — чтец скажет сам,
+ * фокус остаётся на строке. */
+internal fun Fragment.pickerRow(inflater: LayoutInflater, parent: LinearLayout, title: Int, pickLabel: Int): View =
+    inflater.inflate(R.layout.item_picker, parent, false).apply {
+        findViewById<TextView>(R.id.title).setText(title)
+        ViewCompat.setAccessibilityLiveRegion(findViewById(R.id.hint), ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        asButton()
+        clickLabel(getString(pickLabel))
+    }
+
+/** Пункт списка голосов словами, без «·» и без технического имени целиком: «Английский (США), голос iol,
+ * нужен интернет». Имя вида en-us-x-iol-local TalkBack читал бы по кускам. */
+internal fun Fragment.voiceLabel(v: EnglishProxy.VoiceInfo): String =
+    listOfNotNull(EnglishProxy.voiceTitle(v.name, v.locale, requireContext().uiLocale, getString(R.string.en_voice_word)),
+        getString(R.string.en_voice_network).takeIf { v.network },
+        getString(R.string.en_voice_not_installed).takeIf { !v.installed }).joinToString(", ")
+
 /** Образец английского голоса в окне выбора: свой клиент к движку [pkg], пункт 0 — «по умолчанию»
  * (офлайн-голос, как у сервиса), остальные — [voices] по порядку. Темп и громкость — поправки для английского. */
-private class EnglishSample(private val ctx: android.content.Context, pkg: String, private val voices: List<EnglishProxy.VoiceInfo>,
-                            private val rate: Float, private val pitch: Float, private val volume: Float) {
+internal class EnglishSample(private val ctx: android.content.Context, pkg: String, private val voices: List<EnglishProxy.VoiceInfo>,
+                            private val rate: Float, private val pitch: Float, private val volume: Float,
+                            private val locale: Locale = Locale.US, private val text: String = ctx.getString(R.string.en_voice_sample)) {
     private var ready = false
     private var pending: Int? = null
     private val tts: android.speech.tts.TextToSpeech = android.speech.tts.TextToSpeech(ctx, { status ->
@@ -833,13 +837,13 @@ private class EnglishSample(private val ctx: android.content.Context, pkg: Strin
     fun play(item: Int) {
         if (!ready) { pending = item; return }
         val all = runCatching { tts.voices }.getOrNull().orEmpty()
-        val info = if (item == 0) EnglishProxy.pickOffline(voices, Locale.US) else voices.getOrNull(item - 1)
+        val info = if (item == 0) EnglishProxy.pickOffline(voices, locale) else voices.getOrNull(item - 1)
         val voice = all.firstOrNull { it.name == info?.name }
-        if (voice != null) tts.voice = voice else tts.language = Locale.US
+        if (voice != null) tts.voice = voice else tts.language = locale
         tts.setSpeechRate(rate)
         tts.setPitch(pitch)
         val params = Bundle().apply { putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceAtMost(1f)) }
-        tts.speak(ctx.getString(R.string.en_voice_sample), android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "sample")
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "sample")
     }
 
     fun release() { runCatching { tts.stop(); tts.shutdown() } }
