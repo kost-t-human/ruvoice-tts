@@ -108,6 +108,15 @@ class AccentBatchDeviceTest : BookScreen() {
         assertEquals(1, state!!.queue.done); assertEquals(emptySet<Uri>(), rights)
     }
 
+    /** Папку, право на которую взяла очередь, добавили в библиотеку, и индекс потеряли: она там остается, и право ее, а не очереди. */
+    @Test fun folderAddedToLibrary() {
+        pick(book("a.fb2", Docs.fb2("А"))); val out = docs.pickToWrite("mem:out", tree = true)
+        docs.card(false); start(out); end(); docs.card(true); assertEquals(out, AccentBatch.borrowed(ctx))
+        var added = false; main { Library.add(ctx, out) { added = true } }; waitFor("папка в библиотеке") { main { added } }; assertNull(AccentBatch.borrowed(ctx))
+        docs.loseIndex(); assertTrue(Library.now(ctx).folders.any { it.tree == "$out" })
+        start(folder = null); end(); assertEquals(1, state!!.queue.done); assertEquals(setOf(out), rights)
+    }
+
     /** Очередь, какой ее застала смерть процесса на ходу. */
     private fun dieRunning() { val f = File(dir, "queue"); f.writeText(f.readText().replace("\"PAUSED\"", "\"\"")); main { AccentBatch.restart() } }
 

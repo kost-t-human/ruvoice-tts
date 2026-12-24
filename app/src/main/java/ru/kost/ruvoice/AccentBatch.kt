@@ -206,11 +206,15 @@ object AccentBatch {
     }
 
     /** Папка, право читать которую взято только ради разметки, и после смерти процесса. */
-    fun borrowed(app: Context): Uri? = AccentQueue.read(dir(app))?.takeIf { it.ownRead }?.let { Uri.parse(it.folder) }
+    fun borrowed(app: Context): Uri? = AccentQueue.read(dir(app))?.takeIf { it.ownRead && !handed(app, it.folder) }?.let { Uri.parse(it.folder) }
+    /** Папку [tree] взяла себе библиотека, пока очередь не закончена: право теперь ее. Рядом с очередью, а не в ней: ту на ходу пишет [AccentRun]. */
+    fun handOver(app: Context, tree: Uri) { if (dir(app).isDirectory) runCatching { File(dir(app), HANDED).appendText("$tree\n") } }
+    private const val HANDED = "handed"
+    private fun handed(app: Context, folder: String) = try { folder in File(dir(app), HANDED).readLines() } catch (e: IOException) { false }
 
     /** Очередь [q] с папкой [to] вместо прежней. */
     private fun move(app: Context, q: AccentQueue, to: Uri): AccentQueue {
-        if (q.folder != "$to") leave(app, q)
+        if (q.folder != "$to") { leave(app, q); File(dir(app), HANDED).delete() }
         val mine = q.folder == "$to"; val held = app.contentResolver.persistedUriPermissions.filter { it.uri == to }
         var n = q.copy(folder = "$to", ownRead = mine && q.ownRead || held.none { it.isReadPermission },
             books = if (mine) q.books else q.books.map { it.copy(planned = "") })
@@ -225,7 +229,7 @@ object AccentBatch {
         if (q.folder.isEmpty()) return
         val u = Uri.parse(q.folder)
         if (BookRecorder.keeps(app, q.folder)) return
-        if (BookRecorder.borrowed(app) != u) Library.giveBack(app, u, own = q.ownRead)
+        if (BookRecorder.borrowed(app) != u) Library.giveBack(app, u, own = q.ownRead && !handed(app, q.folder))
         if (PlacesFolder.tree(app) != q.folder) release(app, u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 

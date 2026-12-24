@@ -219,7 +219,7 @@ object PlacesFolder {
     private fun release(app: Context, tree: String) {
         if (tree.isEmpty() || AccentBatch.keeps(app, tree) || BookRecorder.keeps(app, tree)) return
         try { app.contentResolver.releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) { }
-        Library.giveBack(app, Uri.parse(tree))
+        if ("${BookRecorder.borrowed(app)}" != tree) Library.giveBack(app, Uri.parse(tree))   // по нему открывают последнюю запись
     }
 
     /** noBackupFilesDir: на новый телефон имя этого не переезжает, иначе оба писали бы в один файл. */

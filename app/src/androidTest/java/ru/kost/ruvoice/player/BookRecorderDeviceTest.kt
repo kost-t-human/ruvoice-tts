@@ -889,13 +889,36 @@ class BookRecorderDeviceTest {
         // папку добавили в библиотеку посреди записи
         var added = false
         assertTrue(recorder(r) { if (it.chapter == "Вечер" && !added) { added = true; onMain { Library.add(ctx, tree) { } }; waitFor("добавлена") { library() == listOf("mem:out") } } }.run() is RecordState.Done)
-        assertTrue("право библиотеки отдано", right())
+        assertTrue("право библиотеки отдано", right()); assertNull("право уже не наше", BookRecorder.borrowed(ctx)); assertEquals(2, BookRecorder.recorded(ctx).size)
         // право было до записи: это папка библиотеки, она остается ею и без индекса
         looked = false
         assertTrue(recorder(r) { if (it.chapter == "Вечер" && !looked) {
             looked = true; docs.loseIndex(); onMain { Library.load(ctx) }; waitFor("с диска") { Library.loaded }; assertEquals(listOf("mem:out"), library())
         } }.run() is RecordState.Done)
         assertTrue(looked); assertTrue(right())
+    }
+
+    /** Папку, право на которую взяла запись, добавили в библиотеку, когда та стоит незаконченная, и индекс потеряли: папка в библиотеке остается, а
+     * право на нее не уходит ни с удалением записи, ни с ее концом. */
+    @Test fun addedToLibraryWhileUnfinished() { for (go in listOf(false, true)) {
+        docs.delete("out"); val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); var rec: BookRecorder? = null
+        rec = recorder(r) { if (it.chapter == "Утро") rec!!.cancel() }; isStopped(rec.run(), null, 1); assertEquals(tree, BookRecorder.borrowed(ctx))
+        var added = false; onMain { Library.add(ctx, tree) { added = true } }; waitFor("добавлена") { onMain { added } }; assertNull(BookRecorder.borrowed(ctx))
+        docs.loseIndex(); assertTrue("папка пропала из библиотеки", Library.now(ctx).folders.any { it.tree == "$tree" })
+        if (go) assertEquals(RecordState.Done(r, 2), recorder(r, mode = RecordMode.RESUME).run()) else drop()
+        BookRecorder.forget(ctx); assertEquals("$go", true to false, rights(tree)); assertNull(BookRecorder.borrowed(ctx))
+        docs.finish(); docs.start()   // без обхода: в собранном из прав индексе и настоящие папки телефона
+    } }
+
+    /** Общую папку с местами выключили, а последняя запись лежит в ней же: право читать остается, по нему записанное открывают. */
+    @Test fun placesFolderLeavesRightToReady() {
+        val setup = File(ctx.cacheDir, "test-places-setup.json").also { it.delete() }; PlacesFolder.resetForTest(setup)
+        fun wait(run: ((Result<Unit>) -> Unit) -> Unit) { val end = CountDownLatch(1); var got: Result<Unit>? = null; onMain { run { got = it; end.countDown() } }; assertTrue(end.await(20, TimeUnit.SECONDS)); got!!.getOrThrow() }
+        try {
+            val tree = newFolder(); val r = request(tree, RecordSplit.CHAPTERS); assertEquals(RecordState.Done(r, 2), recorder(r).run())
+            docs.pickToWrite("mem:out", tree = true); wait { PlacesFolder.choose(ctx, tree, it) }; assertEquals(true to true, rights(tree))
+            wait { PlacesFolder.off(ctx, it) }; assertEquals(true to false, rights(tree)); assertEquals(2, BookRecorder.recorded(ctx).size); clean()
+        } finally { PlacesFolder.resetForTest(null); setup.delete() }
     }
 
     /** Журнал уборки потерян посреди записи: убирается и так. */
