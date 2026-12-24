@@ -143,7 +143,9 @@ object Pipeline {
             // Замены — до разбиения на предложения; маркер {pause:N} (пришедший из замены или
             // стоявший прямо в тексте) режет результат на куски, между которыми — пауза N мс.
             // «ё» только из текста: системные фразы ставят её по контексту («бедра в крови» → «б+ёдра»), автор написал «е»
-            val txt = replacements.apply(seg.text).let { if (rules.on("yo_text")) YoDict.keepTextYo(it, seg.text) else it }
+            // Пояснение к заглавным - до замен: они регистр не хранят. Экранному чтецу - нет: капсом набраны кнопки
+            val said = if (!rules.on("caps_note") || rules.on(Rules.SCREEN_READER) || layer !== Layers.RU) seg.text else CapsNote.apply(seg.text, rules.caps, Audit.known(d, emptyMap()))
+            val txt = replacements.apply(said).let { if (rules.on("yo_text")) YoDict.keepTextYo(it, said) else it }
             val pieces = ArrayList<String>(); val pauses = ArrayList<Int>()
             var from = 0
             for (m in pauseMarker.findAll(txt)) {

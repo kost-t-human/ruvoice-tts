@@ -399,6 +399,10 @@
     <string name="rule_emoji_off_hint">表情符号和颜文字都不发声：«Привет 😀»、«спасибо :)»、«ладно)))»、«:blush:» 朗读时跳过它们。此时“用文字读出表情符号和颜文字”规则不起作用。</string>
     <string name="rule_letter_echo_all">所有应用中的输入和删除回显</string>
     <string name="rule_letter_echo_all_hint">键盘和读屏软件发出的、由一个字母加上“删除”“大写”等字样组成的语句（«Удаление заглавная Р»、«р удалено»）会读出字母名称：«удаление, эр, заглавная»，而不是 «ррр»。对读屏软件始终有效；此开关让书籍和其他应用也同样处理。仅当语句中没有其他单词时生效。关闭“按名称读单个字母或符号”后，任何地方都不会这样处理。</string>
+    <string name="rule_caps_note">播报全大写的单词</string>
+    <string name="rule_caps_note_hint">适用于图书和阅读应用：作者用全大写强调的单词或短语之后会加上说明。«Это был ОН.» 读作 «это был он, написано заглавными буквами»（以大写字母书写）。缩写（«США»）、罗马数字、整行大写的标题和剧本中的人物名不播报。读屏软件不会读出此说明。</string>
+    <string name="caps_note">播报内容</string>
+    <string name="caps_note_hint">留空即可恢复原来的短语。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
     <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>

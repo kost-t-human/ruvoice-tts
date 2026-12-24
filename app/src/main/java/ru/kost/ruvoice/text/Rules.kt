@@ -4,17 +4,18 @@ package ru.kost.ruvoice.text
  * Переключатели правил обработки текста (вкладка «Правила»). Всё включено по умолчанию, кроме
  * DEFAULT_OFF; off — ключи, переключённые относительно умолчания (для DEFAULT_OFF — включённые);
  * maxLen — предел длины куска для синтеза (Splitter.sentences), у книг; srMaxLen — у экранного чтеца (screenReader()).
+ * caps — что говорить после слов заглавными (правило caps_note, [CapsNote]).
  * Ключи и их порядок в UI — KEYS; подписи к ним лежат в strings.xml как rule_<key> / rule_<key>_hint.
  */
 class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT, val focus: Int = FOCUS_DEFAULT,
-            val srMaxLen: Int = SR_MAX_LEN_DEFAULT) {
+            val srMaxLen: Int = SR_MAX_LEN_DEFAULT, val caps: String = CAPS_NOTE_DEFAULT) {
     fun on(key: String) = (key in off) == (key in DEFAULT_OFF)
     /** Сила логического ударения `*слово*` для focus_mask модели; 0 — правило выключено. */
     val focusLevel get() = if (on("focus")) focus.coerceIn(FOCUS_MIN, FOCUS_MAX) else 0
 
     /** Те же правила с [key] во включённом или выключенном состоянии. */
     fun with(key: String, on: Boolean): Rules =
-        if (on(key) == on) this else Rules(if (key in off) off - key else off + key, maxLen, focus, srMaxLen)
+        if (on(key) == on) this else Rules(if (key in off) off - key else off + key, maxLen, focus, srMaxLen, caps)
 
     /** Правила для запроса экранного чтеца (TalkBack и др.) — секция «Чтение с экрана» поверх общих:
      * быстрый старт, служебные символы словами, без голоса прямой речи и без тишины перед фразой. Паузы между
@@ -32,7 +33,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         r = r.with(LETTER_ECHO, true).with(SCREEN_READER, true)
         // свой предел куска: хвост длинного сообщения считается кусками покороче, и фраза, которой чтец перебил
         // чтение, не ждёт досчёта длинного куска (forward не прерывается; 400 символов — ~4 с на A32)
-        return Rules(r.off, srMaxLen, r.focus, srMaxLen)
+        return Rules(r.off, srMaxLen, r.focus, srMaxLen, caps)
     }
 
     /** Запрос чтеца о поле ввода — текст как написан (жалоба 21.12.2026): ссылка целиком, не «ссылка, сайт» и не пропуск,
@@ -69,9 +70,10 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val FOCUS_DEFAULT = 3
         const val FOCUS_MIN = 1
         const val FOCUS_MAX = 3
+        const val CAPS_NOTE_DEFAULT = "написано заглавными буквами"
 
         /** Правила, выключенные по умолчанию. */
-        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off", "slash_of", "chess", "arith_always",
+        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off", "slash_of", "chess", "arith_always", "caps_note",
             "pair_time", "pair_score", "pair_ratio")
 
         /** Как читать "10:10", если не по смыслу: включено одно из трех или ни одного. */
@@ -81,7 +83,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
          * за ней «Разное» — для настроек без своего раздела. */
         val KEYS = listOf(
             "sr_fast_start", "sr_symbols", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
-            "symbol_names", "emoji", "emoji_off", "letter_name", "letter_echo_all", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
+            "symbol_names", "emoji", "emoji_off", "letter_name", "letter_echo_all", "caps_note", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
             "phones", "codes", "numbers", "arith", "arith_always", "cases", "roman", "roman_name", "dates", "day_month", "years", "times", "pair_time", "pair_score", "pair_ratio", "units",
             "degrees", "currency", "fractions", "slash_of", "chess", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
             "abbrev", "spell_cyr", "class_letter", "spell_lat", "letter_digit", "latin", "homoglyphs",

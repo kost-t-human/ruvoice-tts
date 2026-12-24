@@ -409,6 +409,10 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             if (key == "sr_edit_field") extra(inflater.inflate(R.layout.item_sr_edit_markers, list, false).apply {
                 findViewById<EditText>(R.id.srEditMarkers).setText(prefs.srEditMarkers)
             }, getString(R.string.sr_edit_markers) + " " + getString(R.string.sr_edit_markers_hint) + " " + prefs.srEditMarkers)
+            // фраза после слов заглавными — под своим тумблером
+            if (key == "caps_note") extra(inflater.inflate(R.layout.item_caps_note, list, false).apply {
+                findViewById<EditText>(R.id.capsNote).setText(prefs.capsNote)
+            }, getString(R.string.caps_note) + " " + prefs.capsNote)
             // поле силы ударения — сразу под своим тумблером
             if (key == "focus") extra(inflater.inflate(R.layout.item_focus_level, list, false).apply {
                 findViewById<EditText>(R.id.focusLevel).setText(prefs.focusLevel.toString())
@@ -787,6 +791,7 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         v.findViewById<EditText>(R.id.srEditMarkers)?.let { e ->
             prefs.srEditMarkers = e.str().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { Rules.EDIT_FIELD_MARKERS }
         }
+        v.findViewById<EditText>(R.id.capsNote)?.let { prefs.capsNote = it.str() }
         v.findViewById<EditText>(R.id.focusLevel)?.let { prefs.focusLevel = (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
             .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX) }
     }

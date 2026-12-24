@@ -40,6 +40,9 @@ class Prefs(private val context: Context) {
     /** Сколько экранный чтец ждёт звук от движка для английского, мс; не дождался — фраза по-русски. */
     /** Фразы, по которым запрос чтеца узнаётся как поле ввода (правило sr_edit_field), по строке. */
     var srEditMarkers: String get() = p.getString("sr_edit_markers", Rules.EDIT_FIELD_MARKERS)!!; set(v) = p.edit().putString("sr_edit_markers", v).apply()
+    /** Что говорить после слов заглавными (правило caps_note). */
+    var capsNote: String get() = p.getString("caps_note", Rules.CAPS_NOTE_DEFAULT)!!
+        set(v) = p.edit().putString("caps_note", v.replace(Regex("\\s+"), " ").trim().trim(',', '.').take(60).ifBlank { Rules.CAPS_NOTE_DEFAULT }).apply()
     var enSrTimeoutMs: Int get() = p.getInt("en_sr_timeout", EnglishProxy.SR_TIMEOUT_DEFAULT); set(v) = p.edit().putInt("en_sr_timeout", v).apply()
     var enRate: Float get() = p.getFloat("en_rate", 1f); set(v) = p.edit().putFloat("en_rate", v).apply()
     /** Высота английского поверх высоты приложения (0,5–2); общий ползунок высоты на английский не действует. */
@@ -84,7 +87,7 @@ class Prefs(private val context: Context) {
      * записанные впервые умолчания. Общего темпа и правил экранного чтеца нет: на книгу они не действуют. Паки есть: удалили
      * голос книги - ей пора на запасной. [tone] - с какими паузами и высотой она звучит. */
     fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
-        rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) }, quoteVoice, quoteRate, quotePitch,
+        rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + if (r.on("caps_note")) listOf(r.caps) else emptyList() }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
@@ -143,7 +146,7 @@ class Prefs(private val context: Context) {
 
     /** Правила для пайплайна: выключенные тумблеры плюс «прямая речь» (секция внизу «Настроек»). */
     fun rules() = Rules(rulesOff + (if (quoteOn) emptySet() else setOf("speech")), maxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX),
-        focusLevel.coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX), srMaxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX))
+        focusLevel.coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX), srMaxLen.coerceIn(Rules.MAX_LEN_MIN, Rules.MAX_LEN_MAX), capsNote)
 
     /** Выключенные списки вида — имена через \n (в имени может быть запятая). */
     fun off(kind: Dicts.Kind): Set<String> =
@@ -244,6 +247,7 @@ class Prefs(private val context: Context) {
             "en_pitch" to enPitch.toDouble(),
             "en_sr_timeout" to enSrTimeoutMs,
             "sr_edit_markers" to srEditMarkers,
+            "caps_note" to capsNote,
             "en_volume" to enVolume.toDouble(),
             "audit_names" to auditNames,
             "audit_dict_names" to auditDict(Audit.Kind.NAMES),
@@ -297,6 +301,7 @@ class Prefs(private val context: Context) {
         (prefsMap["en_min_words"] as? Number)?.let { enMinWords = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["en_min_words_sr"] as? Number)?.let { enMinWordsSr = it.toInt().coerceIn(English.MIN_WORDS, English.MAX_WORDS) }
         (prefsMap["sr_edit_markers"] as? String)?.let { srEditMarkers = it }
+        (prefsMap["caps_note"] as? String)?.let { capsNote = it }
         (prefsMap["en_sr_timeout"] as? Number)?.let { enSrTimeoutMs = it.toInt().coerceIn(EnglishProxy.SR_TIMEOUT_MIN, EnglishProxy.SR_TIMEOUT_MAX) }
         (prefsMap["en_rate"] as? Number)?.let { enRate = it.toFloat().coerceIn(0.5f, 2f) }
         (prefsMap["en_pitch"] as? Number)?.let { enPitch = it.toFloat().coerceIn(0.5f, 2f) }

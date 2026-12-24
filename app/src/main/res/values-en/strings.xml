@@ -398,6 +398,10 @@
     <string name="rule_emoji_off_hint">Both emoji and text emoticons stay silent: «Привет 😀», «спасибо :)», «ладно)))», «:blush:» are read without them. The rule «Emoji and emoticons as words» has no effect then.</string>
     <string name="rule_letter_echo_all">Typing and deletion echo everywhere</string>
     <string name="rule_letter_echo_all_hint">A phrase made of one letter plus words like “deletion” or “capital”, which keyboards and screen readers send as you type or delete («Удаление заглавная Р», «р удалено»), is read with the letter name: «удаление, эр, заглавная», not a growled «ррр». For the screen reader this always works, this switch turns it on for books and other apps too. It applies only if the phrase has no other words. If “Single letter or symbol by name” is off, this does not happen anywhere.</string>
+    <string name="rule_caps_note">Announce words in capitals</string>
+    <string name="rule_caps_note_hint">For books and reading apps: a word or phrase the author set in capitals is followed by a note. «Это был ОН.» is read as «это был он, написано заглавными буквами» (written in capitals). Abbreviations («США»), Roman numerals, headings all in capitals and character names in plays are not announced. The screen reader does not say it.</string>
+    <string name="caps_note">What to say</string>
+    <string name="caps_note_hint">Leave the field empty to restore the original phrase.</string>
     <string name="rule_letter_name">Single letter or symbol by name</string>
     <string name="rule_lead_in">Silence before a phrase</string>
     <string name="rule_lead_in_hint">300 ms of silence before the first word, if more than 2.5 seconds have passed since the last sound. In the first fraction of a second after it starts, the Android audio player may swallow the beginning of the sound, and with silence in front, it is the silence that gets lost, not speech. Turn it off if the delay after a pause bothers you. Books in the player ignore this rule: they have their own setting on the \"Voice\" tab.</string>
