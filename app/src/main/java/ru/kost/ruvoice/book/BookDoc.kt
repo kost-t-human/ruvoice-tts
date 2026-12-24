@@ -53,6 +53,8 @@ data class BookDoc(
 ) {
     /** [chess] из кэша; null - посчитать. */
     internal var chessKnown: Boolean? = null
+    /** Прочлась не вся: файл обрезан или оборвался разбор ([BookCache] это помнит). */
+    internal var torn = false
     /** Сквозная длина: сумма (text.length + 1) по всем абзацам глав. */
     val length: Int by lazy { chapters.sumOf { c -> c.paras.sumOf { it.text.length + 1 } } }
 

@@ -92,9 +92,11 @@ class DictLinesTest {
             """~(\d+)\s*км = $1 километров""",
             DictLines.formatReplace("""(\d+)\s*км""", "$1 километров", true)
         )
-        // « = » внутри ключа строку не разрезает
-        val (key, value, regex) = DictLines.parseReplace(DictLines.formatReplace("a = b", "c = d", true))!!
-        assertTrue(regex); assertEquals("c = d", value); assertEquals("x", Regex(key).replace("a = b", "x")); assertTrue("в классе", Regex(DictLines.formatReplace("[ = ]", "", true).drop(1).removeSuffix(" = ")).matches("="))
+        // « = » внутри ключа строку не разрезает: что записали, то и прочли
+        for ((key, text) in listOf("a = b" to "a = b", "a = = b" to "a = = b", """\Qa = b\E""" to "a = b", """\Qa. = = b\E = c""" to "a. = = b = c", "x[ = ]y" to "x=y", "(?<= = )z" to null)) {
+            val (k, value, regex) = DictLines.parseReplace(DictLines.formatReplace(key, "c = d", true))!!
+            assertTrue(regex); assertEquals(key, "c = d", value); if (text != null) assertTrue(k, Regex(k).matches(text)) else assertEquals("a = !", Regex(k).replace("a = z", "!"))
+        }
     }
 
     @Test fun wordRangeAtFindsWordUnderCursorAndSticksLeftOnBoundary() {

@@ -89,10 +89,16 @@ object DictLines {
         return Triple(key, value, isRegex)
     }
 
+    /** Regex, в котором нет « = »: по нему строку списка режут на ключ и замену. */
+    private fun uncut(regex: String) = Regex(" =(?= )").replace(regex) { m ->
+        // внутри \Q...\E обратная черта - просто знак
+        val quoted = regex.lastIndexOf("\\Q", m.range.first).let { it >= 0 && regex.lastIndexOf("\\E", m.range.first) < it }
+        if (quoted) " \\E\\=\\Q" else " \\="
+    }
     /** Строка для сохранения: «~ключ = замена» при regex, иначе «ключ = замена»; «#» в начале ключа удваивается, иначе это комментарий,
-     * а « = » внутри regex экранируется, иначе по нему строку и разрезали бы. */
+     * а « = » внутри regex экранируется ([uncut]). */
     fun formatReplace(key: String, value: String, isRegex: Boolean): String {
-        val k = if (isRegex) "~" + key.replace(" = ", " \\= ") else if (key.startsWith("#") && !key.startsWith("##")) "#$key" else key
+        val k = if (isRegex) "~" + uncut(key) else if (key.startsWith("#") && !key.startsWith("##")) "#$key" else key
         return "$k = $value"
     }
 }

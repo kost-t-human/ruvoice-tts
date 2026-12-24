@@ -69,6 +69,7 @@ object BookFiles {
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
+            if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn)
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
