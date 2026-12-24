@@ -1446,6 +1446,8 @@
     <string name="ps_find">查找设置</string>
     <string name="ps_find_hint">例如：来电、睡着、大字</string>
     <string name="ps_find_go">转到该设置</string>
+    <string name="ps_find_changed">仅显示已更改的</string>
+    <string name="ps_find_unchanged">您还没有更改任何设置</string>
     <plurals name="ps_found">
         <item quantity="other">找到 %d 项设置</item>
     </plurals>

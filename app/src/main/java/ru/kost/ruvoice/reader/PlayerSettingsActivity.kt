@@ -534,6 +534,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 place = listOf(tabs[r.tab].name, r.head).filter { it != 0 }.joinToString(", ") { getString(it) },
                 words = r.about() + " " + words(SettingsSearch.WORDS[r.title] ?: 0),
                 why = miss?.let { getString(it.why, words(to)) },
+                changed = r.back?.changed?.invoke() == true,
                 go = if (to == 0) null else ({ showRow(to) }))
         }).dialog
     }

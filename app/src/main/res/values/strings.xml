@@ -1527,6 +1527,8 @@
     <string name="ps_find">Найти настройку</string>
     <string name="ps_find_hint">Например: звонок, засыпать, крупно</string>
     <string name="ps_find_go">перейти к настройке</string>
+    <string name="ps_find_changed">Только изменённые</string>
+    <string name="ps_find_unchanged">Вы пока ничего не меняли</string>
     <plurals name="ps_found">
         <item quantity="one">Найдена %d настройка</item>
         <item quantity="few">Найдено %d настройки</item>

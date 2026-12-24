@@ -1469,6 +1469,8 @@
     <string name="ps_find">Find a setting</string>
     <string name="ps_find_hint">For example: call, asleep, bigger</string>
     <string name="ps_find_go">go to the setting</string>
+    <string name="ps_find_changed">Changed only</string>
+    <string name="ps_find_unchanged">You have not changed anything yet</string>
     <plurals name="ps_found">
         <item quantity="one">%d setting found</item>
         <item quantity="other">%d settings found</item>

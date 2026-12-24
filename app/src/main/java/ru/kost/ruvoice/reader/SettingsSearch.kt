@@ -7,9 +7,11 @@ import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -25,14 +27,14 @@ import ru.kost.ruvoice.clickLabel
 /** Поиск по настройкам плеера [all]; своего списка настроек у него нет, строки дает экран. */
 internal class SettingsSearch(private val ctx: Context, private val all: List<Item>) {
     /** [place] - вкладка и группа, [words] - где еще искать, кроме названия. [why] - почему строки сейчас нет на вкладке. [go] - нажали;
-     * null - идти некуда. */
-    class Item(val title: String, val place: String, val words: String, val why: String?, val go: (() -> Unit)?)
+     * null - идти некуда. [changed] - человек ее менял. */
+    class Item(val title: String, val place: String, val words: String, val why: String?, val changed: Boolean, val go: (() -> Unit)?)
 
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
     private val field: EditText = view.findViewById(R.id.query)
     private val found: TextView = view.findViewById(R.id.found)
+    private val only: CheckBox = view.findViewById(R.id.onlyChanged)
     private val main = Handler(Looper.getMainLooper())
-    private val texts = all.map { it.title to "${it.words} ${it.place}" }
     private var hits = emptyList<Item>()
     val dialog: AlertDialog
 
@@ -42,11 +44,14 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
         field.imeOptions = EditorInfo.IME_ACTION_DONE   // ответ уже на экране: кнопка клавиатуры ее только прячет
         found.setText(R.string.ps_find_hint)
         val search = Runnable {
-            hits = ReaderRules.find(field.text.toString(), texts).map { all[it] }
+            val from = if (only.isChecked) all.filter { it.changed } else all; val blank = field.text.isBlank()
+            hits = if (blank && only.isChecked) from else ReaderRules.find(field.text.toString(), from.map { it.title to "${it.words} ${it.place}" }).map { from[it] }
             list.adapter!!.notifyDataSetChanged(); list.scrollToPosition(0)
-            found.text = if (field.text.isBlank()) ctx.getString(R.string.ps_find_hint) else if (hits.isEmpty()) ctx.getString(R.string.ps_found_none)
-                else ctx.resources.getQuantityString(R.plurals.ps_found, hits.size, hits.size)
+            found.text = if (hits.isNotEmpty()) ctx.resources.getQuantityString(R.plurals.ps_found, hits.size, hits.size)
+                else ctx.getString(if (from.isEmpty()) R.string.ps_find_unchanged else if (blank) R.string.ps_find_hint else R.string.ps_found_none)
         }
+        only.visibility = View.VISIBLE
+        only.setOnCheckedChangeListener { _, _ -> main.removeCallbacks(search); search.run() }
         // чтец говорит число найденного: не на каждую букву
         field.doAfterTextChanged { main.removeCallbacks(search); main.postDelayed(search, 300) }
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.ps_find).setView(view).setNegativeButton(R.string.close, null)
