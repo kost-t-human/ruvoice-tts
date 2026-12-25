@@ -71,17 +71,17 @@ object BookFiles {
             val opened = if (cached == null && !mine) BookOpen.open(snap, name, BookOpen.words(ctx), pdf = BookOpen.pdf(ctx)) else null
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
-            // недокачанный файл под тем же uri целую копию не заменяет
-            if (snap != dst && dst.length() > snap.length() && (cached?.torn ?: (torn || opened?.damaged == true))) throw BookError(BookError.Reason.DAMAGED, "короче прежней копии")
+            if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn) else if (torn) doc.torn = true
+            // недокачанный файл под тем же uri целую копию той же книги не заменяет
+            if (snap != dst && doc.torn && opened?.draft != true && dst.exists() && keepsOld(ctx, uri, dst, content, doc)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
-            if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn)
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, opened != null && (opened.damaged || torn), name, gap = opened?.gap, cut = opened?.draft == true)
+            return LoadedBook(uri, content, doc, images, tmp, torn || opened?.damaged == true, name, gap = opened?.gap, cut = opened?.draft == true)
         } catch (e: Throwable) {
             val full = e is IOException && e !is FileNotFoundException && PlayerService.full(ctx, e)   // пока снимок занимает место
             if (own == null) snap.delete()
@@ -89,6 +89,14 @@ object BookFiles {
             throw if (e is BookChoice && pick != null) BookChoice(BookFormats.inside(pick, e.books))   // "Книга.epub", а в ней опять архив
                 else if (full) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }
+    }
+
+    /** Своя копия [dst] нужнее обрезка [doc]: та же книга и вся или хотя бы длиннее. Какой она прочлась, помнит кэш; забыл - судить не о чем,
+     * целой считаем ее. */
+    private fun keepsOld(ctx: Context, uri: Uri, dst: File, content: String, doc: BookDoc): Boolean {
+        val had = hash(dst.inputStream(), null); if (had == content) return false
+        val old = BookCache.read(BookCache.file(cacheDir(ctx), uri.toString(), had)) ?: return true
+        return old.title == doc.title && old.author == doc.author && (!old.torn || old.length > doc.length)
     }
 
     private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")

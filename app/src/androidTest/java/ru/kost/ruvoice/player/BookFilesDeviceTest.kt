@@ -67,6 +67,10 @@ class BookFilesDeviceTest {
         val longer = BookFiles.load(ctx, put(all.size / 2), null); assertTrue(longer.doc.length > short.doc.length)
         val whole = BookFiles.load(ctx, put(all.size), null); assertFalse(whole.damaged)
         for (again in 0..1) assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, put(all.size / 2), null) } as ru.kost.ruvoice.book.BookError).reason)   // второй раз обрезок уже в кэше
+        // обрезок с большой обложкой весит больше целой книги
+        val art = String(all).replace("</FictionBook>", "").replace("<body>", "<body><title><p>" + "\u00a0".repeat(all.size) + "</p></title>").toByteArray()
+        src.writeBytes(art.copyOf(art.size - all.size / 2)); assertTrue(src.length() > all.size)
+        assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookError).reason)
         assertArrayEquals(all, File(whole.uri.path!!).readBytes()); assertEquals(whole.doc.length, BookFiles.load(ctx, whole.uri, "Книга А").doc.length)
     }
 
@@ -190,6 +194,17 @@ class BookFilesDeviceTest {
         src.delete()
         assertEquals("архив больше не нужен", a.doc, BookFiles.load(ctx, a.uri, a.doc.title).doc)
         assertEquals("две копии и два кэша, времянок нет", 4, (files() - before).size)
+    }
+
+    /** Архив скачался не весь: книга из него прежнюю копию не заменяет, даже если начало совпало с тем, что уже читали. */
+    @Test fun cutArchiveKeepsWholeCopy() {
+        src.parentFile!!.mkdirs(); val rnd = java.util.Random(7)
+        val txt = (1..6000).joinToString("\n") { "Строка $it: " + (1..8).joinToString(" ") { "слово" + rnd.nextInt(100_000) } }.toByteArray()
+        val z = zip("Первая.txt" to txt, "Вторая.fb2" to book("Книга Б", "Вторая.").toByteArray()); src.writeBytes(z)
+        val a = BookFiles.load(ctx, uri(), null, "Первая.txt")
+        src.writeBytes(z.copyOf(z.size / 2))
+        val e = failed { BookFiles.load(ctx, uri(), null, "Первая.txt") }; assertTrue("$e", e is ru.kost.ruvoice.book.BookError)
+        assertArrayEquals(txt, File(a.uri.path!!).readBytes())
     }
 
     /** Обрезанный файл открывается, о порче сказано только в первый раз. Нечитаемый - причина словами. */
