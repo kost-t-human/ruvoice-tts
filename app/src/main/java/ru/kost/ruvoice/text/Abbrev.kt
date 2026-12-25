@@ -140,7 +140,7 @@ object Abbrev {
     private val letterCodeRe = Regex("""^["»“”]?[-/]?[\d\p{L}]|^-\p{L}""")
     private val letterListRe = Regex("""^["»“”]?\s+(?:и|или)\s+["«„“]?[а-яё](?![\p{L}\d])(?=["»“”]?\s*(?:$|[.,;:!?…)]|\s(?:и|или)\s))""")
     private val titleWordRe = Regex("""^\s+[А-ЯЁ][а-яё]+""")
-    private val pastVerbRe = Regex("""^\s+(?:не\s+|и\s+)?[а-яё]+(?:л|ла|ло|ли|лся|лась|лось|лись)(?!\p{L})""")
+    private val wouldRe = Regex("""^(?:\s+[а-яё]+){0,3}\s+[а-яё]+(?:л|ла|ло|ли|лся|лась|лось|лись|ть|ться|ти|тись)(?!\p{L})""")
     // Одиночная заглавная согласная, которая не предлог, и без такого слова рядом — буква: «из А в Б», «господин Н». После числа —
     // единица, с точкой — инициал или сокращение; Х — ещё и римская десятка
     private val loneCapRe = Regex("""(?<![\p{L}\d+.№'’-])(?<!\d\s)(?<!(?:[Кк]ласс\p{L}{0,3}|[Кк]атегори\p{L}{1,3})\s)(?![МН]\s*[?!])[БГДЖЗЛМНПРТФЦЧШЩ](?![\p{L}\d+\u0301'’.…×-]|:\S)(?!\s*\d)""")   // «М?», «Н!» — междометия, «Л:d5» — ладья
@@ -158,11 +158,12 @@ object Abbrev {
      * («группа с гитарой»). [sure] — в кавычках или через дефис,
      * [short] — вся фраза из двух-трёх слов: у подписи на кнопке точки нет, а у куска текста после предлога стоит продолжение. */
     private fun isName(c: Char, sure: Boolean, short: Boolean, rest: String): Boolean = when {
-        letterDotRe.containsMatchIn(rest) || letterCodeRe.containsMatchIn(rest) -> false   // «отдел К. Петрова», «группа г. Москвы», «группа А-95»
+        letterCodeRe.containsMatchIn(rest) -> false   // «группа А-95»
         sure -> true
+        letterDotRe.containsMatchIn(rest) -> false   // «отдел К. Петрова», «группа г. Москвы»
         c.isUpperCase() -> c !in "АВИКОСУЯ" || !titleWordRe.containsMatchIn(rest)   // «Группа С Севера» — заголовок
-        c in "бж" -> !pastVerbRe.containsMatchIn(rest)   // «команда б победила»
-        c !in "авикосуя" -> true
+        c == 'б' -> !wouldRe.containsMatchIn(rest)   // «команда б тогда победила», «команде б отдохнуть»
+        c !in "авикосуяж" -> true   // «команда ж не виновата»
         c == 'я' -> false
         else -> ((short || c == 'а') && rest.isBlank() || letterEndRe.containsMatchIn(rest)) && !(c == 'и' && rest.trimStart().startsWith(",")) || letterListRe.containsMatchIn(rest)
     }
