@@ -613,7 +613,7 @@ class ReaderActivity : AppCompatActivity() {
             val t = SystemClock.uptimeMillis(); val was = tapWas
             val again = does == TapCenter.TWICE && was != null && t - tapAt < ViewConfiguration.getDoubleTapTimeout() && hypot(was.x - x, was.y - y) < ViewConfiguration.get(this).scaledDoubleTapSlop
             val stopped = again && tapStops
-            tapAt = t; tapStops = now.playing; tapWas = if (again) null else PointF(x, y)
+            tapAt = t; tapStops = now.playing; tapWas = if (again || !now.playing && (pv.stray || pv.resting)) null else PointF(x, y)   // запрещенное касание в пару не идет
             begun = if (does == TapCenter.PLAY && !now.playing && !spoken && !pv.stray && !pv.resting) t else begun
             // остановить можно любым касанием, включить - только намеренным
             word != null || does == TapCenter.PANEL || does == TapCenter.NOTHING || stopped ||

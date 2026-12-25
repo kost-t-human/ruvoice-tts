@@ -229,6 +229,9 @@ class PronounceDialogTest : BookScreen() {
         press(1); assertEquals("креп+ость", field()); assertEquals(listOf(false, true), chips().map { it.isChecked }); heard().let { assertTrue(it, "креп+ость" in it) }
         press(1); assertEquals("крепость", field()); press(0); assertEquals("кр+епость", field())
         type("старая крепость"); press(0); assertEquals("слово под курсором", "старая кр+епость", field())
+        // удаление вперед курсора не двигает, а слово уже другое
+        main { a.pronouncing!!.dialog.findViewById<android.widget.EditText>(R.id.readAs)!!.run { setText("старый замок"); setSelection(7); text.delete(7, 8) } }
+        press(0); assertEquals("старый +амок", field()); type("старая крепость"); press(0)
         save(); waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "старая кр+епость" }
     }
 

@@ -70,7 +70,7 @@ import java.util.concurrent.Executors
 class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, private val place: Pronounce, private val edits: List<ParaEdit>, whole: Boolean, private val skips: List<SkipRule>,
                       pause: () -> Boolean, resume: () -> Unit, draft: Draft? = null, private val keep: (Draft?) -> Unit = {}, private val save: (Pronounce, Pronounce.Scope, String?, List<OtherForm>) -> Unit) {
     /** Выбор человека: слово, с которого открыли окно, фраза, гласные, поле замены, раздел и область. */
-    class Draft(val place: Pronounce, val edits: List<ParaEdit>, val phrase: Pronounce, val chosen: Map<Int, Int>, val text: String, val mode: Int, val scope: Int, val touched: Boolean)
+    class Draft(val place: Pronounce, val edits: List<ParaEdit>, val phrase: Pronounce, val chosen: Map<Int, Int>, val text: String, val cursor: Int, val mode: Int, val scope: Int, val touched: Boolean)
     /** Что действует в этом абзаце, правки всей книги уже на своих местах. */
     private val known = Pronounce.at(place.para, edits)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_pronounce, null) as ScrollView
@@ -146,15 +146,15 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         draft?.let { chosen.putAll(it.chosen) }
         remember(p); rebuild()
         val old = place.over(known); val before = old.here(known).firstOrNull()?.replacement
-        if (draft != null) { readAs.setText(draft.text); check(draft.mode); touched = draft.touched }
+        if (draft != null) { readAs.setText(draft.text); readAs.setSelection(draft.cursor.coerceIn(0, readAs.length())); check(draft.mode); touched = draft.touched }
         else show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
         mode.addOnButtonCheckedListener { _, id, on -> if (on) {
             // поля больше нет, а клавиатура закрывала бы раздел
             if (id != R.id.modeReplace) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
             picked()
         } }
-        readAs.doAfterTextChanged { picked() }
-        readAs.onCursorMoved = ::marks; marks()
+        readAs.doAfterTextChanged { picked(); marks() }   // удаление вперед курсора не двигает
+        readAs.onCursorMoved = { marks(); if (dialog.isShowing) keep() }; marks()
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         view.findViewById<View>(R.id.scopeBook).visibility = if (whole) View.VISIBLE else View.GONE
         if (draft != null) scopes.check(draft.scope) else if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
@@ -442,7 +442,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private fun unasked() { if (preview == null) asks++ }
     /** Человек выбрал сам. */
     private fun picked() { touched = true; pin(); unasked(); changed(); keep() }
-    private fun keep() = keep(Draft(place, edits, p, HashMap(chosen), readAs.text.toString(), mode.checkedButtonId, scopes.checkedRadioButtonId, touched))
+    private fun keep() = keep(Draft(place, edits, p, HashMap(chosen), readAs.text.toString(), readAs.selectionStart, mode.checkedButtonId, scopes.checkedRadioButtonId, touched))
 
     /** Окном занялись: верх остается там, где оно встало по центру, а совет, предупреждение и новые слова двигают только низ.
      * Не влезает или открыта клавиатура - выше его поднимает система, потом возвращает. */

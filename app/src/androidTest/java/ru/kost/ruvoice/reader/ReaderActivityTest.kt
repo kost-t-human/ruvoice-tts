@@ -489,6 +489,7 @@ class ReaderActivityTest : BookScreen() {
             r.tapBottom = TapBand.REST; r.tapCenter = TapCenter.TWICE; r.doubleTap = true; Thread.sleep(600)
             tap(0.5f); calm("одно касание"); tap(0.5f, 0.35f); tap(0.5f, 0.7f); calm("два в разных местах")
             tap(0.5f, 0.9f); tap(0.5f, 0.9f); calm("дважды, но внизу"); assertEquals(str(R.string.help_start_twice), said(R.string.help_middle))
+            tap(0.5f, 0.76f); tap(0.5f, 0.74f); calm("первое - на полосе, второе - выше нее"); Thread.sleep(300)
             tap(0.5f); tap(0.5f); waitFor("двумя") { now.playing }; Thread.sleep(600)
             tap(0.5f); tap(0.5f); waitFor("одним - пауза") { !now.playing }; calm("второе не пускает обратно")
         }
