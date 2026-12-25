@@ -693,7 +693,7 @@ object BelNormalizer {
         // «file.txt» — точка расширения словом, расширение без гласных — по буквам, как у русского fileExtRe
         step("latin") { FILE_EXT_RE.replace(it) { m -> " кропка " + m.groupValues[1].let { e -> if (e.none { c -> c in "aeiouy" }) e.uppercase() else e } } }
         step("latin") { Latin.translate(it, rules) }
-        step("latin") { GREEK_RE.replace(it) { m -> GREEK.getValue(m.value[0]) } }
+        step("latin") { GREEK_RE.replace(it) { m -> GREEK[m.value[0]] ?: m.value } }
         step("letter_digit", ::cyrCodes)              // до lowercase: код узнаём по заглавным
         step("spell_cyr", ::spellCyr)                 // «БДУ», «І. Шамякін» — тоже по заглавным
         step("spoons", ::spoons)                      // «2 ст. л.» — до lowercase: точка перед заглавной — конец фразы

@@ -687,7 +687,7 @@ object UkNormalizer {
         step("latin") { LATIN_PLUS_RE.replace(it, " + ") }
         step("latin") { FILE_EXT_RE.replace(it) { m -> " крапка " + m.groupValues[1].let { e -> if (e.none { c -> c in "aeiouy" }) e.uppercase() else e } } }
         step("latin") { UkLatin.translate(it, rules) }
-        step("latin") { GREEK_RE.replace(it) { m -> GREEK.getValue(m.value[0]) } }
+        step("latin") { GREEK_RE.replace(it) { m -> GREEK[m.value[0]] ?: m.value } }
         step("letter_digit", ::cyrCodes)              // до lowercase: код узнаём по заглавным
         step("spell_cyr", ::spellCyr)                 // «ЗСУ», «Т. Г. Шевченко» — тоже по заглавным
         // точка сокращения в конце предложения — после латиницы («5kg.» — уже «5 кг.»), но до lowercase
