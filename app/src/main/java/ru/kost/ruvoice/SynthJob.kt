@@ -349,11 +349,10 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val pre = if (screenReader || req.player || queue == null) null else queue.takePrefetch(req.callerUid, keyOf(reqText))?.also { it.owner = { gone() } }
             // Паузы после запятой и на тире — явная длительность самого знака в кадрах модели (Marks.frames);
             // ноль — как решит модель. Дефис/минус в пробелах Normalizer.punctuation уже свёл к «–».
-            val pauseFrames = HashMap<Int, Long>()
-            fun pause(ms: Int, vararg chars: Char) { if (ms > 0) for (c in chars) sym.symbolToId[c]?.let { pauseFrames[it] = Marks.frames(ms) } }
+            val pauseFrames = HashMap<Char, Long>()
+            fun pause(ms: Int, vararg chars: Char) { if (ms > 0) for (c in chars) if (c in sym.symbolToId) pauseFrames[c] = Marks.frames(ms) }
             pause(tone.commaMs, ',', *(if (rules.on("pause_semicolon")) charArrayOf(';', ':') else charArrayOf()))
             pause(tone.dashMs, '–', '—')
-            val dashFrames = if (tone.dashMs > 0) Marks.frames(tone.dashMs) else null   // тире, которое Stress.dashGlue сделал дефисом
             // Слова запроса для подсветки читаемого слова (rangeStart): ключ и смещения в тексте.
             // SSML-теги и маркеры заменяются пробелами той же длины, чтобы смещения не поехали.
             val srcText = reqText.let { if (rules.on("ssml") && Ssml.isSsml(it)) Ssml.blankTags(it) else it }
@@ -475,19 +474,15 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         val curPitch = pitch * pitchOf(seg)
                         val al = Marks.align(marks.words, spoken, seq.size, sym)
                         for (i in al.pitches.indices) al.pitches[i] *= curPitch
-                        if (segVoice.types) stress.dashHold(spoken, al.rates, segVoice.base)   // мерено только на v5_5_ru
+                        if (segVoice.types) stress.dashHold(forModel, al.rates, segVoice.base)   // мерено только на v5_5_ru
                         // У пака без types входа «тип предложения» нет вовсе (11 аргументов forward против 13):
                         // вопрос звучал бы утверждением, а «!» до модели не доходит. Контур высоты ставим по символам —
                         // только голосам не на русском: cis_ru звучит, как звучал.
                         // ponytail: сила 2 подобрана автором на слух; вынести в настройку, если после прослушивания попросят
                         if (!voice.types && voice.lang != "ru" && rules.on("intonation")) Intonation.apply(sentenceType, 2, al.pitches)
-                        // seq = sos + spoken + eos, индексы совпадают с durs напрямую.
-                        // seq[1] — первый символ сегмента: тире перед репликой («— Привет»), пауза там — тишина до слов.
-                        // Тире после знака («, —», «! —») — авторская ремарка, паузу уже дал сам знак.
-                        val symbDurs = (2 until seq.size).mapNotNull { i ->
-                            val fr = (if (segVoice.types && stress.gluedDash(spoken, i - 1)) dashFrames else pauseFrames[seq[i].toInt()]) ?: return@mapNotNull null
-                            if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
-                        }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
+                        // seq = sos + forModel + eos, индексы совпадают с durs напрямую; по spoken их брать нельзя: «кк» там ещё две буквы
+                        val symbDurs = stress.signPauses(forModel, pauseFrames) +
+                            (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(forModel)
                         val said = Marks.tokens(accented, sym); val segRate = rate * rateOf(seg)
                         SegOut.Model(tts.synthesize(seq, segVoice.id, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
                             live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { computed.addAndGet((it.size / segRate).toLong()); q.put(it) }) }), said)

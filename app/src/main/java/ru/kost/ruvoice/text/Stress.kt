@@ -545,14 +545,25 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         }
     }
 
-    /** Слово из одной гласной перед тире: «Я – говорит» → «Я- говорит». Перед « –» модель отдаёт гласной 1–7 кадров, а в начале
+    /** Слово из одной гласной перед тире: «Я – говорит» → «Я- – говорит». Перед « –» модель отдаёт гласной 1–7 кадров, а в начале
      * фразы почти всё забирает знак ударения («+» 23, «я» 1), и слово то пропадало, то при растягивании темпом звучало «яяя»
-     * на 1–3,5 с (жалоба 25.12.2026). С дефисом вплотную она сама даёт 5–12 кадров; по GigaAM «я» слышно в 20 фразах из 20
-     * (4 фразы × 5 голосов v5_5). Подсказано пользователем на слух. Паузу тире этому дефису ставит [gluedDash]. */
-    fun dashGlue(accented: String) = dashOneRe.replace(accented, "$1-")
-    /** Дефис на месте [i] поставил [dashGlue]: за словом из одной гласной и не внутри слова. */
-    fun gluedDash(spoken: String, i: Int) = spoken[i] == '-' && spoken.getOrNull(i + 1)?.isLetter() != true && spoken.getOrNull(i + 1) != '+' &&
-        dashGluedRe.containsMatchIn(spoken.substring(maxOf(0, i - 3), i))
+     * на 1–3,5 с (жалоба 25.12.2026). С дефисом вплотную (подсказал пользователь) она сама даёт 5–16; по GigaAM слово слышно
+     * в 54 фразах из 55 (11 фраз × 5 голосов v5_5). Тире остаётся: пауза на самом дефисе тянет хвост гласной и рвёт его, слышно
+     * хлопок (у aidar −25 дБ против −41). */
+    fun dashGlue(accented: String) = dashOneRe.replace(accented, "$1- $2")
+
+    /** Паузы знаков: индекс seq (место в [text], который уходит модели, + 1) → кадры из [frames].
+     * Первый символ сегмента мимо: тире перед репликой («— Привет»), пауза там — тишина до слов.
+     * Тире после знака («, —», «! —») — авторская ремарка, паузу уже дал сам знак; дефис от [dashGlue] паузы не даёт. */
+    fun signPauses(text: String, frames: Map<Char, Long>): Map<Long, Long> {
+        val out = HashMap<Long, Long>()
+        for (i in 1 until text.length) {
+            val fr = frames[text[i]] ?: continue
+            if (text[i] in "–—" && text.substring(0, i).trimEnd().lastOrNull()?.let { it != '-' && it in Marks.PUNCT } == true) continue
+            out[(i + 1).toLong()] = fr
+        }
+        return out
+    }
 
     /** «СКС и сетей» → «эскаэсы сетей» (жалоба 21.12.2026): «с» + «и» на стыке слов звучит как [сы], у baya и eugene «и»
      * пропадает совсем. Растягивать «и» бесполезно — длиннее «ы». Пробел между буквой «эс» и «и» — 10 кадров тишины
@@ -809,8 +820,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         private val vowelOnlyRe = Regex("^([^\\p{L}]*\\+?)([аиоуыэі])(?=(?:\\.\\.|[!?…])[^\\p{L}]*$)", RegexOption.IGNORE_CASE)
         /** «пишут см+и.»: то же на конце куска после других слов — только для «СМИ» (жалоба «И глотается», 30.09.2026). */
         private val smiEndRe = Regex("(?<![\\p{L}+])(см\\+)(и)(?=[.!?…][^\\p{L}]*$)", RegexOption.IGNORE_CASE)
-        private val dashOneRe = Regex("(?<![\\p{L}+-])(\\+?[аеёиоуыэюя]) [–—]", RegexOption.IGNORE_CASE)
-        private val dashGluedRe = Regex("(?<![\\p{L}+-])\\+?[аеёиоуыэюя]$", RegexOption.IGNORE_CASE)
+        private val dashOneRe = Regex("(?<![\\p{L}+-])(\\+?[аеёиоуыэюя]) ([–—])", RegexOption.IGNORE_CASE)
         private val yaStartRe = Regex("^\\+я(?!\\p{L})", RegexOption.IGNORE_CASE)
         private val esIRe = Regex("(?<![\\p{L}+])\\+?эс \\+?и(?![\\p{L}])", RegexOption.IGNORE_CASE)
         private val clusterStartRe = Regex("^[бвгджзйклмнпрстфхцчшщ] ?[бвгджзйклмнпрстфхцчшщ]", RegexOption.IGNORE_CASE)

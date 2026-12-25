@@ -668,6 +668,30 @@ class SynthJobDeviceTest {
         assertTrue("слова автора после реплики другие", loud(base.size - tail, base.size) > quarter)
     }
 
+    /** «Я – то есть брильянтщик» (жалоба 25.12.2026): «Я» слышно, оно не тянется, пауза на тире - по настройке. */
+    @Test fun oneVowelBeforeDash() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); SynthJob.toModel = { sent += it }
+        val prefs = Prefs(ctx).apply { sampleRate = 24000 }
+        fun pcm(dash: Int): ShortArray {
+            prefs.dashPauseMs = dash; sent.clear()
+            return pcmOf(SynthRequest("Я – то есть брильянтщик говорит.", null, null, 100, 100, Process.myUid(), null, player = true, rateOverride = 1f))
+        }
+        try {
+            for (v in listOf("aidar", "baya", "kseniya", "eugene", "xenia")) {
+                prefs.voice = v
+                val a = pcm(400)
+                assertTrue("$v: $sent", sent.single().contains("+я- – ", true))
+                // громкость по 5 мс: первый звучащий кусок - «Я», за ним пауза тире
+                val loud = a.toList().chunked(120) { c -> c.maxOf { Math.abs(it.toInt()) } > 600 }
+                val from = loud.indexOf(true); var to = from; while (to < loud.size && loud.subList(to, minOf(loud.size, to + 20)).any { it }) to++
+                val ms = (to - from) * 5
+                android.util.Log.i("RuVoiceTest", "Я перед тире: $v $ms мс, всего ${a.size / 24} мс")
+                assertTrue("$v: «Я» $ms мс", ms in 80..450)
+                assertTrue("$v: пауза на тире не по настройке", a.size - pcm(100).size in 24 * 200..24 * 400)
+            }
+        } finally { SynthJob.toModel = null }
+    }
+
     /** Пока задача плеера держит модели (hold), выгрузка по простою ничего не делает; после unhold выгружает. */
     @Test fun holdBlocksIdleRelease() {
         val m = SileroModels(ctx)

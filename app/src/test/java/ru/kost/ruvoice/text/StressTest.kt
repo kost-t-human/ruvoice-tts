@@ -456,18 +456,28 @@ class StressTest {
         assertEquals("пахн+уло п+отомъ, пот+ом", s.apply("пахн+уло п+отомъ, потом"))
     }
 
-    /** «Я – то есть брильянтщик» (жалоба 25.12.2026): тире после слова из одной гласной уходит модели дефисом вплотную, пауза его. */
+    /** «Я – то есть брильянтщик» (жалоба 25.12.2026): слову из одной гласной перед тире — дефис вплотную, пауза на тире. */
     @Test fun dashGluesToOneVowel() {
         val s = Stress(d, firstVowel)
-        assertEquals("+я- т+о есть", s.dashGlue("+я – т+о есть"))
-        assertEquals("н+е +я- он+и.", s.dashGlue("н+е +я – он+и."))
-        assertEquals("– И- вперёд, т+ы и- +я-", s.dashGlue("– И – вперёд, т+ы и – +я –"))
+        assertEquals("+я- – т+о есть", s.dashGlue("+я – т+о есть"))
+        assertEquals("н+е +я- – он+и.", s.dashGlue("н+е +я – он+и."))
+        assertEquals("– И- – вперёд, т+ы и- – +я- –", s.dashGlue("– И – вперёд, т+ы и – +я –"))
         for (same in listOf("мо+я – тво+я", "он+а – +это", "+я, – сказ+ал", "кт+о-то – +я", "«+я» – сл+ово", "5 – 2")) assertEquals(same, s.dashGlue(same))
-        fun paused(t: String) = t.indices.filter { s.gluedDash(t, it) }
-        assertEquals(listOf(2), paused("+я- т+о есть"))
-        assertEquals(listOf(4), paused("– +я- т+о есть"))
-        assertEquals(listOf(5, 9), paused("д+а и- +я-"))
-        assertEquals(emptyList<Int>(), paused("кт+о-то, +а-та-та, мо+я- тво+я, и-и"))
+    }
+
+    /** Паузы знаков — места в тексте модели (в seq они на 1 дальше). */
+    @Test fun signPausesInModelText() {
+        val s = Stress(d, firstVowel)
+        fun paused(t: String) = s.signPauses(t, mapOf('–' to 22L, ',' to 14L)).keys.map { it.toInt() - 1 }.sorted()
+        assertEquals(emptyList<Int>(), paused("прив+ет."))
+        assertEquals(emptyList<Int>(), paused("– прив+ет"))   // тире в начале — не пауза
+        assertEquals(listOf(4), paused("+я- – т+о есть"))
+        assertEquals(listOf(3), paused("д+а, – сказ+ал"))   // тире после знака молчит, пауза у запятой
+        assertEquals(emptyList<Int>(), paused("кт+о-то +а-та-та"))
+        assertEquals(emptyMap<Long, Long>(), s.signPauses("+я- – т+о", emptyMap()))   // паузы выключены
+        // «кк» модель получает одной буквой: места знаков — в её тексте
+        val m = s.forModel(s.dashGlue("хокк+ей и – +он"))
+        assertEquals("хок+ей и- – +он", m); assertEquals(listOf(10), paused(m))
     }
 
     /** Последний слог перед тире посреди фразы медленнее (жалоба 21.12.2026); индексы rates — seq = sos + spoken + eos. */
