@@ -59,6 +59,17 @@ class BookFilesDeviceTest {
         }
     }
 
+    /** По uri лежит недокачанный файл той же книги: целая копия остается. Обрезок длиннее прежнего обрезка его заменяет. */
+    @Test fun cutFileKeepsWholeCopy() {
+        val all = book("Книга А", (1..400).joinToString("</p><p>") { "Абзац $it, длинный и ничем не занятый." }).toByteArray()
+        fun put(n: Int): Uri { src.parentFile!!.mkdirs(); src.writeBytes(all.copyOf(n)); return uri() }
+        val short = BookFiles.load(ctx, put(all.size / 3), null); assertTrue(short.damaged)
+        val longer = BookFiles.load(ctx, put(all.size / 2), null); assertTrue(longer.doc.length > short.doc.length)
+        val whole = BookFiles.load(ctx, put(all.size), null); assertFalse(whole.damaged)
+        for (again in 0..1) assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, put(all.size / 2), null) } as ru.kost.ruvoice.book.BookError).reason)   // второй раз обрезок уже в кэше
+        assertArrayEquals(all, File(whole.uri.path!!).readBytes()); assertEquals(whole.doc.length, BookFiles.load(ctx, whole.uri, "Книга А").doc.length)
+    }
+
     /** Провайдер на втором открытии отдает уже другой файл: хеш, разбор и копия все равно от одного содержимого. */
     @Test fun hashAndParseFromOneSnapshot() {
         Assume.assumeTrue(Build.VERSION.SDK_INT >= 29)
