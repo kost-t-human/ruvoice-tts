@@ -16,8 +16,8 @@ android {
         applicationId = "ru.kost.ruvoice"
         minSdk = 23
         targetSdk = 35
-        versionCode = 10202   // 10201 была 1.2.0-rc1: по номеру обновляются магазины и сбрасывается кэш готовых фраз
-        versionName = "1.2.0"
+        versionCode = 10203   // 10201 была 1.2.0-rc1: по номеру обновляются магазины и сбрасывается кэш готовых фраз
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
