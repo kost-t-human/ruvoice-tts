@@ -693,10 +693,14 @@ object Normalizer {
     private val dateEdgeAheadRe = Regex("""^\s*[-–—]\s*$DATE_EDGE(?![\d:]|[.,]\d)""")
     private val dateEdgeBehindRe = Regex("""(?<![\d.,:])$DATE_EDGE\s*[-–—]\s*$""")
     private val moreAheadRe = Regex("""^(?::\d|\s+(?:больше|меньше|выше|ниже|раза?)(?!\p{L}))""")
+    // Рядом время или день недели — тоже дата: «Концерт 12.5 в 19:00», «20.9, среда», «во вторник, 12.5».
+    private const val WEEKDAY = """(?:понедельник|вторник|сред[ауы]|четверг|пятниц[ауы]|суббот[ауы]|воскресенье)"""
+    private val timeOrDayAheadRe = Regex("""^(?:\s+в\s+\d{1,2}[:.]\d{2}(?!\d)|\s*[,(]?\s*$WEEKDAY(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    private val dayBehindRe = Regex("""(?<!\p{L})$WEEKDAY\s*[,(]?\s*$""", RegexOption.IGNORE_CASE)
     private fun shortMonthIsDate(before: String, after: String): Boolean {
         val edge = dateEdgeAheadRe.find(after)
         val rest = after.substring(edge?.value?.length ?: 0)
-        return (edge != null || dateEdgeBehindRe.containsMatchIn(before) ||
+        return (edge != null || dateEdgeBehindRe.containsMatchIn(before) || timeOrDayAheadRe.containsMatchIn(after) || dayBehindRe.containsMatchIn(before) ||
             datePrepRe.containsMatchIn(before) && !changeNaBehindRe.containsMatchIn(before)) &&
             !moreAheadRe.containsMatchIn(rest) && !dateTailUnitRe.containsMatchIn(rest) && !percentAheadRe.containsMatchIn(rest) &&
             !scaleAheadRe.containsMatchIn(rest) && !countedNounAhead(rest) && !measuredNounAhead(rest)
@@ -4395,7 +4399,7 @@ object Normalizer {
     // заголовок с предлогом, «5 А класса точности», «16 А класса С», «розетка 10 А класса защиты I» — ток: классов в школе 12.
     private val classForms = mapOf("класс" to Case.NOM, "класса" to Case.GEN, "классу" to Case.DAT, "классом" to Case.INS, "классе" to Case.PRE,
         "классы" to Case.NOM, "классов" to Case.GEN, "классам" to Case.DAT, "классами" to Case.INS, "классах" to Case.PRE)
-    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:точн|защит\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?![\p{L}.]|-[А-ЯЁ]|\s+(?:и\s+(?:[IVX]+|\d)\s+)?(?:четверт|полугоди|триместр|семестр)))))""")
+    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:точн|защит\p{L}*\s+[0IVX]|["«]?(?:[Пп]ремиум|[Лл]юкс|[Ээ]коном)(?!\p{L})|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?!\p{L}|\.(?!\s*$)|-[А-ЯЁ]|\s+(?:и\s+(?:[IVX]+|\d)\s+)?(?:четверт|полугоди|триместр|семестр)))))""")
     private fun schoolClasses(text: String) = classNumRe.replace(text) { m ->
         val case = classForms[m.groupValues[3]]
         if (case == null || headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.value
