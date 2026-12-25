@@ -730,7 +730,7 @@ object Normalizer {
     // Месяцы в дореформенном написании после числа: «2 Маия», «3 іюля», «5 Генваря»
     private val oldMonthRe = Regex("""(?<=\d\s)(маия|іюня|іюля|генваря|сентебря|октебря)(?![\p{L}])""", RegexOption.IGNORE_CASE)
     private val oldMonths = mapOf("маия" to "мая", "іюня" to "июня", "іюля" to "июля", "генваря" to "января", "сентебря" to "сентября", "октебря" to "октября")
-    private val scoreEdgeRe = Regex("""(?<!\p{L})сч[её]т\s*:?\s*(?:\d+[.,]\d+\s*[-–—]\s*)?$""", RegexOption.IGNORE_CASE)
+    private val scoreEdgeRe = Regex("""(?<!\p{L})сч[её]т\s*:?\s*(?:\d+[.,]\d\s*[-–—]\s*)?$""", RegexOption.IGNORE_CASE)
     private val fractionEdgeBehindRe = Regex("""(?<![\d.,:])\d{1,3}\.(\d\d)\s*[-–—]\s*$""")
     // «с 28.5 по 3.6»: первый край — дата, второй тоже
     private val spanDateRe = Regex("""((?<!\p{L})с(?:о)?\s+(?:1[3-9]|2\d|3[01])\.(?:1[0-2]|0?[1-9])\s+по\s+)([1-9])\.([1-9])(?!\d|[.,:]\d)""", RegexOption.IGNORE_CASE)
@@ -798,7 +798,7 @@ object Normalizer {
             // property-инициализатор — к моменту вызова объект полностью сконструирован.
             val after = shortYear.substring(m.range.last + 1)
             if (mo.length < 2 && !shortMonthIsDate(before, after)) return@replace m.value
-            if (scoreEdgeRe.containsMatchIn(before)) return@replace m.value
+            if (mo.length < 2 && scoreEdgeRe.containsMatchIn(before)) return@replace m.value
             // «норма 4.00-5.10»: другой край датой быть не может
             if (fractionEdgeBehindRe.find(before)?.let { it.groupValues[1].toInt() !in 1..12 } == true) return@replace m.value
             if (dateTailUnitRe.containsMatchIn(after)) return@replace m.value
@@ -1696,7 +1696,7 @@ object Normalizer {
     private val articlePartRe = Regex("""((?<![\p{L}])(?:(?:ст|п|т|кн|гл|разд)\.|(?:стать(?:[яиею]|[её]й|ям|ях)|(?:глав|книг)(?:[аеуиы]|ой|ам|ах)|(?:том|раздел|пункт)(?:[ауеы]|ом|ов|ам|ах)?)(?!\p{L}))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*ч\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""", RegexOption.IGNORE_CASE)
     // «ст. 105 ч. 2, 162 ч. 3» — у следующих статей метки нет
     private val nextArticlePartRe = Regex("""(, часть \d+\s*(?:[,;]|\s[иИ](?=\s))\s*\d+(?:[.$SEC_DOT]\d+)*)\s*[чЧ]\.\s*(?=\d+(?!\d|\s*(?:мин|м\.)))""")
-    private val partAndArticleRe = Regex("""((?<!\p{L})част(?:ь|и|ью|ям|ях)\s+\d+\s+и\s+\d{2,3}\s+)ч\.\s*(?=\d)""", RegexOption.IGNORE_CASE)   // «ч. 3 и 163 ч. 2»
+    private val partAndArticleRe = Regex("""((?<!\p{L})част(?:ь|и|ью|ям|ях)\s+\d+\s+и\s+\d{2,3}\s+)ч\.\s*(?=\d+(?!\d|\s*мин))""", RegexOption.IGNORE_CASE)   // «ч. 3 и 163 ч. 2»
     private fun articleParts(text: String): String {
         var s = articlePartRe.replace(partAndArticleRe.replace(text, "$1часть "), "$1, часть ")
         while (true) { val next = nextArticlePartRe.replace(s, "$1, часть "); if (next == s) return s; s = next }
@@ -1818,7 +1818,7 @@ object Normalizer {
     }
     // text — уже с раскрытыми секундами и слитыми дробями: правила ниже смотрят вокруг числа по индексам этой строки
     // «магнитное поле 1,5 Т», «МРТ 3 Т» — тесла; «томограф весом 3 Т» — тонны
-    private val teslaRe = Regex("""((?<!\p{L})(?:магнитн\p{L}+\s+(?:пол|индукц)|индукци|МРТ|томограф)\p{L}*(?![^.!?;\d]{0,25}(?:вес|масс))[^.!?;\d]{0,25}\d+(?:[.,]\d+)?\s?)(?-i:Т)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
+    private val teslaRe = Regex("""((?<!\p{L})(?:магнитн\p{L}+\s+(?:пол|индукц)|индукци|МРТ|томограф)\p{L}*(?![^.!?;\d]{0,25}(?:вес|масс))(?![^.!?;\d]{0,25}(?:машин|фундамент|кран|груз))[^.!?;\d]{0,25}(?:\d|1[0-5])(?:[.,]\d+)?\s?)(?-i:Т)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
     private fun units(source: String) = unitSepSpaceRe.replace(seconds(articleParts(teslaRe.replace(source, "$1Тл")))) { m ->
         val (left, sep, right) = m.destructured
         if (sep.isNotEmpty()) return@replace if (unitOf(left + sep + right) != null) left + sep + right else m.value
@@ -3085,7 +3085,7 @@ object Normalizer {
     // «Совет из глав 15 департаментов» — главы людей: после «глав» номер бывает только парой
     private val headsOfRe = Regex("""(?<!\p{L})(?<!\d\s)(глав\s+)(\d{1,3})(?=\s)""", RegexOption.IGNORE_CASE)
     // «В книге 3 главы.» — столько глав, «в книге 3 главы 5» — нет
-    private val hasChaptersRe = Regex("""(?<!\p{L})(?:в|во)\s+(?:книге|романе|повести|части|томе)\s+[234](?=\s+(?:главы|части|раздела|тома)\s*(?:$|[.,;:!?]|и\s|с\s|по\s|о\s))""", RegexOption.IGNORE_CASE)
+    private val hasChaptersRe = Regex("""(?<!\p{L})(?:в|во)\s+(?:книге|романе|повести|томе)\s+[234](?=\s+(?:главы|части|раздела|тома)\s*(?:$|[.;:!?]|,(?!\s+котор)|и\s|с\s|по\s|о\s))""", RegexOption.IGNORE_CASE)
     private val chapterFemRe = Regex("""^\s+(?:глав|част)""", RegexOption.IGNORE_CASE)
     private val timeCountRe = Regex("""^\s+(?:лет|дней|часов|минут|месяцев|недель|раз)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val headOfRe = Regex("""(?<!\p{L})во главе$|[ая](?:х|ми?)$""", RegexOption.IGNORE_CASE)
@@ -3095,14 +3095,14 @@ object Normalizer {
         val noun = adjAheadRe.replaceFirst(rest, "")
         return (n >= 50 || headOfRe.containsMatchIn(upToNoun) || noun == rest && (n % 10 !in 1..4 || n in 11..14)) && countedNounAhead(noun)
     }
-    private fun chapterOrdinals(source: String): String { val text = headsOfRe.replace(chapterListRe.replace(source) { m ->
+    private fun chapterOrdinals(source: String): String { val text = chapterListRe.replace(source) { m ->
         val noun = m.groupValues[1].lowercase()
         val stem = romanNounGender.keys.firstOrNull { noun.startsWith(it) } ?: return@replace m.value
         val sfx = ordSuffixByCase.getValue(romanNounGender.getValue(stem))[(romanNounCase(noun, plural = false) ?: return@replace m.value).ordinal]
         m.groupValues[1] + m.groupValues[2] + oneToThreeRe.replace(m.groupValues[3]) { ordinal(it.value.toLong(), sfx) }
-    }) { m -> val rest = source.substringAfter(m.value, "")
+    }.let { listed -> headsOfRe.replace(listed) { m -> val rest = listed.substring(m.range.last + 1)
         if (countedNounAhead(adjAheadRe.replaceFirst(rest, "")) && !timeCountRe.containsMatchIn(rest)) m.groupValues[1] + Declension.cardinal(m.groupValues[2].toLong(), Case.GEN) else m.value
-    }.let { hasChaptersRe.replace(it) { m -> m.value.dropLast(1) + if (chapterFemRe.containsMatchIn(it.substring(m.range.last + 1)) && m.value.last() == '2') "две" else cardinal(m.value.last().digitToInt().toLong()) } }
+    } }.let { hasChaptersRe.replace(it) { m -> m.value.dropLast(1) + if (chapterFemRe.containsMatchIn(it.substring(m.range.last + 1)) && m.value.last() == '2') "две" else cardinal(m.value.last().digitToInt().toLong()) } }
         val t = chapterRangeRe.replace(chapterBefore(text)) { m ->
         val (noun, a, b) = m.destructured
         val stem = romanNounGender.keys.firstOrNull { noun.lowercase().startsWith(it) } ?: return@replace m.value
@@ -3173,18 +3173,22 @@ object Normalizer {
     // «в/на/о/при + существительное» («в школе 2 класса») и не после глагола или предлога («открыли 2 класса»).
     private val ordNounGender = mapOf("класса" to 'm', "разряда" to 'm', "ранга" to 'm', "уровня" to 'm', "сорта" to 'm',
         "курса" to 'm', "созыва" to 'm', "этапа" to 'm', "категории" to 'f', "степени" to 'f', "группы" to 'f', "очереди" to 'f', "тура" to 'm',
-        "главы" to 'f', "этажа" to 'm', "раунда" to 'm', "сезона" to 'm')
+        "главы" to 'f', "этажа" to 'm', "раунда" to 'm', "сезона" to 'm', "квартала" to 'm', "размера" to 'm', "стадии" to 'f')
     private val ordNounRe = Regex("""(?<![\p{L}\d.,:/‐-—-])(\d{1,3})\s+(${ordNounGender.keys.joinToString("|")})(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
     private val prevWordsRe = Regex("""(?:(\p{L}+)\s+)?(\p{L}+)\s+$""")
     private val locPreps = setOf("в", "во", "на", "о", "об", "при")
     private val partOfRe = Regex("(?:начал|конц|середин)е", RegexOption.IGNORE_CASE)   // «в конце 3 главы»
     // «окна 3 этажа», «финал 2 сезона» — номер; «отыграл в составе 4 сезона», «роман 3 главы» — счёт
-    private val countedPlaces = setOf("главы", "этажа", "раунда", "сезона", "тура")
-    private val placeOfRe = Regex("(?:начал|кон(?:ец|ц)|середин|окончан|заверш|финал|премьер|сери|эпизод|выпуск|матч|игр|итог|результат|жител|жильц|окн|окон|балкон|лестни|коридор|потол|пол|площадк|квартир|" +
-        "помещени|комнат|победител|участни|геро|автор|назван|текст|содержан|тренер|ведущ|съ[её]мк|трейлер|страниц|чтени|открыти)\\p{L}{0,4}", RegexOption.IGNORE_CASE)
+    private val countedPlaces = setOf("главы", "этажа", "раунда", "сезона", "тура", "квартала", "размера")
+    private val outOfRe = Regex("""(?<!\p{L})из\s+$""", RegexOption.IGNORE_CASE)   // «сериал из 1 сезона»
+    private val inRowRe = Regex("""^\s+подряд(?!\p{L})""", RegexOption.IGNORE_CASE)
+    private val placeOfRe = Regex("(?:начал|кон(?:ец|ц)|середин|окончан|заверш|финал|премьер|сери(?!ал)|эпизод|выпуск|матч|итог|результат|показател|отч[её]т|доход|прибыл|жител|жильц|окн|окон|балкон|коридор|потол|площадк|квартир|" +
+        "помещени|комнат|победител|участни|геро|назван|текст|содержан|съ[её]мк|трейлер|страниц|открыти|обув|кроссовк|туфл|ботин|сапог|одежд|плать|брюк|джинс|перчат|мяч)\\p{L}{0,4}|игр[аыеу]|пол(?:[аыуе]|ом)?", RegexOption.IGNORE_CASE)
     private fun ordNouns(text: String) = ordNounRe.replace(text) { m ->
         val n = m.groupValues[1].toLong()
+        if (n == 1L && m.groupValues[2].lowercase() in countedPlaces && outOfRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 10), m.range.first))) return@replace m.value
         if (n % 10 in 2..4 && n % 100 !in 12..14) {
+            if (inRowRe.containsMatchIn(text.substring(m.range.last + 1))) return@replace m.value
             val morph = morph ?: return@replace m.value
             val pw = prevWordsRe.find(text.substring(maxOf(0, m.range.first - 60), m.range.first)) ?: return@replace m.value
             val t = morph.tags(pw.groupValues[2].lowercase())
@@ -3197,21 +3201,62 @@ object Normalizer {
     // 11c-2. «в 5 классе», «на 3 этаж», «2 место», «к 7 главе»: слово в единственном числе после числа больше одного — номер, а не
     // счёт (было «в пять классе», «занял два место»). Косвенный падеж — по предлогу перед числом и таблице; именительный — только
     // у слов из списка: «5 килограмм» и «2 помидор» пишут и вместо родительного. На 1 («на 1 этаже», «в 21 регионе») решает слово.
-    private const val PLACE = "класс|этаж|место|курс|день|раунд|тайм|сезон|выпуск|эпизод|серия|палата|подъезд|кабинет|вагон|разряд|уровень|ряд|месяц|урок|матч|параграф|абзац|" +
+    private const val PLACE = "класс|этаж|место|курс|день|раунд|тайм|сезон|выпуск|эпизод|серия|палата|подъезд|кабинет|вагон|разряд|уровень|ряд|месяц|урок|матч|параграф|абзац|строчку|позицию|" +
         "канал|номер|автобус|троллейбус|трамвай|маршрут|билет|вариант|отдел|корпус|цех|размер|отряд|взвод|рота|батальон|полк|дивизия|бригада|армия|группа|категория|степень|" +
         "квартал|период|сет|заезд|этап|фаза|строка|страница|минута|неделя|четверть|поколение|гол|съезд|созыв|участок|число|школа|тур|круг|" +
-        "главу|книгу|серию|палату|роту|дивизию|бригаду|армию|группу|категорию|фазу|строку|страницу|минуту|неделю|школу"
+        "главу|серию|палату|роту|дивизию|бригаду|армию|группу|категорию|фазу|строку|страницу|минуту|неделю"
     private val placeRe = Regex("""(?<![\p{L}\d.,:/№–—-])(?<!\d[ \u00A0\u202F])(\d{1,3})\s+($PLACE)(?![\p{L}\d-])""", RegexOption.IGNORE_CASE)
-    private val oneFirstRe = Regex("""этаж|класс|подъезд|квартал""", RegexOption.IGNORE_CASE)
-    private val oneCountBehindRe = Regex("""(?<!\p{L})(?:в|один|всего|только|ещё|еще|лишь|плюс|минус)\s+$""", RegexOption.IGNORE_CASE)
-    private val takesPlaceBehindRe = Regex("""(?<!\p{L})(?:за|(?:зан|завоев|получ|взял|присужд|присуд|подел)\p{L}*)\s+$""", RegexOption.IGNORE_CASE)
+    // «1 этаж: магазины», «поднялся на 1 этаж», «поступил на 1 курс»; «в здании 1 этаж», «дом: 1 этаж, 100 метров» — счёт
+    private val oneFirstRe = Regex("""этаж|класс|подъезд|курс""", RegexOption.IGNORE_CASE)
+    private val oneTitleAheadRe = Regex("""^\s*(?:[:–—]|-\s|\.?\s*$)""")
+    private val nextPlaceRe = Regex("""^(,|\s*[;–—-][^.!?]{0,40}?)?\s+\d{1,3}\s+($PLACE)(?!\p{L})""", RegexOption.IGNORE_CASE)   // «1 место, 2 место», «1 сезон 5 серия»; «1 этаж, 9 подъезд»
+    private val oneToRe = Regex("""(?<!\p{L})на\s+$|(?<!\p{L})(?:за|о)?кончил\p{L}*\s+$""", RegexOption.IGNORE_CASE)
+    private val toClassRe = Regex("""(?<!\p{L})(?:(?:по|при|пере|за)?(?:ш[её]?л|йд|йт|хо[дж]|вод|в[её]л|вел|вед)|поступ|запис|набор|при[её]м|зачисл|снова|опять)\p{L}*\s+в\s+$""", RegexOption.IGNORE_CASE)   // «пошёл в 1 класс»
+    private val takesPlaceBehindRe = Regex("""(?<!\p{L})(?<!(?:плат\p{L}{1,2}|цен\p{L})\s)(?:за|(?:зан|завоев|получ|взял|присужд|присуд|подел)\p{L}*|(?:выш|выйт|подн|вырв|постав)\p{L}*\s+на)\s+$""", RegexOption.IGNORE_CASE)
+    private val seatAheadRe = Regex("""^\s+(?:багаж\p{L}*|у\s+окна|в\s+(?:поезде|автобусе|вагоне|общежитии|самол[её]те|зале|гостинице)|на\s+(?:парковке|стоянке))(?!\p{L})""", RegexOption.IGNORE_CASE)
+    // После «к, с, до, после, у» именительному не место («к 10 группа вернулась» — час), женскому — ни после какого предлога.
+    // Час и событие: «в 10 матч», «в 7 автобус»; «в 5 класс», «на 3 этаж» — номер
+    private val prepEndRe = Regex("""(?<!\p{L})(в|во|на|за|через|под|про|по|к|ко|с|со|до|после|от|у|из|без|для|около|о|об|при|над|перед|между)\s+$""", RegexOption.IGNORE_CASE)
+    private val priced = setOf("билет", "номер", "размер")
+    private val intoPreps = setOf("в", "во", "на", "за", "через", "под", "про", "по")
+    private val timedRe = Regex("""матч|урок|автобус|троллейбус|трамвай|выпуск|эпизод|участок|круг|номер|заезд|тур|раунд|тайм|сезон|период|сет|этап|съезд|билет|маршрут|гол|курс|канал|день|месяц|место|число|серию|школу|страницу|минуту""", RegexOption.IGNORE_CASE)
     // «Урок 5 день 2», «дом 5 подъезд 3» — число при слове слева; «2 сезон 5 серия» — нет
-    private val labelBehindRe = Regex("""(?<!\d\s)(?<!\d-\p{L}{1,3}\s)(?<!\p{L})(?:$PLACE|глав[аеуы]|част[ьи]|том|книг[аеуи]|раздел|пункт|шаг|лот|дом[ае]?|д\.|квартир[аеуы]|кв\.|строение|стр\.|серии|дня|номер[ае]?)\s+$""", RegexOption.IGNORE_CASE)
-    private val labelAheadRe = Regex("""^\s+\d+(?!\d|\s+(?:$PLACE)(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    private val labelBehindRe = Regex("""(?<!\d\s)(?<!\d-\p{L}{1,3}\s)(?<!\p{L})(?:$PLACE|глав[аеуы]|част[ьи]|том|книг[аеуи]|раздел|пункт|шаг|лот|дом[ае]?|д\.|квартир[аеуы]|кв\.|строение|стр\.|серии|дня|номер[ае]?|""" +
+        """офис\p{L}?|аудитори\p{L}|комнат\p{L}|поезд|рейс|стать[яией]|ст\.|таблиц\p{L}|рисун\p{L}+|задач\p{L}|задани\p{L}|упражнени\p{L}|блок|сектор|цена|рост|[A-Za-z]{2,}|ауд\.|(?:улиц\p{L}|проспект\p{L}?|переул\p{L}{2,3})\s[^\d.;:]{2,40})\s+$""", RegexOption.IGNORE_CASE)
+    private val nameBehindRe = Regex("""[^\s.!?…]["»”)]?\s+\p{Lu}\p{L}+,?\s+$""")   // «Гагарина 5 подъезд», «Россия 24 канал»; «Иванов, 2 место» — место
+    private val nameFirstRe = Regex("""^\s*\p{Lu}\p{L}{4,},?\s+$""")   // «Ленина 15 корпус А»; «Наш 5 корпус» — номер
+    private val nameNumberRe = Regex("""корпус|подъезд|этаж|номер|размер|вагон|канал|кабинет|строка""", RegexOption.IGNORE_CASE)
+    // «3 квартал 2023 года», «2 тур 15 мая», «1 место 50 тысяч» — дальше не номер при слове
+    private val labelAheadRe = Regex("""^\s+\d{1,3}(?!\d|\s+(?:$PLACE|$monthGenAlt|тыс\p{L}*|млн|миллион\p{L}*|руб\p{L}*|очк\p{L}*|балл\p{L}*|час\p{L}*|минут\p{L}?|метр\p{L}*|км|процент\p{L}*|человек)(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private val placeObliqueRe = Regex("""(?<!\p{L})(в|во|на|о|об|при|к|ко|по|за|над|под|перед|с|со|между|из|от|до|у|около|после|без|для)(\s+)(\d{1,3}(?:(?:\s*,\s+|\s+(?:и|или)\s+|\s?[-–]\s?)\d{1,3}){0,4})(\s+)(?-i:([а-яё]{2,}|[А-ЯЁ]{3,}))(?![\p{L}\d-])""", RegexOption.IGNORE_CASE)
+    // Слово любое нельзя: число перед ним бывает часом, возрастом, ценой — «в 6 еду на работу», «до 8 дождя не было», «на 4 химию»
+    private val boughtRe = Regex("""(?:квартир|школ|книг|станци)[ую]""", RegexOption.IGNORE_CASE)   // «в 25 квартиру купил», «за 500 книгу»
+    private val placeWordsRe = Regex("""(?:класс|этаж|курс|тур|раунд|тайм|сезон|выпуск|эпизод|подъезд|кабинет|вагон|разряд|месяц|матч|параграф|абзац|автобус|троллейбус|маршрут|билет|вариант|корпус|цех|размер|отряд|взвод|батальон|полк|квартал|""" +
+        """период|сет|заезд|этап|съезд|созыв|круг|вопрос|пункт|подпункт|регион|километр|метр|выход|дом|канал|отдел|номер|микрорайон|том|уровн|ряд|трамва|урок|участк|десятк)(?:а|я|у|ю|ом|ем|ём|е)|""" +
+        """мест(?:а|у|ом|е)|числ(?:а|у|ом|е)|поколени(?:я|ю|ем|и)|отделени(?:я|ю|ем|и)|управлени(?:я|ю|ем|и)|полугоди(?:я|ю|ем|и)|измерени(?:я|ю|ем|и)|неб(?:а|у|е|ом)|дн(?:ю|е|ём|ем)|час(?:у)|реб[её]нк(?:а|у|ом|е)|""" +
+        """(?:глав|палат|рот|групп|фаз|строк|строчк|страниц|минут|школ|статьи?|квартир|платформ|зон|точк|полос|колонн|бригад|недел|книг|пар|попытк|стать|ступен|эскадриль|скорост|четверт|част|степен|серии?|дивизии?|армии?|категории?|позиции?|сессии?|станции?|параллел|секунд)""" +
+        """(?:а|ы|и|е|у|ю|ой|ей|ью|й|я)?""", RegexOption.IGNORE_CASE)
+    // час рядом с тем же словом: «после 22 станции закрыты», «до 18 дома», «купил за 500 книгу»
+    private val hourGenRe = Regex("""дома|станции|книги|пары|школы|секунды|выхода|квартиры""", RegexOption.IGNORE_CASE)
     private val notPlaceRe = Regex("""был[аиоь]?|стали|утра|ночи|вечера|дня|полудня|раз\p{L}?|(?:тысяч|миллион|миллиард|триллион|процент)\p{L}*|(?:январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|ноябр|декабр)\p{L}{1,2}|ма[йяею]|маем""", RegexOption.IGNORE_CASE)
     private val measureGenRe = Regex("""(?:(?:санти|милли|кило)?метр|литр|(?:кило|милли)?грамм|рубл|доллар|час|градус|балл|тонн|секунд|год|пункт|человек|мороз|тепл|гектар|узл|символ|слов)\p{L}""", RegexOption.IGNORE_CASE)
-    private val oneObliqueRe = Regex("""(?:класс|этаж|курс|тур|раунд|тайм|том|сезон|квартал|подъезд|период|сет|этап)(?:а|у|ом|е)|каналу|глав(?:ы|е|ой)|минут(?:ы|е)|четверти|ряду""", RegexOption.IGNORE_CASE)
+    private val hourPreps = setOf("с", "со", "до", "после", "от", "к", "ко", "без", "около")
+    // «на 1 этаже», «с 1 курса», «на 1 минуте»; «в 1 минуте от метро», «по 1 главе в день», «состоит из 1 тура», «только в 1 подъезде» — счёт
+    private val oneInRe = Regex("""(?:класс|этаж|курс|тур|раунд|тайм|сезон|квартал|подъезд|период|сет|этап)е|главе|четверти|ряду""", RegexOption.IGNORE_CASE)
+    private val oneFromRe = Regex("""(?:класс|этаж|курс|тур|раунд|тайм|сезон|квартал|подъезд|период|сет|этап)а|главы|четверти""", RegexOption.IGNORE_CASE)
+    private val oneObliqueRe = Regex("""(?:класс|этаж|курс|тур|раунд|тайм|сезон|квартал|подъезд|период|сет|этап)а|главы|минуты|четверти""", RegexOption.IGNORE_CASE)
+    private val onlyBehindRe = Regex("""(?<!\p{L})(?:только|всего|чем|хотя\s+бы|вдво[её]м|лишь|даже|один|стои\p{L}*|стоя\p{L}*|топч\p{L}*|топта\p{L}*|сид\p{L}+|держ\p{L}+|оста[влн]\p{L}*)\s+$""", RegexOption.IGNORE_CASE)
+    private fun oneIsPlace(prep: String, word: String, behind: String): Boolean = !onlyBehindRe.containsMatchIn(behind) && when (prep) {
+        "в", "во" -> oneInRe.matches(word)
+        "на" -> oneInRe.matches(word) || word == "месте" || word == "минуте"
+        "с", "со" -> oneFromRe.matches(word) || word == "минуты"
+        "до", "после", "от", "у" -> oneFromRe.matches(word)
+        "из" -> word == "класса" || word == "подъезда"
+        "к", "ко" -> word == "классу" || word == "этажу" || word == "курсу" || word == "туру" || word == "подъезду"
+        "по" -> word == "каналу"
+        else -> false
+    }
+    private val workBehindRe = Regex("""(?<!\p{L})(?:фильм|роман|спектакл|сериал|концерт|книг|разби|раздел|подел|дел)\p{L}*\s+$""", RegexOption.IGNORE_CASE)   // «фильм в 3 серии»
     private val sameFormRe = Regex("""серии|четверти|части|категории|степени|дивизии""", RegexOption.IGNORE_CASE)
     private fun placeCase(prep: String, word: String, n: Long, t: Int, g: Gender): Case? {
         val sg = Morph.nounCases(t, plural = false)
@@ -3231,16 +3276,16 @@ object Normalizer {
     private val oneToThreeRe = Regex("""\d{1,3}""")
     // «с 1 по 4 класс», «от 5 до 9 класса» — первый номер тоже порядковый
     private val placeSpanRe = Regex("""(?<!\p{L})(с|со|от)(\s+)(\d{1,3})(\s+)(по|до|на)(\s+\d{1,3}\s+)(\p{L}+)(?![\p{L}\d-])""", RegexOption.IGNORE_CASE)
-    private val placeWordRe = Regex("$PLACE|позицию|строчку", RegexOption.IGNORE_CASE)
+    private val placeWordRe = Regex(PLACE, RegexOption.IGNORE_CASE)
     // «в 2 ночи» — «в два ночи», «в 1 ночи» — «в час ночи» (было «в две ночи»); «на 2 ночи» — ночёвка
     private val nightRe = Regex("""(?<!\p{L})(в\s+)([12])(?=\s+ночи(?!\p{L}))""", RegexOption.IGNORE_CASE)
     // у этих форм в словаре два рода: «глав» и «глава», «тур» и «тура», «полк» и «полка»
-    private fun twoGender(word: String) = when { word.startsWith("глав") -> Gender.F; word in turForms || word == "полку" -> Gender.M; else -> null }
+    private fun twoGender(word: String) = when { word.startsWith("глав") || word == "строчку" -> Gender.F; word in turForms || word == "полку" -> Gender.M; else -> null }
     private val turForms = setOf("тура", "туру", "туром", "туре")
     // «в 1-4 классах», «для учащихся 9 и 11 классов» — номера, а не «в одном-четырёх классах»; «построили 10-12 классов» — счёт
-    private val gradesRe = Regex("""(?<![\p{L}\d.,/№–—-])((?:[1-9]|1[0-2])(?:(?:\s?[-–—]\s?|,\s*|\s+(?:и|или)\s+)(?:[1-9]|1[0-2])){1,5})(\s+)(класс|курс)(ы|ов|ам|ами|ах)(?!\p{L})""", RegexOption.IGNORE_CASE)
+    private val gradesRe = Regex("""(?<![\p{L}\d.,/№–—-])((?:[1-9]|1[0-2])(?:(?:\s?[-–—]\s?|,\s*|\s+(?:и|или)\s+)(?:[1-9]|1[0-2])){1,5})(\s+)(класс|курс)(ы|ов|ам|ами|ах)(?!\p{L}|\s+из\s)""", RegexOption.IGNORE_CASE)
     private val gradeOfRe = Regex("""(?<!\p{L})(?:для|уч[еа]\p{L}+|школьни\p{L}+|студент\p{L}*|курсант\p{L}*|дет\p{L}+|родител\p{L}+|выпускни\p{L}+|программ\p{L}+)\s+$""", RegexOption.IGNORE_CASE)
-    private val gradeForms = mapOf("ы" to Case.NOM, "ов" to Case.GEN, "ам" to Case.DAT, "ами" to Case.INS, "ах" to Case.PRE)
+    private val gradeForms = mapOf("ы" to Case.NOM, "ов" to Case.GEN, "ам" to Case.DAT, "ами" to Case.INS, "ах" to Case.PRE)   // «лечат 2-3 курсами», «раздали 2-3 классам» — счёт
     // «в ночь с 3 на 4 января», «с 23 на 24 число» — было «с три на четвёртое января»
     private val nightDatesRe = Regex("""(?<!\p{L})(с|со)(\s+)([12]?\d|3[01])(?=\s+на\s+(?:[12]?\d|3[01])\s+(?:$monthGenAlt|число)(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private fun placeSpans(source: String): String {
@@ -3248,7 +3293,7 @@ object Normalizer {
         val grades = gradesRe.replace(nights) { m ->
             val ns = oneToThreeRe.findAll(m.groupValues[1]).map { it.value.toInt() }.toList(); val case = gradeForms.getValue(m.groupValues[4].lowercase())
             if (ns.zipWithNext().any { (a, b) -> a >= b } || m.groupValues[3].equals("курс", true) && ns.last() > 6 ||
-                case == Case.GEN && !gradeOfRe.containsMatchIn(nights.substring(0, m.range.first))) return@replace m.value
+                (case == Case.GEN || case == Case.DAT || case == Case.INS) && !gradeOfRe.containsMatchIn(nights.substring(maxOf(0, m.range.first - 40), m.range.first))) return@replace m.value
             m.withGroupReplaced(1 to oneToThreeRe.replace(m.groupValues[1]) { ordinal(it.value.toLong(), ordSuffixByCase.getValue('m')[case.ordinal]) })
         }
         return placeSpanRe.replace(grades) { m ->
@@ -3256,21 +3301,25 @@ object Normalizer {
             val g = Morph.genders(t).singleOrNull() ?: twoGender(word) ?: return@replace m.value
             val last = m.groupValues[6].trim().substringBefore(' ').toLong()
             // «с 5 на 2 место» — оба номера; «от 1 до 31 символа» — счёт
-            if (notPlaceRe.matches(word) || !(if (!m.groupValues[5].equals("до", true)) placeWordRe.matches(word) else Morph.isNoun(t) &&
+            if (notPlaceRe.matches(word) || !(if (!m.groupValues[5].equals("до", true)) placeWordRe.matches(word) && word.last() !in "ая" else placeWordsRe.matches(word) && !hourGenRe.matches(word) && Morph.isNoun(t) &&
                         (last % 10 != 1L || last == 11L || oneObliqueRe.matches(word)) && placeCase("до", word, last, t, g) == Case.GEN)) return@replace m.value
-            m.withGroupReplaced(3 to ordinal(m.groupValues[3].toLong(), if (g == Gender.F) "ой" else "го"))
+            val second = ordSuffixByCase.getValue(when (g) { Gender.F -> 'f'; Gender.N -> 'n'; else -> 'm' })[(if (m.groupValues[5].equals("до", true)) Case.GEN else Case.ACC).ordinal]
+            m.withGroupReplaced(3 to ordinal(m.groupValues[3].toLong(), if (g == Gender.F) "ой" else "го"), 6 to m.groupValues[6].replace("$last", ordinal(last, second)))
         }
     }
     private fun placeOrdinals(text: String): String {
         val s = placeObliqueRe.replace(text) { m ->
             val (prep, sp, nums, sp2, word) = m.destructured
             val t = morph?.tags(word.lowercase()) ?: return@replace m.value
-            if (!Morph.isNoun(t) || Morph.isAdjective(t) || notPlaceRe.matches(word)) return@replace m.value
+            if (!Morph.isNoun(t) || Morph.isAdjective(t) || !placeWordsRe.matches(word) || notPlaceRe.matches(word)) return@replace m.value
             val g = Morph.genders(t).singleOrNull() ?: twoGender(word.lowercase()) ?: return@replace m.value
             val ns = oneToThreeRe.findAll(nums).map { it.value.toLong() }.toList()
             if (ns.any { it == 0L }) return@replace m.value
             val last = ns.last(); val p = prep.lowercase()
-            if (last % 10 == 1L && last % 100 != 11L && ns.size == 1 && !oneObliqueRe.matches(word) && !(p == "на" && word == "месте")) return@replace m.value
+            if (hourGenRe.matches(word) && p in hourPreps || boughtRe.matches(word) || last > 14 && word.startsWith("реб", true)) return@replace m.value
+            val behind = text.substring(maxOf(0, m.range.first - 40), m.range.first)
+            if (last % 10 == 1L && last % 100 != 11L && ns.size == 1 && !oneIsPlace(p, word.lowercase(), behind)) return@replace m.value
+            if (sameFormRe.matches(word) && last % 10 in 2..4 && workBehindRe.containsMatchIn(behind)) return@replace m.value
             val case = placeCase(p, word.lowercase(), last, t, g) ?: return@replace m.value
             if (ns.size > 1 && case == Case.ACC) return@replace m.value
             val sfx = ordSuffixByCase.getValue(when (g) { Gender.F -> 'f'; Gender.N -> 'n'; else -> 'm' })[case.ordinal]
@@ -3280,9 +3329,12 @@ object Normalizer {
             val (num, word) = m.destructured
             val n = num.toLong(); val before = s.substring(maxOf(0, m.range.first - 40), m.range.first); val after = s.substring(m.range.last + 1)
             if (n == 0L || word[0].isUpperCase() && word.any { it.isLowerCase() } || labelBehindRe.containsMatchIn(before) || labelAheadRe.containsMatchIn(after)) return@replace m.value
-            if (n % 10 == 1L && n % 100 != 11L && !(n == 1L && oneFirstRe.matches(word) && !oneCountBehindRe.containsMatchIn(before) && !moreAheadRe.containsMatchIn(after) ||
-                    word.equals("место", true) && takesPlaceBehindRe.containsMatchIn(before))) return@replace m.value
-            val w = word.lowercase()
+            val prep = prepEndRe.find(before)?.groupValues?.get(1)?.lowercase(); val w = word.lowercase()
+            if (nameNumberRe.matches(w) && (nameBehindRe.containsMatchIn(before) || nameFirstRe.containsMatchIn(before))) return@replace m.value
+            if (prep != null && (prep !in intoPreps || w.last() in "ая" || prep[0] == 'в' && n <= 24 && timedRe.matches(w) || prep == "за" && w in priced)) return@replace m.value
+            if (n % 10 == 1L && n % 100 != 11L && !(n == 1L && !moreAheadRe.containsMatchIn(after) && oneFirstRe.matches(w) &&
+                    (oneToRe.containsMatchIn(before) && !(w == "класс" && prep == "на") || w == "класс" && toClassRe.containsMatchIn(before) || before.isBlank() && oneTitleAheadRe.containsMatchIn(after)) || n == 1L && nextPlaceRe.find(after)?.let { it.groupValues[1].isEmpty() || it.groupValues[2].lowercase() == w } == true && prep == null ||
+                    w == "место" && takesPlaceBehindRe.containsMatchIn(before) && !seatAheadRe.containsMatchIn(after))) return@replace m.value
             val g = if (w in neutPlaces) 'n' else if (w.last() in "аяую" || w == "степень" || w == "четверть") 'f' else 'm'
             val case = if (w.last() in "ую") Case.ACC else Case.NOM
             ordinal(n, ordSuffixByCase.getValue(g)[case.ordinal]) + m.value.substring(num.length)
@@ -4349,12 +4401,13 @@ object Normalizer {
     // «двадцать одна целая» — «-ть» у числительного не глагол
     private val numeralWordRe = Regex("""(?:пять|шесть|семь|восемь|девять|десять|\p{L}+дцать|\p{L}+десят)""", RegexOption.IGNORE_CASE)
     private val soStoRe = Regex("""(?<![\p{L}])([сС])(\s+)(?=ст[ао](?![\p{L}])|стами(?![\p{L}]))""")
-    private fun accFem(text: String) = soStoRe.replace(accFemRe.replace(text) { m ->
+    private val voVtorRe = Regex("""(?<![\p{L}])([сСвВкК])(\s+)(?=втор(?:ого|ому|ой|ую|ым|ом|ых|ыми?)(?![\p{L}]))""")   // «во втором классе», «со второго этажа»
+    private fun accFem(text: String) = voVtorRe.replace(soStoRe.replace(accFemRe.replace(text) { m ->
         if (m.groupValues[1].lowercase() in accFemStop || numeralWordRe.matches(m.groupValues[1])) return@replace m.value
         val sb = StringBuilder(m.groupValues[1]).append(m.groupValues[2]).append("одну ").append(accFemWord(m.groupValues[3]))
         if (m.groupValues[5].isNotEmpty()) sb.append(m.groupValues[4]).append("одну ").append(accFemWord(m.groupValues[5]))
         sb.toString()
-    }) { "${it.groupValues[1]}о${it.groupValues[2]}" }
+    }) { "${it.groupValues[1]}о${it.groupValues[2]}" }) { "${it.groupValues[1]}о${it.groupValues[2]}" }
 
     /** Значение ползунка от TalkBack Samsung — float как есть: «0.800000011920929, Темп» (снято с A32 21.12.2026). 15 знаков
      * дроби длиннее fracStems — число выпадало целиком. Дробь от 6 знаков, где за значащими цифрами 5+ нулей или девяток,
@@ -4548,14 +4601,15 @@ object Normalizer {
         "классы" to Case.NOM, "классов" to Case.GEN, "классам" to Case.DAT, "классами" to Case.INS, "классах" to Case.PRE)
     private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:["«„]\p{L}{1,3}["»“]|точн|защит\p{L}*\s+[0IVX]|["«]?(?:[Пп]ремиум|[Лл]юкс|[Ээ]коном)(?!\p{L})|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?!\p{L}|\.(?!\s*$)|-[А-ЯЁ]|\s+(?:и\s+(?:[IVX]+|\d)\s+)?(?:четверт|полугоди|триместр|семестр)))))""")
     // «Перешел в 7А.», «учится в 10 «А»» — класс и без слова «класс»
-    private val schoolVerbRe = Regex("""(?<!\p{L})((?:переш|перех|поступ|перев[её]|пош[её]?л|пойд)|(?:уч[иуаё]|препода))(\p{L}*\s+(?:\p{L}+\s+)?в\s+)([1-9]|1[0-2])\s?["«]?([А-ЕКЛМ])["»]?(?![\p{L}\d])(?!\s+класс)""", RegexOption.IGNORE_CASE)
+    private val schoolVerbRe = Regex("""(?<!\p{L})((?:переш[её]?л\p{L}{0,2}|перей[дт]\p{L}*|перех(?:одит|одят|ожу|одим)|поступ\p{L}*|перев[её](?:л|д|ст)\p{L}*|пош[её]?л\p{L}?|пойд\p{L}*)|(?:учи(?:тся|лся|лась|лись|ться|мся|шься)|учусь|учатся|препода\p{L}*))""" +
+        """(\s+(?:\p{L}+\s+)?в\s+)([1-9]|1[0-2])(?:(?-i:([А-ЕКЛ]))(?![\p{L}\d])|\s?["«]([А-ЕКЛ])["»]|\s(?-i:([А-ЕКЛ]))(?=\s*(?:$|[.,;:!?)]|(?:и|а|но|из|после)\s)))(?!\s+класс)""", RegexOption.IGNORE_CASE)
     // «д. 5 Г, кв. 7», «ул. Мира, 5 А» — литера дома, а не граммы и амперы. «Дома 220 В» и «ток в доме 5 А» — ток
-    private val houseLetterRe = Regex("""((?<!\p{L})(?:(?:д|корп|стр|вл|кв)\.|дом[еу]?|корпус|(?:(?:ул|пр|пер|просп|наб|ш)\.|(?:улиц|проспект|переул|набережн|шоссе|бульвар)\p{L}*)\s[^\d.,;]{2,30},)\s*)(?!(?:110|127|220|230|380)\s)(\d{1,3}\s)(?-i:([А-ЯЁ]))(?=\s*(?:[,;]|\.?\s*$))""", RegexOption.IGNORE_CASE)
-    private val currentRe = Regex("""(?<!\p{L})(?:ток|напряж|розетк|автомат|выключат|сил[аыу]\s+тока)""", RegexOption.IGNORE_CASE)
+    private val houseLetterRe = Regex("""((?<!\p{L})(?:(?:д|корп|стр|вл|кв)\.|дом[еу]?|корпус|(?:(?:ул|пр|пер|просп|наб|ш)\.|(?:улиц|проспект|переул|набережн|шоссе|бульвар)\p{L}*)\s[^\d.,;]{2,30},)\s*)(?!(?:110|127|220|230|380)\s)(\d{1,3}\s)(?-i:([А-ЛН-ЯЁ]))(?=\s*(?:[,;]|\.?\s*$))""", RegexOption.IGNORE_CASE)
+    private val currentRe = Regex("""(?<!\p{L})(?:ток|напряж|розетк|автомат|выключат|сил[аыу]\s+тока|ввод|кабел|предохран|сч[её]тчик|мощност|щит|вентилят|ламп)""", RegexOption.IGNORE_CASE)
     private fun schoolClasses(source: String) = classNumRe.replace(houseLetterRe.replace(schoolVerbRe.replace(source) { m ->
-        val (verb, mid, n, letter) = m.destructured
+        val (verb, mid, n) = m.destructured; val letter = m.groupValues.drop(4).first { it.isNotEmpty() }
         "$verb$mid$n-${if (verb.startsWith("уч", true) || verb.startsWith("преп", true)) "м" else "й"} ${Abbrev.codePart(letter)}"
-    }) { m -> if (currentRe.containsMatchIn(source)) m.value else m.groupValues[1] + m.groupValues[2] + Abbrev.codePart(m.groupValues[3]) }) { m ->
+    }) { m -> if (currentRe.containsMatchIn(source.take(2000))) m.value else m.groupValues[1] + m.groupValues[2] + Abbrev.codePart(m.groupValues[3]) }) { m ->
         val text = source
         val case = classForms[m.groupValues[3]]
         if (case == null || headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.value
