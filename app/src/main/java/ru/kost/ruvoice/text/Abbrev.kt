@@ -134,7 +134,7 @@ object Abbrev {
         "терминал|платформ|вход(?!и|я)|выход(?!и|я)|трибун|палат|лини|маршрут|станци|объект|субъект|проект|агент|литер(?!а[тл])|букв(?!а[лр]|о)|кнопк|клавиш|точк|вершин|" +
         "витамин|гепатит|грипп|штамм|серии|серия|серию|тип(?!о|и|ч)|модел(?=[ьи]|ей|ям|ях)|уров(?:ень|н)|лиг"
     private val nounLetterRe = Regex("""(?<![\p{L}\d-])($LETTER_NOUNS)(?:а|у|ы|и|е|я|ю|ь|й|ом|ем|ём|ой|ей|ов|ам|ям|ами|ями|ах|ях)?(\s+|-)(["«„“]?)([А-ЯЁX])(?![\p{L}\d+\u0301'’`´‘])""", RegexOption.IGNORE_CASE)
-    private val listLetterRe = Regex("""(\s*,\s*|\s*/\s*|\s+(?:и|или)\s+)(["«„“]?)([А-ЯЁXа-яё])(?![\p{L}\d+\u0301])""")
+    private val listLetterRe = Regex("""(\s*,\s*|\s*/\s*|\s+(?:и|или)\s+|\s*[-–—]\s*(?=["«„“][А-Яа-яЁё]["»“”]))(["«„“]?)([А-ЯЁXа-яё])(?![\p{L}\d+\u0301])""")
     private val letterEndRe = Regex("""^["»“”]?\s*(?:[.!?]+\s*$|[,;:!?)\]])""")   // «собирать команду к…» — оборванный предлог
     private val letterDotRe = Regex("""^["»“”]?\s*\.(?!\.*\s*$)""")
     private val letterCodeRe = Regex("""^["»“”]?(?:-?[\d\p{L}]|/(?:\d|\p{L}{2}|\p{Ll}))""")
@@ -153,6 +153,11 @@ object Abbrev {
     // «Часть X», «в разделе X», «в первой части X века» — римская десятка
     private val romanNounRe = Regex("""^(?:част|приложени|раздел|подраздел|пункт|подпункт|таблиц|рисун|график|форм|схем|уров|класс|категори)""", RegexOption.IGNORE_CASE)
     private val classWordRe = Regex("""^(?:класс|категори)""", RegexOption.IGNORE_CASE)
+    private val articleAheadRe = Regex("""^\s+(?:стат(?:ьи|ей)|ст\.|пункта|приложения|договора|закона|кодекса)(?!\p{L})""", RegexOption.IGNORE_CASE)
+    // «п. «в» ч. 2 ст. 105»: у сокращения — только в кавычках, «и т. п. В лесу»
+    private val quotedPointRe = Regex("""((?<!\p{L})(?:п|пп|подп|лит)\.\s*)((?:["«„][а-яё]["»“](?:\s*,\s*|\s+и\s+|\s*[-–—]\s*)?)+)""", RegexOption.IGNORE_CASE)
+    private val quotedClassRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2]) ?["«]([А-ЯЁ])["»](?=(?:(?:,| и| или) \d{1,2} ?["«]?[А-ЯЁ]["»]?){0,9}\s+класс)""")   // «10 «А» и 11 «Б» классы»
+    private val quotedLetterRe = Regex("""(?<=["«„])[а-яё](?=["»“])""", RegexOption.IGNORE_CASE)
     private val ampBehindRe = Regex("""\d\s?А\s+$""")
     private val latListRe = Regex("""^["»“”]?\s*(?:,|/|и|или)\s*["«„“]?[A-Z](?!\p{L})""", RegexOption.IGNORE_CASE)
     private val centuryRe = Regex("""^\s+(?:век|столет|тысячелет|съезд|в\.)""", RegexOption.IGNORE_CASE)
@@ -177,7 +182,8 @@ object Abbrev {
     }
 
     /** Буквы-названия — именами. До разбора знаков: он снимает кавычки и склеивает «группа-а». */
-    fun nounLetters(text: String): String {
+    fun nounLetters(source: String): String {
+        val text = quotedPointRe.replace(quotedClassRe.replace(source, "$1 $2")) { m -> m.groupValues[1] + quotedLetterRe.replace(m.groupValues[2]) { nameOf(it.value[0], "") } }
         val out = StringBuilder(); var from = 0; val short = text.count { it == ' ' } < 3
         while (true) {
             val m = nounLetterRe.find(text, from) ?: break
@@ -195,12 +201,13 @@ object Abbrev {
                 out.append(text, from, end); from = end; continue
             }
             out.append(text, from, m.groups[2]!!.range.first).append(if (hyphen) " " else m.groupValues[2]).append(m.groupValues[3]).append(nameOf(c, noun))
+            // «пункты а, б, в статьи 5»: в перечне после запятой «в» — тоже пункт
             // «группы А, Б и В»: остальные той же величины
             while (true) {
                 val q = if (text.getOrElse(end) { ' ' } in "\"»“”") 1 else 0
                 val l = listLetterRe.matchAt(text, end + q) ?: break
                 val n = l.groupValues[3][0]; val to = l.range.last + 1
-                if (n.isUpperCase() != c.isUpperCase() || !isName(low(n), l.groupValues[2].isNotEmpty(), true, rest(to))) break
+                if (n.isUpperCase() != c.isUpperCase() || !isName(low(n), l.groupValues[2].isNotEmpty(), true, rest(to)) && !(',' in l.groupValues[1] && articleAheadRe.containsMatchIn(rest(to)))) break
                 out.append(text, end, end + q).append(l.groupValues[1]).append(l.groupValues[2]).append(nameOf(n, noun)); end = to
             }
             from = end
