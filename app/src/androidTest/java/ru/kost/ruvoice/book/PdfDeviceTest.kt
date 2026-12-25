@@ -113,6 +113,7 @@ class PdfDeviceTest : BookScreen() {
         for (u in listOf(uri, Uri.parse(e.uri))) {
             open(u); waitFor("открылась $u") { store.all().single().content == b.content && states.lastOrNull()?.uri == e.uri }
             assertEquals("закладка", 1, store.all().single().bookmarks.size)
+            ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }   // иначе второй раз файл не разбирают
         }
     }
 

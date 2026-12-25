@@ -32,8 +32,7 @@ import java.security.MessageDigest
  * уже говорили, как и про [gap] - скольких глав из скольких в файле нет. [name] - имя файла. [updated] - файл сменился на новую версию той же книги, и об этом еще не сказано. */
 class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images: BookImageSource?, private val tmp: File?,
                  var damaged: Boolean = false, val name: String = "", var updated: Boolean = false, var gap: Pair<Int, Int>? = null,
-                 /** Разбор оборвался: конца книги нет, и в другой раз она прочтется дальше. */ val cut: Boolean = false,
-                 /** Прочлось не все, и виноват недокачанный файл или мы, а не непрочитанные страницы целого PDF. */ val short: Boolean = false) : Closeable {
+                 /** Разбор оборвался: конца книги нет, и в другой раз она прочтется дальше. */ val cut: Boolean = false) : Closeable {
     override fun close() { images?.close(); tmp?.delete() }
 }
 
@@ -44,8 +43,10 @@ object BookFiles {
      * filesDir/books/<sha1(uri)>.<расш>, каждый раз: по тому же uri может лежать уже другая. Хеш, разбор и картинки -
      * с одного снимка файла (файл из папки библиотеки не копируется: его читают по праву на папку); копию он заменяет, только когда разобрался, битый файл прежнюю книгу не портит.
      * [title] - название из списка последних книг: у копии txt имя файла - хеш, а название txt берется из имени.
-     * [pick] - какую книгу достать из архива [source] ([BookChoice], BookFormats.Item.path): она становится своей копией. */
-    fun load(ctx: Context, source: Uri, title: String?, pick: String? = null): LoadedBook {
+     * [pick] - какую книгу достать из архива [source] ([BookChoice], BookFormats.Item.path): она становится своей копией.
+     * [refuse] - спросить, пока прежняя копия цела, не открывать ли книгу, которая прочлась не вся: файл недокачан или разбор оборвался
+     * (непрочитанные страницы целого PDF не в счет). Ее uri, имя файла, текст и хеш. */
+    fun load(ctx: Context, source: Uri, title: String?, pick: String? = null, refuse: (Uri, String, BookDoc, String) -> Boolean = { _, _, _, _ -> false }): LoadedBook {
         val own = if (pick == null) own(ctx, source) else null
         val name = pick ?: own?.takeIf { title != null }?.let { "$title.${it.extension}" } ?: name(ctx, source)
         val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
@@ -77,6 +78,7 @@ object BookFiles {
             // непрочитанные страницы бывают у целого файла, а тому, что недокачан, не хватает конца
             val short = torn || (opened?.damaged ?: doc.torn) && !BookOpen.wholePdf(snap)
             if (snap != dst && short && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
+            if ((short || opened?.draft == true) && refuse(uri, name, doc, content)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
@@ -84,7 +86,7 @@ object BookFiles {
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, torn || opened?.damaged == true, name, gap = opened?.gap, cut = opened?.draft == true, short = short || opened?.draft == true)
+            return LoadedBook(uri, content, doc, images, tmp, torn || opened?.damaged == true, name, gap = opened?.gap, cut = opened?.draft == true)
         } catch (e: Throwable) {
             val full = e is IOException && e !is FileNotFoundException && PlayerService.full(ctx, e)   // пока снимок занимает место
             if (own == null) snap.delete()
