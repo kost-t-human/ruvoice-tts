@@ -3219,6 +3219,7 @@ object Normalizer {
     private val toClassRe = Regex("""(?<!\p{L})(?:(?:по|при|пере|за)?(?:ш[её]?л|йд|йт|хо[дж]|вод|в[её]л|вел|вед)|поступ|запис|набор|при[её]м|зачисл|снова|опять)\p{L}*\s+в\s+$""", RegexOption.IGNORE_CASE)   // «пошёл в 1 класс»
     private val takesPlaceBehindRe = Regex("""(?<!\p{L})(?<!(?:плат\p{L}{1,2}|цен\p{L})\s)(?:за|(?:зан|завоев|получ|взял|присужд|присуд|подел)\p{L}*|(?:выш|выйт|подн|вырв|постав)\p{L}*\s+на)\s+$""", RegexOption.IGNORE_CASE)
     private val seatPriceRe = Regex("""(?<!\p{L})(?:руб|стоимост|стоит|тариф|взнос|скидк|доставк|доплат|плат|цен[аыу])|₽""", RegexOption.IGNORE_CASE)   // «500 рублей за 1 место»
+    private val prizeBehindRe = Regex("""(?<!\p{L})(?:приз(?!ыв|на|ем|ём)|преми|наград|награжд|вознагражд|грант|гонорар|призов|выигр)""", RegexOption.IGNORE_CASE)   // «приз 500 рублей за 1 место»
     private val seatAheadRe = Regex("""^\s+(?:багаж\p{L}*|у\s+окна|груза|в\s+(?:детском|лагере|поезде|автобусе|вагоне|общежитии|самол[её]те|зале|гостинице)|на\s+(?:парковке|стоянке|ярмарке))(?!\p{L})""", RegexOption.IGNORE_CASE)
     // После «к, с, до, после, у» именительному не место («к 10 группа вернулась» — час), женскому — ни после какого предлога.
     // Час и событие: «в 10 матч», «в 7 автобус»; «в 5 класс», «на 3 этаж» — номер
@@ -3343,7 +3344,7 @@ object Normalizer {
             if (prep != null && (prep !in intoPreps || w.last() in "ая" || prep[0] == 'в' && n <= 24 && timedRe.matches(w) || prep == "за" && w in priced)) return@replace m.value
             if (n % 10 == 1L && n % 100 != 11L && !(n == 1L && !moreAheadRe.containsMatchIn(after) && oneFirstRe.matches(w) &&
                     (oneToRe.containsMatchIn(before) && !(w == "класс" && prep == "на") && !oneCourseRe.containsMatchIn(after) && !enoughRe.containsMatchIn(before) || w == "класс" && toClassRe.containsMatchIn(before) || before.isBlank() && oneTitleAheadRe.containsMatchIn(after)) || n == 1L && afterPlaceRe.containsMatchIn(before) || n == 1L && nextPlaceRe.find(after)?.let { it.groupValues[1].isEmpty() || it.groupValues[2].lowercase() == w } == true && prep == null ||
-                    w == "место" && takesPlaceBehindRe.containsMatchIn(before) && !(prep == "за" && seatPriceRe.containsMatchIn(before)) && !seatAheadRe.containsMatchIn(after))) return@replace m.value
+                    w == "место" && takesPlaceBehindRe.containsMatchIn(before) && !(prep == "за" && seatPriceRe.containsMatchIn(before) && !prizeBehindRe.containsMatchIn(before)) && !seatAheadRe.containsMatchIn(after))) return@replace m.value
             val g = if (w in neutPlaces) 'n' else if (w.last() in "аяую" || w == "степень" || w == "четверть") 'f' else 'm'
             val case = if (w.last() in "ую" || w.last() == 'ь' && g == 'f' && (prep != null || givesRe.containsMatchIn(before))) Case.ACC else Case.NOM
             ordinal(n, ordSuffixByCase.getValue(g)[case.ordinal]) + m.value.substring(num.length)
