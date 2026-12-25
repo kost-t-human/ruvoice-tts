@@ -98,7 +98,8 @@ class CompareTest {
             own.writeText(was)
         }
         val dict = DictCache.stress(stress)
-        val l = DictCache.tried(stress, replace, mine, "кот = кошка\n", dict, at); assertSame(dict, l.dict); assertEquals("кошка", l.replacements.apply("кот"))
+        val l = DictCache.tried(stress, replace, mine, "кот = кошка\n", dict, at, split = true); assertSame(dict, l.dict); assertEquals("кошка", l.replacements.apply("кот"))
+        assertEquals("своя замена", "кошка", l.own.apply("кот")); assertEquals("в системных ее нет", "кот", l.system!!.apply("кот"))
     }
 
     /** Свое ударение сильнее системной фразы: правка вкладки "Ударения" меняет и замены. */

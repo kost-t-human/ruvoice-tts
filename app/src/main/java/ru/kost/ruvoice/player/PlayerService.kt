@@ -345,16 +345,15 @@ class PlayerService : MediaLibraryService() {
         SileroTtsService.onOtherReads = null
         if (left && timerSet != 0) { leftTimer = Triple(bookUri, timerSet, timerLeft); leftAt = SystemClock.elapsedRealtime() }
         closeBook(wait = true)
-        // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
-        val app = applicationContext; if (!BookRecording.running) Thread { if (!opened) EnglishProxy.releasePlayer(app) }.start()   // не в io: занятого движка
-        // ждали бы и место книги, и следующая книга
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         if (Build.VERSION.SDK_INT >= 26) audio.unregisterAudioPlaybackCallback(others as AudioManager.AudioPlaybackCallback)
         getSharedPreferences("ruvoice", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(engineRate)
         session.release(); player.release()
         self = null
-        push()
+        push()   // с ним книга уже не открыта
+        // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем. Не в io: занятого движка ждали бы и место книги, и следующая книга
+        val app = applicationContext; if (!BookRecording.running) Thread { if (!opened) EnglishProxy.releasePlayer(app) }.start()
         super.onDestroy()
     }
 

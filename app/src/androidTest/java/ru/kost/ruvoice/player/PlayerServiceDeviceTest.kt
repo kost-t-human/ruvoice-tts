@@ -1463,6 +1463,18 @@ class PlayerServiceDeviceTest {
         assertNull(now.trouble)
     }
 
+    /** Сервис ушел с открытой книгой: другого движка больше не держим, не дожидаясь выгрузки по простою (ее бывает и нет). */
+    @Test fun closedServiceFreesOtherEngine() {
+        assumeTrue(EnglishProxy.engines(ctx).any { it.pkg == EnglishProxy.GOOGLE })
+        Prefs(ctx).apply { fgEngine = EnglishProxy.GOOGLE; fgVoice = ""; fgOn = true }
+        val their = EnglishProxy.foreign(ctx, java.util.Locale("ru", "RU"), true); val tts = EnglishProxy::class.java.getDeclaredField("tts").apply { isAccessible = true }
+        open(); playTo(); assertNotNull("движок подключен", tts.get(their))
+        onMain { controller.pause() }; leaveScreen(); ctx.stopService(Intent(ctx, PlayerService::class.java))
+        waitFor("сервиса нет", 5000) { !PlayerService.runningForTest }
+        waitFor("движок отпущен", 5000) { tts.get(their) == null }
+        comeBack()
+    }
+
     private fun own(v: String) { onMain { PlayerService.setOwnVoice(v); PlayerService.refresh() }; waitFor("записан", 5000) { PlayerService.store(ctx).get(now.uri!!)!!.voice == v } }
 
     /** Два тома подряд двумя голосами: каждый звучит своим и после возврата, книга без своего - голосом книг. */

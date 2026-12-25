@@ -172,15 +172,17 @@ object DictCache {
         }
     }
 
-    /** Чем стали бы списки [stress] и [replace], если бы в [file], одном из них, стоял текст [text]. Ни он, ни снимки чтения не меняются: правка
+    /** [split] - собрать и [Lists.own] с [Lists.system]: это еще один разбор всех строк, а нужны они только другому движку.
+     * Чем стали бы списки [stress] и [replace], если бы в [file], одном из них, стоял текст [text]. Ни он, ни снимки чтения не меняются: правка
      * пишется в копию в каталоге [tmp]. [base] - нынешние слитые ударения. */
-    fun tried(stress: List<File>, replace: List<File>, file: File, text: String, base: Map<String, String>, tmp: File, lang: String = "ru"): Lists {
+    fun tried(stress: List<File>, replace: List<File>, file: File, text: String, base: Map<String, String>, tmp: File, lang: String = "ru", split: Boolean = false): Lists {
         val copy = File(File.createTempFile("try", "", tmp.apply { mkdirs() }).apply { delete(); mkdirs() }, file.name)   // имя прежнее: по нему свои отличают от системных
         try {
             copy.writeText(text)
             fun List<File>.tried() = map { if (it == file) copy else it }
             val replacements = Replacements.parse(merged(replace.tried(), stress.tried()))
-            val (system, own) = replace.tried().partition { Dicts.isSystem(Dicts.name(it)) }.let { (s, o) -> Replacements.parse(merged(s, stress.tried())) to Replacements.parse(merged(o, stress.tried())) }
+            fun part(system: Boolean) = Replacements.parse(merged(replace.tried().filter { Dicts.isSystem(Dicts.name(it)) == system }, stress.tried()))
+            val own = if (split) part(false) else replacements; val system = if (split) part(true) else null
             if (file !in stress) return Lists(base, replacements, own = own, system = system)
             val layer = Layers.of(lang)
             fun words(l: List<String>) = HashMap<String, String>().apply { for (x in l) DictLines.parseStress(x)?.let { (w, v) -> put(layer.dictWord(w.lowercase()), layer.dictWord(v.lowercase())) } }
