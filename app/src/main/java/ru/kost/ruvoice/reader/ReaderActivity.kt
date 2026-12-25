@@ -278,7 +278,9 @@ class ReaderActivity : AppCompatActivity() {
         window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
         window.decorView.post(::sheet)   // экрану после recreate() система отдает прежнее окно, его размер уже не сменится
         // срок кнопок возврата идет и через поворот
-        for (t in listOf(kept.backUntil, kept.readingUntil)) (t - SystemClock.uptimeMillis()).let { if (it > 0) pv.postDelayed(readingOver, it + 50) }
+        fun left(until: Long) = until - SystemClock.uptimeMillis()
+        if (left(kept.backUntil) > 0) pv.postDelayed(::pill, left(kept.backUntil) + 50)
+        if (left(kept.readingUntil) > 0) pv.postDelayed(readingOver, left(kept.readingUntil) + 50)
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
