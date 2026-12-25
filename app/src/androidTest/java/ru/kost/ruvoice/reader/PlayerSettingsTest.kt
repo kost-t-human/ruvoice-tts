@@ -1005,9 +1005,9 @@ class PlayerSettingsTest : BookScreen() {
         } finally { Paper.testDir = null; dir.deleteRecursively() }
     }
 
-    /** Ночь включили чтецом: экран строится заново, а фокус остается на выключателе, не на теме. */
+    /** Ночь включили чтецом: фокус остается на выключателе, не на теме. Если телефон днем светлый, экран при этом строится заново. */
     @Test fun nightKeepsFocus() = asReader { r.theme = ReaderTheme.PAPER; settings(SCREEN) {
-        val was = a; flip(R.string.reader_night); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== was }?.also { a = it } != null }
+        val was = a; val anew = !main { a.systemNight() }; flip(R.string.reader_night); waitFor("экран заново") { (resumed() as? PlayerSettingsActivity)?.takeIf { !anew || it !== was }?.also { a = it } != null }
         waitFor("фокус на выключателе", 5000) { main { row(R.string.reader_night).isAccessibilityFocused } }
     } }
 

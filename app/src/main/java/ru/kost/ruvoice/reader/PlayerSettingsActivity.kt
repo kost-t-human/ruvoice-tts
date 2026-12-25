@@ -258,7 +258,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
     /** Пока нас не было, голос могли сменить в настройках RuVoice, темп на экране книги или в шторке, а из файла настроек приходит и вид страницы. */
-    override fun onRestart() { super.onRestart(); sync(); window.bright(look); if (!nightWithBook() && seen) relayout() }
+    override fun onRestart() { super.onRestart(); sync(); window.bright(look); nightWithBook(); if (seen) relayout() }
 
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()

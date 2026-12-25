@@ -18,6 +18,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.UserError
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
@@ -46,7 +47,8 @@ object Paper {
         val name = toned(pic).run { listOf(mid, low, high).joinToString("-") { "%06x".format(it and 0xFFFFFF) } } + "-${System.currentTimeMillis()}.jpg"
         dir.mkdirs(); val tmp = File(dir, "tmp")
         // false - кончилось место: обрезок картинкой не станет
-        try { if (!tmp.outputStream().use { pic.compress(Bitmap.CompressFormat.JPEG, 92, it) } || !tmp.renameTo(File(dir, name))) throw bad() } finally { tmp.delete(); pic.recycle() }
+        try { if (!tmp.outputStream().use { pic.compress(Bitmap.CompressFormat.JPEG, 92, it) } || !tmp.renameTo(File(dir, name))) throw IOException() }
+        catch (e: IOException) { throw UserError("картинка не записана", R.string.rec_no_space, cause = e) } finally { tmp.delete(); pic.recycle() }
         dir.list()?.forEach { if (it != name && it !in keep) File(dir, it).delete() }
         return name
     }
@@ -82,7 +84,8 @@ object Paper {
     private val worker by lazy { Executors.newSingleThreadExecutor() }   // по одному: ползунок шлет подряд, последним остается последний
     private val adder by lazy { Executors.newSingleThreadExecutor() }
     /** Очередь, в которой картинки добавляют: две подряд не сотрут друг друга, и остается выбранная последней. У листов своя: из облака картинка
-     * едет долго, а то и не приедет. */
+     * едет долго, а то и не приедет.
+     * ponytail: не приедет - следующие ждут за ней, пока приложение не закроют; чтение вынести из очереди, если пожалуются. */
     fun queue(job: () -> Unit) = adder.execute(job)
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var last: Pair<Any, WeakReference<Bitmap>>? = null

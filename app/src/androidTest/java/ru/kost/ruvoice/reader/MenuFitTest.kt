@@ -165,7 +165,7 @@ class MenuFitTest : BookScreen() {
             check("дополнительно, запись", 7) { r.extras(a.findViewById(R.id.menu)) }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             // такой абзац в книге не один раз, поэтому есть и "Не читать такое"
-            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 5) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
+            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 6) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
         }
     }
 
@@ -293,7 +293,8 @@ class MenuFitTest : BookScreen() {
         check("меню настроек", 9) { bar.showOverflowMenu() }
         main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }
         waitFor("словарь") { main { shown(R.id.dictMenu) } != null }; Thread.sleep(500)
-        check("меню словаря", 8) { shown(R.id.dictMenu)!!.performClick() }
+        // шапка списка в прокрутке: при крупном шрифте до кнопки еще листать
+        check("меню словаря", 8) { (shown(R.id.add)!!.parent as View).findViewById<View>(R.id.dictMenu).run { requestRectangleOnScreen(Rect(0, 0, width, height), true); performClick() } }
         // лежа при самом крупном масштабе поиск ниже края экрана
         if (main { scopes() } != null) check("где искать", ctx.resources.getStringArray(R.array.search_scopes).size) { scopes()!!.performClick() }
     }

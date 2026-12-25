@@ -247,12 +247,12 @@ fun RecyclerView.speakRow(at: Int) {
 }
 
 /** Шапка [head] в прокрутке над списком - не выше половины страницы [page]: лежа и с крупным шрифтом списку не оставалось и строки.
- * [tall] - шапка целиком не видна. */
-fun halfHead(page: View, head: View, tall: (Boolean) -> Unit = {}) {
+ * [least] - меньше шапке нельзя, [tall] - шапка целиком не видна. */
+fun halfHead(page: View, head: View, least: () -> Int = { 0 }, tall: (Boolean) -> Unit = {}) {
     val box = head.parent as View
     val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (page.height == 0) return@OnLayoutChangeListener
-        val over = head.height > page.height / 2; val h = if (over) page.height / 2 else ViewGroup.LayoutParams.WRAP_CONTENT
+        val most = maxOf(page.height / 2, least()); val over = head.height > most; val h = if (over) most else ViewGroup.LayoutParams.WRAP_CONTENT
         if (box.layoutParams.height != h) box.post { box.layoutParams = box.layoutParams.apply { height = h } }
         tall(over)
     }

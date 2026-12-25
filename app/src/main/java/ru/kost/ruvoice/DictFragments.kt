@@ -235,7 +235,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         // шапка выше страницы (телефон лежа, крупный шрифт): поиск наверх, иначе он под нижним краем. Набирают - не трогать
         val head = v.findViewById<LinearLayout>(R.id.dictHead); val home = head.indexOfChild(filterLayout)
-        halfHead(v, head) { tall ->
+        halfHead(v, head, { if (head.indexOfChild(filterLayout) == 0) filterLayout.bottom else 0 }) { tall ->
             val at = if (tall) 0 else home
             if (head.indexOfChild(filterLayout) != at && !filterField.hasFocus()) head.post { if (!filterField.hasFocus()) { head.removeView(filterLayout); head.addView(filterLayout, at) } }
         }

@@ -271,6 +271,7 @@ class ReaderActivity : AppCompatActivity() {
         paint(); wire(); fullScreen(); headerPlace()
         onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
         window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
+        window.decorView.post(::sheet)   // экрану после recreate() система отдает прежнее окно, его размер уже не сменится
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
@@ -1774,6 +1775,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Пунктир под исправленными словами страницы; посчитается - появится. */
     private fun underline() {
+        if (isDestroyed) return   // начатое перелистывание доигрывается, когда окно уходит, уже после onDestroy
         val doc = kept.doc; val uri = kept.uri; val p = pv.page
         pv.fixed(if (!prefs.markFixes || doc == null || uri == null || p == null) emptyList()
             else (pageFixes ?: PageFixes(this, ::underline).also { pageFixes = it }).of(doc, uri, pv.spread ?: p.startOffset until p.endOffset))
