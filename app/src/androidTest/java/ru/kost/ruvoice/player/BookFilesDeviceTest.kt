@@ -214,6 +214,24 @@ class BookFilesDeviceTest {
         assertArrayEquals(txt, File(a.uri.path!!).readBytes())
     }
 
+    /** Словари не загрузились, и книга прочлась черновиком: обрезок и тогда целую копию не заменяет, помнит ее кэш или нет, а целый файл заменяет. */
+    @Test fun cutDraftKeepsWholeCopy() {
+        val all = book("Книга А", (1..400).joinToString("</p><p>") { "Абзац $it, длинная по- весть." }).toByteArray()
+        fun put(b: ByteArray): Uri { src.parentFile!!.mkdirs(); src.writeBytes(b); return uri() }
+        val whole = BookFiles.load(ctx, put(all), null); assertFalse(whole.cut); val words = ru.kost.ruvoice.text.Normalizer.morph!!
+        try {
+            ru.kost.ruvoice.text.Normalizer.morph = null
+            for (forgot in listOf(false, true)) {
+                if (forgot) BookFiles.dropCache(ctx, whole.uri)
+                val e = failed { BookFiles.load(ctx, put(all.copyOf(all.size / 2)), null) }
+                assertEquals("$e", ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (e as ru.kost.ruvoice.book.BookError).reason)
+                assertArrayEquals(all, File(whole.uri.path!!).readBytes())
+            }
+            val shorter = book("Книга А", "Новая короткая по- весть.").toByteArray()
+            assertTrue(BookFiles.load(ctx, put(shorter), null).cut); assertArrayEquals(shorter, File(whole.uri.path!!).readBytes())
+        } finally { ru.kost.ruvoice.text.Normalizer.morph = words }
+    }
+
     /** У обрезанного epub названия нет (оно в конце архива): целую копию он все равно не заменяет, прочлась та или кэш ее забыл. */
     @Test fun cutEpubKeepsWholeCopy() {
         src.parentFile!!.mkdirs(); val rnd = java.util.Random(7); val epub = File(src.parentFile!!, "Книга.epub")
