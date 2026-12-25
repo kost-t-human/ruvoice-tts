@@ -67,7 +67,7 @@ class PdfDeviceTest : BookScreen() {
         assertEquals("мусор", BookError.Reason.DAMAGED, reason(file("мусор.pdf", "%PDF-1.4 мусор")))
         assertEquals("обрезан", BookError.Reason.DAMAGED, reason(file("обрезан.pdf", novel().let { it.copyOf(it.size / 3) })))
         fun tail(b: ByteArray) = File.createTempFile("tail", ".pdf", ctx.cacheDir).let { f -> try { f.writeBytes(b); BookOpen.wholePdf(f) } finally { f.delete() } }
-        val all = novel(); assertTrue("целый", tail(all)); assertFalse("обрезок", tail(all.copyOf(all.size * 2 / 3))); assertFalse("не PDF", tail("нет".toByteArray()))
+        val all = novel(); assertTrue("целый", tail(all)); assertFalse("обрезок", tail(all.copyOf(all.size * 2 / 3))); assertFalse("оборвана дописка", tail(all + "\n12 0 obj\n<< /Type /Pa".toByteArray())); assertFalse("не PDF", tail("нет".toByteArray()))
     }
 
     /** Нативный код упал посреди книги: нам об этом говорит оборванная труба, сразу, а не через минуту. */

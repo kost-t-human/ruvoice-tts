@@ -74,7 +74,7 @@ object BookFiles {
             if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn) else if (torn) doc.torn = true
             // недокачанный файл под тем же uri целую копию той же книги не заменяет. Черновик сам по себе файлу не в укор: сбились мы. И у PDF
             // непрочитанные страницы бывают у целого файла, а тому, что недокачан, не хватает конца
-            if (snap != dst && (if (opened == null) doc.torn else torn || opened.damaged) && !BookOpen.wholePdf(snap) && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
+            if (snap != dst && (torn || (opened?.damaged ?: doc.torn) && !BookOpen.wholePdf(snap)) && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке

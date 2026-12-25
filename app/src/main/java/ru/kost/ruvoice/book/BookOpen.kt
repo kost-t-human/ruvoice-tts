@@ -71,7 +71,8 @@ object BookOpen {
     /** PDF, у которого есть и начало, и конец. */
     fun wholePdf(f: File) = RandomAccessFile(f, "r").use { r ->
         fun part(from: Long) = ByteArray(minOf(r.length(), 1024L).toInt()).let { r.seek(from); r.readFully(it); String(it, Charsets.ISO_8859_1) }
-        "%PDF-" in part(0) && "%%EOF" in part(maxOf(0, r.length() - 1024))
+        // после маркера ничего: у дописанного файла (правки сохраняют в конец) маркер прежней редакции есть и посередине
+        "%PDF-" in part(0) && part(maxOf(0, r.length() - 1024)).trimEnd { it <= ' ' }.endsWith("%%EOF")
     }
 
     /** Есть ли в конце fb2 его закрывающий тег: без него файл недокачан. Хвост из нулей (файл добит до блока) не в счет. */
