@@ -186,7 +186,8 @@ object AccentBatch {
     }
 
     /** Моделью чтеца и читалок только что пользовались. */
-    private fun spoken(app: Context) = SileroModels.shared(app).let { it.gate.spoken(QUIET_MS) || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS }
+    private fun spoken(app: Context) = SileroModels.shared(app).let { it.gate.spoken(QUIET_MS) || SystemClock.elapsedRealtime() - it.lastUseAt < QUIET_MS } ||
+        SileroTtsService.otherSpoke(QUIET_MS)
 
     // --- права ---
 

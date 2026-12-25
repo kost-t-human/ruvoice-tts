@@ -13,8 +13,9 @@ import ru.kost.ruvoice.bin.StressBin
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Replacements
 
-/** Слитые списки для чтения вместо тех, что на диске ([DictCache.tried]). [keys] - слова, чьи ударения могли стать другими. */
-class Lists(val dict: Map<String, String>, val replacements: Replacements, val keys: Set<String> = emptySet())
+/** Слитые списки для чтения вместо тех, что на диске ([DictCache.tried]). [keys] - слова, чьи ударения могли стать другими.
+ * [own] и [system] - те же замены порознь: другому движку системные только подсказывают, как прочесть. */
+class Lists(val dict: Map<String, String>, val replacements: Replacements, val keys: Set<String> = emptySet(), val own: Replacements = replacements, val system: Replacements? = null)
 
 /**
  * Разобранные словари на процесс: сервис TTS и настройки живут в одном процессе, поэтому
@@ -179,14 +180,15 @@ object DictCache {
             copy.writeText(text)
             fun List<File>.tried() = map { if (it == file) copy else it }
             val replacements = Replacements.parse(merged(replace.tried(), stress.tried()))
-            if (file !in stress) return Lists(base, replacements)
+            val (system, own) = replace.tried().partition { Dicts.isSystem(Dicts.name(it)) }.let { (s, o) -> Replacements.parse(merged(s, stress.tried())) to Replacements.parse(merged(o, stress.tried())) }
+            if (file !in stress) return Lists(base, replacements, own = own, system = system)
             val layer = Layers.of(lang)
             fun words(l: List<String>) = HashMap<String, String>().apply { for (x in l) DictLines.parseStress(x)?.let { (w, v) -> put(layer.dictWord(w.lowercase()), layer.dictWord(v.lowercase())) } }
             val was = words(if (file.exists()) file.readLines() else emptyList()); val now = words(copy.readLines())
             val keys = (was.keys + now.keys).filterTo(HashSet()) { was[it] != now[it] }
             val said = HashMap<String, String>()
             if (keys.isNotEmpty()) for (f in stress.tried()) for ((k, v) in words(f.readLines())) if (k in keys) said[k] = v
-            return Lists(Over(base, keys, said), replacements, keys)
+            return Lists(Over(base, keys, said), replacements, keys, own, system)
         } finally { copy.parentFile!!.deleteRecursively() }
     }
 

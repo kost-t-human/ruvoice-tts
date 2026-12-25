@@ -62,7 +62,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
                 loadedPack = pack?.id
                 SileroTtsService.note("модель ${if (withStress) "" else "плеера "}${pack?.id ?: "v5_5_ru"} загружена за ${System.currentTimeMillis() - t} мс")
             }
-            if (withStress) ensureStress(pack)
+            if (withStress) loadStress(pack)
         } catch (e: Throwable) {   // и нехватка памяти: тройка без бэкбона так и осталась бы «загруженной»
             release()
             throw e
@@ -70,9 +70,10 @@ class SileroModels(private val context: Context, private val withStress: Boolean
     }
 
     /** Акцентор голоса [pack] (null — штатная модель: русский из assets) и у русских голосов BERT — без загрузки
-     * тройки, чтобы не трогать её; «Книга с ударениями» зовёт заранее, пока в окне «загрузка». */
-    @Synchronized fun ensureStress(pack: Pack? = null) { stressAt = android.os.SystemClock.elapsedRealtime(); loadStress(pack) }
-    /** Когда ударения считали без голоса (читает другой движок): акцентор тогда нужен, хоть тройки в памяти и нет. */
+     * тройки, чтобы не трогать её; «Книга с ударениями» зовёт заранее, пока в окне «загрузка». [player] - для книги плеера: закроют ее,
+     * и они не нужны. */
+    @Synchronized fun ensureStress(pack: Pack? = null, player: Boolean = false) { if (!player) stressAt = android.os.SystemClock.elapsedRealtime(); loadStress(pack) }
+    /** Когда ударения считали не для плеера: акцентор может быть нужен, хоть тройки в памяти и нет (читает другой движок). */
     private var stressAt = 0L
 
     /** Под монитором, но бывает и на помощнике того, кто его держит ([ensureLoaded] ждет его). */
@@ -195,7 +196,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
 
     @Synchronized fun release() {
         releaseTts()
-        acc?.destroy(); homo?.destroy(); acc = null; homo = null; accLoadedDir = null
+        acc?.destroy(); homo?.destroy(); acc = null; homo = null; accLoadedDir = null; stressAt = 0
     }
 
     /** Пак [id] поставлен заново или удалён: выгружаем, только если из него загружена тройка или акцентор — установка

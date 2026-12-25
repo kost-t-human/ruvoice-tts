@@ -624,6 +624,8 @@ class SileroTtsService : TextToSpeechService() {
         private fun fail(callback: SynthesisCallback, code: Int) { callback.error(code); if (!callback.hasStarted()) callback.done() }
         /** Когда договорила чужая программа, не экранный чтец (elapsedRealtime): MAX_VALUE - говорит сейчас, 0 - не говорила. */
         @Volatile internal var otherSpokeAt = 0L
+        /** Читалка говорит через нас или говорила [ms] назад, хоть нашим голосом, хоть чужим движком. */
+        internal fun otherSpoke(ms: Long) = otherSpokeAt != 0L && SystemClock.elapsedRealtime() - otherSpokeAt < ms
         /** Чужая программа, не экранный чтец, начала говорить; зовется на главном потоке. Ставит плеер, пока жив: его класс
          * с media3 поток синтеза не грузит. */
         @Volatile internal var onOtherReads: (() -> Unit)? = null

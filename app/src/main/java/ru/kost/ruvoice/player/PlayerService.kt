@@ -346,7 +346,8 @@ class PlayerService : MediaLibraryService() {
         if (left && timerSet != 0) { leftTimer = Triple(bookUri, timerSet, timerLeft); leftAt = SystemClock.elapsedRealtime() }
         closeBook(wait = true)
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем
-        val app = applicationContext; if (!BookRecording.running) io.execute { EnglishProxy.releasePlayer(app) }
+        val app = applicationContext; if (!BookRecording.running) Thread { if (!opened) EnglishProxy.releasePlayer(app) }.start()   // не в io: занятого движка
+        // ждали бы и место книги, и следующая книга
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(system); audio.unregisterAudioDeviceCallback(devices)
         if (Build.VERSION.SDK_INT >= 26) audio.unregisterAudioPlaybackCallback(others as AudioManager.AudioPlaybackCallback)

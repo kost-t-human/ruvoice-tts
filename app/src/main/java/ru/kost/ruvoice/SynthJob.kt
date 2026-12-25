@@ -292,8 +292,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val names = if (voice.lang == "ru") req.names.filterKeys { !known(it) } else emptyMap()
             val stress = Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), rules, layer = layer)
             // другому движку - слова книги: системные замены только подсказывают, как их прочесть (ForeignText)
-            val replacements = req.lists?.replacements ?: if (fg == null) prefs.replacements(voice.lang) else prefs.ownReplacements(voice.lang)
-            val hints = if (fg == null || req.lists != null) null else prefs.systemReplacements(voice.lang)
+            val replacements = if (fg == null) req.lists?.replacements ?: prefs.replacements(voice.lang) else req.lists?.own ?: prefs.ownReplacements(voice.lang)
+            val hints = if (fg == null) null else if (req.lists != null) req.lists.system else prefs.systemReplacements(voice.lang)
             fun hinted(t: String) = hints?.apply(t)?.let { if (rules.on("yo_text")) YoDict.keepTextYo(it, t) else it } ?: t
             val fgRules = ForeignText.rules(prefs, rules)
             val fgStress by lazy { Stress(d, models, if (names.isEmpty()) dict else NameStress.Under(names, dict), fgRules, layer = layer) }
@@ -393,7 +393,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 val out = ForeignText.make(src, fgLook) { t ->
                     val x = hinted(t); val prepared = voice.pack.withMorph { layer.prepare(x, sym.allowed, fgRules) }
                     if (prepared.none { it != '+' && it in sym.alphabet }) "" else {
-                        fun say() = synchronized(models) { models.ensureStress(voice.pack); fgStress.apply(prepared, x) }
+                        fun say() = synchronized(models) { models.ensureStress(voice.pack, req.player); fgStress.apply(prepared, x) }
                         (if (screenReader) models.gate.run(true) { say() } else say()).also { if (auditNames) audit.names(t, it, known) }
                     }
                 }
@@ -455,7 +455,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         // акцентор и BERT общие (models): плеер берет их монитор только на ударения, акцентор ставит под свой пак
                         val (accented, endDot) = synchronized(models) {
                             if (dead()) return@gated null   // отменили, пока ждали чтеца на его мониторе
-                            models.ensureStress(voice.pack); stress.modelEnd(stress.apply(prepared, marks.text))
+                            models.ensureStress(voice.pack, req.player); stress.modelEnd(stress.apply(prepared, marks.text))
                         }
                         if (auditNames) audit.names(seg.text, accented, known)
                         val segVoice = voiceOf(seg)

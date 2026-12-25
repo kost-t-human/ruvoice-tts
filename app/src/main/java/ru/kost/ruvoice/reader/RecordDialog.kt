@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.Voices
@@ -72,7 +73,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         atTempo.visibility = if (tempo == 1f) View.GONE else View.VISIBLE
         atTempo.text = ctx.getString(R.string.rec_tempo, ReaderRules.tempo(tempo, ctx.uiLocale))
         // у чужого движка условия свои, мы их не знаем
-        view.findViewById<TextView>(R.id.license).run { text = if (Prefs(ctx).fgOn) "" else BookRecording.license(ctx, voice); if (text.isEmpty()) visibility = View.GONE }
+        view.findViewById<TextView>(R.id.license).run { text = if (EnglishProxy.reader(ctx, Prefs(ctx)) != null) "" else BookRecording.license(ctx, voice); if (text.isEmpty()) visibility = View.GONE }
         update()
         what.setOnCheckedChangeListener { _, _ -> update() }
         files.setOnCheckedChangeListener { _, _ -> update() }

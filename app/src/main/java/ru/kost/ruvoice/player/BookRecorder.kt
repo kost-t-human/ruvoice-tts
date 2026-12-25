@@ -53,7 +53,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     @Volatile var title = r.title; private set
     private var files = 0
     /** Чем читают сейчас; у продолжения - чем начата запись. */
-    private val fg = reader(Prefs(app))
+    private val fg = reader(app, Prefs(app))
     private var kbps = r.kbps
     private var skipped = 0
     /** Места непрочитанных предложений ([RecordLog.Mark.lost]). */
@@ -390,8 +390,8 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
     }
 
     companion object {
-        /** Кто читает вместо голоса RuVoice и чьим голосом; "" - никто. */
-        private fun reader(p: Prefs) = if (p.fgOn) SynthJob.who(p.fgEngine, p.fgVoice, p.fgQuoteVoice) else ""
+        /** Кто читает вместо голоса RuVoice и чьим голосом; "" - никто, и когда выбранного движка на телефоне уже нет. */
+        private fun reader(app: Context, p: Prefs) = if (EnglishProxy.reader(app, p) != null) SynthJob.who(p.fgEngine, p.fgVoice, p.fgQuoteVoice) else ""
         /** Столько свободного места - уже нисколько. */
         private const val LOW_BYTES = 1L shl 20
         private const val POLL_MS = 200L
