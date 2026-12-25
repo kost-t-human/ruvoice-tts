@@ -2606,7 +2606,7 @@ object Normalizer {
         lastCase = case; lastEnd = m.range.last
         // «№№ 5-7» — мн. ч.: номера, номеров…
         val word = if (sign.length == 2) arrayOf("номера", "номеров", "номерам", "номера", "номерами", "номерах")[case.ordinal]
-            .let { if (sign[0] == '§') it.replace("номер", "параграф") } else forms[case.ordinal]
+            .let { if (sign[0] != '§') it else if (it == "номера") "параграфы" else it.replace("номер", "параграф") } else forms[case.ordinal]
         val p = when (prep.lowercase()) { "со" -> prep.dropLast(1); "ко" -> prep.dropLast(1); else -> prep }
         (if (prep.isEmpty()) "" else "$p ") + word + " "
         }
