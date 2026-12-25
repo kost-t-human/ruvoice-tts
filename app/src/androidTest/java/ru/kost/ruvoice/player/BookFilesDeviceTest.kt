@@ -227,6 +227,9 @@ class BookFilesDeviceTest {
                 assertEquals("$e", ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (e as ru.kost.ruvoice.book.BookError).reason)
                 assertArrayEquals(all, File(whole.uri.path!!).readBytes())
             }
+            // прежнюю и вовсе не прочесть (процесс PDF умер, нет памяти): не нам решать, что она хуже обрезка
+            val odd = "PK\u0003\u0004".toByteArray(); File(whole.uri.path!!).writeBytes(odd); BookFiles.dropCache(ctx, whole.uri)
+            assertTrue(failed { BookFiles.load(ctx, put(all.copyOf(all.size / 2)), null) } is ru.kost.ruvoice.book.BookError); assertArrayEquals(odd, File(whole.uri.path!!).readBytes())
             val shorter = book("Книга А", "Новая короткая по- весть.").toByteArray()
             assertTrue(BookFiles.load(ctx, put(shorter), null).cut); assertArrayEquals(shorter, File(whole.uri.path!!).readBytes())
         } finally { ru.kost.ruvoice.text.Normalizer.morph = words }

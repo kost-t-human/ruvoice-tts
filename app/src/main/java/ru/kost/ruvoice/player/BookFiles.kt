@@ -72,8 +72,9 @@ object BookFiles {
             val doc = cached ?: opened?.doc ?: OwnText.doc(snap.readBytes(), title.orEmpty())
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn) else if (torn) doc.torn = true
-            // недокачанный файл под тем же uri целую копию той же книги не заменяет. Черновик сам по себе файлу не в укор: сбились мы
-            if (snap != dst && (if (opened == null) doc.torn else torn || opened.damaged) && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
+            // недокачанный файл под тем же uri целую копию той же книги не заменяет. Черновик сам по себе файлу не в укор: сбились мы. И у PDF
+            // непрочитанные страницы бывают у целого файла, а тому, что недокачан, не хватает конца
+            if (snap != dst && (if (opened == null) doc.torn else torn || opened.damaged) && !BookOpen.wholePdf(snap) && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
@@ -101,7 +102,7 @@ object BookFiles {
             val b = BookOpen.open(dst, name, BookOpen.words(ctx), pdf = BookOpen.pdf(ctx))
             if (b.draft) return same(b.doc)   // прочлась не до конца по нашей вине: какой она длины, не знаем
             b.doc.apply { torn = b.damaged }
-        } catch (e: BookError) { return e.reason == BookError.Reason.TOO_BIG || e.reason == BookError.Reason.NO_SPACE }
+        } catch (e: BookError) { return true }   // копией она стала, только прочтясь: сбились мы (память, место, процесс PDF), а не она
         return same(old) && (old.length > doc.length || old.length == doc.length && !old.torn)
     }
 
