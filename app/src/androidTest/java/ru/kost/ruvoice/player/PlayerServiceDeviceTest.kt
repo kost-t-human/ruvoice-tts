@@ -1473,8 +1473,10 @@ class PlayerServiceDeviceTest {
         /** Сколько мс звука во всей книге: голоса говорят с разной скоростью. */
         fun read(b: Pair<String, Uri>): Long {
             open(b, true)
-            waitFor("дочитана") { svc.loop != null && onMain { controller.playbackState } == Player.STATE_ENDED }   // конец прошлой книги - еще не наш
-            return svc.loop!!.stats.audioMs
+            waitFor("пошла") { onMain { controller.playbackState } != Player.STATE_ENDED }   // ту же книгу читают второй раз: прошлый конец - не наш
+            var ms: Long? = null
+            waitFor("дочитана") { onMain { if (controller.playbackState == Player.STATE_ENDED) ms = PlayerService.selfForTest?.loop?.stats?.audioMs }; ms != null }
+            return ms!!
         }
         PlayerPrefs(ctx).voice = "aidar"
         open(a); assertEquals("aidar", PlayerService.bookVoice(ctx)); own("eugene"); assertEquals("eugene", PlayerService.bookVoice(ctx))
