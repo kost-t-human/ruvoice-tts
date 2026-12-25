@@ -79,10 +79,10 @@ enum class ScreenOrientation { SYSTEM, PORTRAIT, LANDSCAPE, LOCKED }
 enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 
 /** Что делает касание страницы посередине и по бокам. */
-enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD, /** Читающую книгу остановить, а пускают ее только кнопкой. */ PAUSE }
+enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD, /** Читающую книгу остановить, а пускают ее только кнопкой. */ PAUSE, /** Остановить одним касанием, пустить двумя. */ TWICE; /** Пускает ли оно чтение. */ val starts get() = this == PLAY || this == WORD || this == TWICE }
 enum class TapSides { TURN, FORWARD, NOTHING, /** То же, что середина. */ CENTER }
 /** Что делает касание полосы у верха и у низа страницы, во всю ее ширину: ничего своего, листать, то же, что середина. */
-enum class TapBand { SAME, NEXT, PREV, CENTER; val turns get() = this == NEXT || this == PREV }
+enum class TapBand { SAME, NEXT, PREV, CENTER, /** Как везде, но чтение не пускать. */ REST, NOTHING, /** Свернуть книгу. */ AWAY; val turns get() = this == NEXT || this == PREV }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX, PLAY }
 /** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое. */
@@ -275,6 +275,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var pinchFont: Boolean get() = getB("pinchFont"); set(v) = putB("pinchFont", v)
     /** Про жесты и справку при первой книге сказано. */
     var helpTold: Boolean get() = getB("helpTold"); set(v) = putB("helpTold", v)
+    /** Уже спросили, не пускать ли чтение касанием: его дважды тут же останавливали. */
+    var tapAsked: Boolean get() = getB("tapAsked"); set(v) = putB("tapAsked", v)
     /** Касание середины страницы; с экранным чтецом это всегда чтение и пауза. */
     var tapCenter: TapCenter get() = enumOf("tapCenter"); set(v) { sp.edit().putString("tapCenter", v.name).apply() }
     var tapSides: TapSides get() = enumOf("tapSides"); set(v) { sp.edit().putString("tapSides", v.name).apply() }

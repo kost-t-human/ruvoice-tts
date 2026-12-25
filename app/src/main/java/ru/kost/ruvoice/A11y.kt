@@ -11,6 +11,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -33,6 +34,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
@@ -138,6 +140,22 @@ fun Chip.showStress(word: String, pos: Int) {
         setSpan(ForegroundColorSpan(MaterialColors.getColor(this@showStress, com.google.android.material.R.attr.colorPrimary)), pos, pos + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     contentDescription = context.getString(R.string.stress_chip, DictLines.accentDisplay(word.substring(0, pos) + "+" + word.substring(pos)), n, total, vowel.toString())
+}
+
+/** Чипы по гласным слова [range] в тексте [text], [range] null - без чипов. Нажатие ставит "+", повторное по отмеченному снимает:
+ * [put] получает новый текст и место курсора в нем. */
+fun ChipGroup.showWord(text: String, range: IntRange?, put: (String, Int) -> Unit) {
+    removeAllViews()
+    val bare = range?.let { text.substring(it).replace("+", "") } ?: return
+    val stressed = text.substring(range).indexOf('+')
+    for (pos in DictLines.vowelPositions(bare)) {
+        val chip = LayoutInflater.from(context).inflate(R.layout.item_chip, this, false) as Chip
+        chip.id = View.generateViewId()
+        chip.showStress(bare, pos)
+        chip.isChecked = pos == stressed
+        chip.setOnClickListener { put(DictLines.setWordStress(text, range, pos.takeIf { chip.isChecked }), range.first + pos + if (chip.isChecked) 1 else 0) }
+        addView(chip)
+    }
 }
 
 /** Снекбар с кнопкой («Отменить») при экранном чтеце — не меньше 30 с: до кнопки надо дойти жестами,

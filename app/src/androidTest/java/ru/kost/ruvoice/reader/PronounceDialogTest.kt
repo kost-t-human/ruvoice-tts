@@ -220,6 +220,18 @@ class PronounceDialogTest : BookScreen() {
         save(); waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "крепость" }
     }
 
+    /** Под полем замены - ударения слова под курсором, как в окне замены словаря: нажатие ставит плюс и произносит, повторное снимает. */
+    @Test fun stressInReplacement() = reader {
+        fun chips() = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.readAsStress)!!.children.map { it as com.google.android.material.chip.Chip }.toList() }
+        fun press(i: Int) = chips()[i].let { main { it.performClick() } }
+        fix("замок", 0); tapOn(withId(R.id.modeReplace), isDialog()); assertEquals(2, chips().size)
+        type("крепость"); assertEquals(2, chips().size); listenFrom()
+        press(1); assertEquals("креп+ость", field()); assertEquals(listOf(false, true), chips().map { it.isChecked }); heard().let { assertTrue(it, "креп+ость" in it) }
+        press(1); assertEquals("крепость", field()); press(0); assertEquals("кр+епость", field())
+        type("старая крепость"); press(0); assertEquals("слово под курсором", "старая кр+епость", field())
+        save(); waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "старая кр+епость" }
+    }
+
     /** Предложение читается с правкой, но ничего не пишет и места не двигает. */
     @Test fun previewWritesNothing() = reader(*long) {
         read()

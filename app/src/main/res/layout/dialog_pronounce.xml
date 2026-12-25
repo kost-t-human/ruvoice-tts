@@ -119,22 +119,34 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
             </LinearLayout>
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/readAsBox"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:hint="@string/pron_read_as"
-                app:helperText="@string/audit_replace_helper"
-                app:endIconMode="custom"
-                app:endIconDrawable="@drawable/ic_play"
-                app:endIconContentDescription="@string/preview"
+            <LinearLayout
+                android:id="@+id/replaceBox"
+                android:orientation="vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/readAs"
-                    android:inputType="text"
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/readAsBox"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:hint="@string/pron_read_as"
+                    app:helperText="@string/audit_replace_helper"
+                    app:endIconMode="custom"
+                    app:endIconDrawable="@drawable/ic_play"
+                    app:endIconContentDescription="@string/preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <ru.kost.ruvoice.CursorEditText
+                        android:id="@+id/readAs"
+                        android:inputType="text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <!-- ударение слова под курсором, как в окне замены словаря -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/readAsStress"
+                    app:singleSelection="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
-            </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
             <TextView
                 android:id="@+id/skipBox"
                 style="@style/SectionHint"

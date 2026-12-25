@@ -1999,7 +1999,8 @@
     <string name="ps_tap_center_panel">Прятать и возвращать кнопки внизу</string>
     <string name="ps_tap_center_word">Открыть меню слова, мимо слова - читать и пауза</string>
     <string name="ps_tap_center_pause">Только пауза, читать - кнопкой внизу</string>
-    <string name="ps_tap_center_hint">Чтение запускается само от случайных касаний - выберите только паузу. С экранным чтецом середина всегда читает и ставит на паузу.</string>
+    <string name="ps_tap_center_twice">Дважды - читать, один раз - пауза</string>
+    <string name="ps_tap_center_hint">Чтение запускается само от случайных касаний - выберите только паузу или пуск двумя касаниями. С экранным чтецом середина всегда читает и ставит на паузу.</string>
     <string name="ps_tap_sides">Коснуться страницы сбоку</string>
     <string name="ps_tap_sides_turn">Листать назад и вперёд</string>
     <string name="ps_tap_sides_forward">С обеих сторон вперёд</string>
@@ -2017,6 +2018,8 @@
     <string name="ps_tap_band_same">Своего действия нет</string>
     <string name="ps_tap_band_next">Листать вперёд</string>
     <string name="ps_tap_band_prev">Листать назад</string>
+    <string name="ps_tap_band_rest">Как везде, но чтение не запускать</string>
+    <string name="ps_tap_band_away">Свернуть книгу</string>
     <string name="ps_tap_band">Высота полос внизу и вверху</string>
     <string name="ps_tap_band_fifth">Пятая часть страницы</string>
     <string name="ps_hold_text">Удерживать слово</string>
@@ -2244,6 +2247,9 @@
     <string name="help_title">Справка</string>
     <string name="help_what">Жесты, кнопки, наушники, экранный чтец</string>
     <string name="help_hint">Коснитесь страницы слева или справа, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
+    <string name="reader_tap_ask">Чтение запускается случайно?</string>
+    <string name="reader_tap_off">Отключить пуск касанием</string>
+    <string name="reader_tap_off_done">Касание страницы теперь только ставит на паузу. Вернуть пуск можно в настройках: \"Коснуться середины страницы\"</string>
     <string name="help_hint_mirrored">Коснитесь страницы сбоку, чтобы листать, посередине - чтобы читать вслух. Остальные жесты в справке</string>
     <string name="help_hint_scroll">Ведите пальцем вверх и вниз, чтобы прокручивать текст, коснитесь посередине, чтобы читать вслух. Остальные жесты в справке</string>
     <string name="help_hint_spoken">Что умеют страница и кнопки, рассказано в справке. Она есть и в настройках книг, вкладка «Управление»</string>
@@ -2252,6 +2258,8 @@
     <string name="help_zone_next">Вперёд</string>
     <string name="help_zone_panel">Кнопки\nвнизу</string>
     <string name="help_zone_word">Меню\nслова</string>
+    <string name="help_zone_twice">Дважды -\nчитать</string>
+    <string name="help_zone_rest">Чтение не запускается</string>
     <string name="help_zone_none">Ничего</string>
     <string name="help_page">Страница</string>
     <string name="help_left">Коснуться слева</string>
@@ -2268,6 +2276,9 @@
     <string name="help_tap_word">Меню слова, мимо слова - читать вслух или пауза</string>
     <string name="help_nothing">Ничего не делает</string>
     <string name="help_pause">Пауза, если книга читает. Начать чтение - кнопкой внизу</string>
+    <string name="help_start_twice">Коснуться дважды - читать вслух, один раз - пауза</string>
+    <string name="help_rest">По бокам листать, посередине только пауза</string>
+    <string name="help_away">Свернуть книгу, чтение не прервётся</string>
     <string name="help_swipe">Провести пальцем вбок</string>
     <string name="help_swipe_text">Листать: влево - вперёд, вправо - назад</string>
     <string name="help_roll">Вести пальцем вверх или вниз</string>

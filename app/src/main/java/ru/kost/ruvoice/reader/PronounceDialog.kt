@@ -34,6 +34,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
+import ru.kost.ruvoice.CursorEditText
 import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
@@ -52,6 +53,7 @@ import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.TtsTexts
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.showStress
+import ru.kost.ruvoice.showWord
 import ru.kost.ruvoice.text.Normalizer
 import ru.kost.ruvoice.text.WordForms
 import ru.kost.ruvoice.text.verbLike
@@ -75,7 +77,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private val phrase: ChipGroup = view.findViewById(R.id.phrase)
     private val mode: MaterialButtonToggleGroup = view.findViewById(R.id.mode)
     private val stresses: LinearLayout = view.findViewById(R.id.stresses)
-    private val readAs: TextView = view.findViewById(R.id.readAs)
+    private val readAs: CursorEditText = view.findViewById(R.id.readAs)
     private val scopes: RadioGroup = view.findViewById(R.id.scopes)
     private val warn: TextView = view.findViewById(R.id.warn)
     private val listen: Button = view.findViewById(R.id.listen)
@@ -140,11 +142,11 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         for (after in listOf(false, true)) add(after).setOnClickListener { grow(after) }
         val modes = mode.children.map { it as Button }.toList()
         mode.doOnLayout { if (modes.any { b -> b.paint.measureText(b.text.toString()) + b.paddingLeft + b.paddingRight > mode.width / modes.size }) mode.post { inColumn(modes) } }
-        readAs.text = p.word
+        readAs.setText(p.word)
         draft?.let { chosen.putAll(it.chosen) }
         remember(p); rebuild()
         val old = place.over(known); val before = old.here(known).firstOrNull()?.replacement
-        if (draft != null) { readAs.text = draft.text; check(draft.mode); touched = draft.touched }
+        if (draft != null) { readAs.setText(draft.text); check(draft.mode); touched = draft.touched }
         else show(before ?: p.word, before == null || '+' in before && p.read(known).withIndex().all { (i, r) -> r != null && (r.equals(p.parts[i], true) || Pronounce.vowel(r, p.parts[i]) != null) })
         mode.addOnButtonCheckedListener { _, id, on -> if (on) {
             // поля больше нет, а клавиатура закрывала бы раздел
@@ -152,6 +154,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
             picked()
         } }
         readAs.doAfterTextChanged { picked() }
+        readAs.onCursorMoved = ::marks; marks()
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         view.findViewById<View>(R.id.scopeBook).visibility = if (whole) View.VISIBLE else View.GONE
         if (draft != null) scopes.check(draft.scope) else if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
@@ -204,7 +207,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     /** Фраза сменилась с этой стороны: фокус остается там же, на соседе, а если его больше нет - на крайнем слове. */
     private fun moved(text: String, after: Boolean) {
         val old = phrase.focusedChild; val spoken = phrase.children.any { it.isAccessibilityFocused }
-        readAs.text = text
+        readAs.setText(text)
         rebuild(); picked(); now()
         phrase.announceForAccessibility(p.word)
         val to = add(after).takeIf { it.visibility == View.VISIBLE } ?: phrase.getChildAt(if (after) phrase.childCount - 2 else 1)
@@ -352,7 +355,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     /** Открыть на чтении [said]: ударением, заменой или "не читать". */
     private fun show(said: String, stress: Boolean) {
-        if (said.isNotEmpty() && !stress) readAs.text = said
+        if (said.isNotEmpty() && !stress) readAs.setText(said)
         check(if (said.isEmpty()) R.id.modeSkip else if (stress) R.id.modeStress else R.id.modeReplace)
         touched = false
     }
@@ -406,6 +409,17 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     /** Поле замены без того, что сломало бы строку списка; null - пусто. */
     private fun written() = readAs.text.toString().trim().filter { it != '=' && it != '\n' }.ifBlank { null }
 
+    /** Ряд ударений под полем замены: слово под курсором. */
+    private var putting = false
+    private fun marks() {
+        if (putting) return
+        val t = readAs.text.toString()
+        view.findViewById<ChipGroup>(R.id.readAsStress).showWord(t, DictLines.wordRangeAt(t, readAs.selectionStart)) { s, at ->
+            putting = true; readAs.setText(s); readAs.setSelection(at); putting = false
+            marks(); written()?.let(::sound)
+        }
+    }
+
     /** Как читать: "" - не читать, null - еще ничего не выбрано. Слово фразы без выбранного ударения - как читалось. */
     private fun say(): String? = when (mode.checkedButtonId) {
         R.id.modeSkip -> ""
@@ -443,7 +457,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private fun changed() {
         val s = say(); val at = ++turn
         // место занято и под скрытые: высота окна от раздела не зависит
-        for ((box, m) in listOf(R.id.stressBox to R.id.modeStress, R.id.readAsBox to R.id.modeReplace, R.id.skipBox to R.id.modeSkip))
+        for ((box, m) in listOf(R.id.stressBox to R.id.modeStress, R.id.replaceBox to R.id.modeReplace, R.id.skipBox to R.id.modeSkip))
             view.findViewById<View>(box).visibility = if (mode.checkedButtonId == m) View.VISIBLE else View.INVISIBLE
         view.findViewById<View>(R.id.inDict).run { visibility = if (tag == p.word) View.VISIBLE else View.GONE }
         view.findViewById<View>(R.id.twoWays).visibility = if (scope() != Pronounce.Scope.PARA && p.parts.size == 1 && p.word.lowercase() in homographs) View.VISIBLE else View.GONE

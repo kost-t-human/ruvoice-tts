@@ -13,6 +13,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
@@ -33,6 +34,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 import android.view.WindowManager
@@ -128,6 +130,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Date
 import java.util.concurrent.Executors
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -580,7 +583,7 @@ class ReaderActivity : AppCompatActivity() {
             if (kept.waits) { kept.aloud = !on(); if (now.playing) link.run { it.pause() }; controls() }
             else {
                 kept.turn++
-                if (now.playing) link.run { it.pause() } else if (playsPage()) jump(pageStart()!!, play = true) else read()
+                if (now.playing) { link.run { it.pause() }; regret() } else if (playsPage()) jump(pageStart()!!, play = true) else read()
             }
         }
         toVoice.setOnClickListener { toVoice() }
@@ -606,15 +609,22 @@ class ReaderActivity : AppCompatActivity() {
             if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
             val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
             word?.let { wordMenu(it, x, y) }
+            // второе касание подряд: пускает, если первое застало тишину, а если оно остановило - не пускает обратно
+            val t = SystemClock.uptimeMillis(); val was = tapWas
+            val again = does == TapCenter.TWICE && was != null && t - tapAt < ViewConfiguration.getDoubleTapTimeout() && hypot(was.x - x, was.y - y) < ViewConfiguration.get(this).scaledDoubleTapSlop
+            val stopped = again && tapStops
+            tapAt = t; tapStops = now.playing; tapWas = if (again) null else PointF(x, y)
+            begun = if (does == TapCenter.PLAY && !now.playing && !spoken && !pv.stray && !pv.resting) t else begun
             // остановить можно любым касанием, включить - только намеренным
-            word != null || does == TapCenter.PANEL || does == TapCenter.NOTHING || !now.playing && !spoken && (does == TapCenter.PAUSE || pv.stray)
+            word != null || does == TapCenter.PANEL || does == TapCenter.NOTHING || stopped ||
+                !now.playing && !spoken && (does == TapCenter.PAUSE || does == TapCenter.TWICE && !again || pv.stray || pv.resting)
         }
         pv.onNote = ::showNote
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
         pv.onDoubleTap = ::pressed
-        pv.doubleTaps = { prefs.doubleTap && prefs.tapCenter != TapCenter.WORD && !ScreenReaders.anyActive(this) }
+        pv.doubleTaps = { prefs.doubleTap && prefs.tapCenter != TapCenter.WORD && prefs.tapCenter != TapCenter.TWICE && !ScreenReaders.anyActive(this) }
         pv.onPronounce = { at, words -> pickWord(at, words) }
         pv.onLookup = { at, words -> pickWord(at, words, lookupName()) { lookup(it.word) } }
         pv.lookupName = ::lookupName
@@ -625,6 +635,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.onSkip = ::askSkip
         pv.onMark = ::openMark
         pv.skips = { from, to -> kept.doc?.let { d -> SkipRules.at(d, from, to - 1).any(::canSkip) } == true }
+        pv.onAway = { moveTaskToBack(true) }
         pv.onEdgeSwipe = ::brighten
         pv.onMiddleSwipe = { down -> if (if (down) prefs.swipePanel else prefs.swipeUp) hidePanel(down) }
         pv.onTop = { controlsBack.isEnabled.also { if (it) hidePanel(false) } }
@@ -994,13 +1005,28 @@ class ReaderActivity : AppCompatActivity() {
     /** Предложенная следующая книга, мимо которой листают глазами: строка текст больше не закрывает. */
     private var passed: String? = null
 
+    /** Прошлое касание середины: где, когда и остановило ли оно чтение ([TapCenter.TWICE]). */
+    private var tapWas: PointF? = null; private var tapAt = 0L; private var tapStops = false
+
+    /** Когда чтение пустили касанием и сколько раз его после этого тут же остановили. */
+    private var begun = 0L; private var regrets = 0
+    /** Дважды пустили касанием и сразу остановили - похоже, нечаянно. Спрашиваем один раз. */
+    private fun regret() {
+        val soon = begun > 0 && SystemClock.uptimeMillis() - begun < 5000; begun = 0
+        if (!soon || prefs.tapAsked || ++regrets < 2) return
+        prefs.tapAsked = true
+        snack(findViewById(R.id.root), getString(R.string.reader_tap_ask)) {
+            low().setTextMaxLines(8).patient().setAction(R.string.reader_tap_off) { prefs.tapCenter = TapCenter.PAUSE; snack(findViewById(R.id.root), getString(R.string.reader_tap_off_done)) { low().setTextMaxLines(8) } }
+        }
+    }
+
     /** Первая книга: жесты страницы сами себя не показывают. Один раз и тем, кто видит экран, и тем, кто его слушает. */
     private fun helpHint() {
         if (prefs.helpTold || (findViewById<View>(R.id.root).rootView.getTag(R.id.snack) as? Snackbar)?.isShownOrQueued == true) return
         prefs.helpTold = true
         val spoken = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
         // касания выбраны свои (настройки из файла): о том, что они делают, - только в справке
-        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN || prefs.tapTop != TapBand.SAME || prefs.tapBottom != TapBand.SAME
+        val own = prefs.tapCenter != TapCenter.PLAY || prefs.tapSides != TapSides.TURN || prefs.tapTop != TapBand.SAME || prefs.tapBottom != TapBand.REST
         snack(findViewById(R.id.root), getString(if (spoken || own) R.string.help_hint_spoken else if (prefs.scroll) R.string.help_hint_scroll else if (prefs.tapZonesMirrored) R.string.help_hint_mirrored else R.string.help_hint)) {
             low().setTextMaxLines(8).patient().setAction(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         }
@@ -2118,7 +2144,8 @@ class ReaderActivity : AppCompatActivity() {
     /** Палец ведет по левому или правому краю: яркость только этого окна; ниже минимума затемняется все окно. */
     private fun brighten(dy: Float) {
         val from = level ?: prefs.brightness.takeIf { it > -1f } ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
-        level = (from - dy / pv.height).coerceIn(-0.6f, 1f)
+        // от верхней трети до верха пальцу идти мало: чем меньше полоса, тем короче ход на всю яркость
+        level = (from - dy / (pv.height * (1 + prefs.edgeThirds) / 4f)).coerceIn(-0.6f, 1f)
         window.bright(prefs, level!!)
     }
 
@@ -2172,7 +2199,7 @@ class ReaderActivity : AppCompatActivity() {
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         @VisibleForTesting internal val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
         private val LATE = setOf("paperDay", "paperNight", "typeface")
-        private val TOLD = setOf("helpTold", "panelTold", "headerTold")
+        private val TOLD = setOf("tapAsked", "helpTold", "panelTold", "headerTold")
         private val NOTHING = LiveState(null, 0, 0, null, 0, false, 1f)
 
         /** Открыть книгу [uri] на экране с сохраненного места, без звука. */

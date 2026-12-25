@@ -1925,7 +1925,8 @@
     <string name="ps_tap_center_panel">Hide and show the buttons below</string>
     <string name="ps_tap_center_word">Open the word menu, beside words play and pause</string>
     <string name="ps_tap_center_pause">Pause only, play with the button below</string>
-    <string name="ps_tap_center_hint">If reading starts by accidental taps, choose pause only. With a screen reader the middle always plays and pauses.</string>
+    <string name="ps_tap_center_twice">Double tap plays, single tap pauses</string>
+    <string name="ps_tap_center_hint">If reading starts by accidental taps, choose pause only or starting with a double tap. With a screen reader the middle always plays and pauses.</string>
     <string name="ps_tap_sides">Tap a side of the page</string>
     <string name="ps_tap_sides_turn">Turn back and forward</string>
     <string name="ps_tap_sides_forward">Forward from both sides</string>
@@ -1943,6 +1944,8 @@
     <string name="ps_tap_band_same">No action of its own</string>
     <string name="ps_tap_band_next">Turn forward</string>
     <string name="ps_tap_band_prev">Turn back</string>
+    <string name="ps_tap_band_rest">As elsewhere, but do not start reading</string>
+    <string name="ps_tap_band_away">Minimize the book</string>
     <string name="ps_tap_band">Height of the bottom and top strips</string>
     <string name="ps_tap_band_fifth">A fifth of the page</string>
     <string name="ps_hold_text">Hold a word</string>
@@ -2158,6 +2161,9 @@
     <string name="help_title">Help</string>
     <string name="help_what">Gestures, buttons, headphones, screen reader</string>
     <string name="help_hint">Tap the left or right of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
+    <string name="reader_tap_ask">Does reading start by accident?</string>
+    <string name="reader_tap_off">Turn off starting by tap</string>
+    <string name="reader_tap_off_done">A tap on the page now only pauses. To bring starting back, open settings: \"Tap the middle of the page\"</string>
     <string name="help_hint_mirrored">Tap a side of the page to turn it, the middle to read aloud. The other gestures are in Help</string>
     <string name="help_hint_scroll">Slide up and down to scroll the text, tap the middle to read aloud. The other gestures are in Help</string>
     <string name="help_hint_spoken">Help explains what the page and the buttons can do. It is also in the book settings, the «Controls» tab</string>
@@ -2166,6 +2172,8 @@
     <string name="help_zone_next">Forward</string>
     <string name="help_zone_panel">Buttons\nbelow</string>
     <string name="help_zone_word">Word\nmenu</string>
+    <string name="help_zone_twice">Double tap\nto read</string>
+    <string name="help_zone_rest">Does not start reading</string>
     <string name="help_zone_none">Nothing</string>
     <string name="help_page">Page</string>
     <string name="help_left">Tap the left side</string>
@@ -2182,6 +2190,9 @@
     <string name="help_tap_word">Word menu, beside words read aloud or pause</string>
     <string name="help_nothing">Does nothing</string>
     <string name="help_pause">Pause if the book is being read. Start with the button below</string>
+    <string name="help_start_twice">Double tap to read aloud, single tap to pause</string>
+    <string name="help_rest">Sides turn pages, the middle only pauses</string>
+    <string name="help_away">Minimize the book, reading goes on</string>
     <string name="help_swipe">Swipe sideways</string>
     <string name="help_swipe_text">Turn the page: left for the next, right for the previous</string>
     <string name="help_roll">Slide up or down</string>

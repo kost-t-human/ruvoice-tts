@@ -122,6 +122,8 @@ class ReaderActivityTest : BookScreen() {
                 val was = r.brightness; drag(x, 0.5f, x, 0.7f); assertTrue("вниз у $x", r.brightness < was - 0.1f)
             }
             r.brightness = 0.5f; drag(0.5f, 0.7f, 0.5f, 0.6f); assertEquals(0.5f, r.brightness)
+            // начинать можно только в верхней трети, и до верха палец идет мало: ход вдвое короче
+            r.edgeThirds = 1; r.brightness = 0.2f; drag(0.04f, 0.3f, 0.04f, 0.05f); assertEquals("из верхней трети", 0.7f, r.brightness, 0.1f)
             assertEquals(first, page); assertFalse(now.playing)
         }
     }
@@ -468,6 +470,45 @@ class ReaderActivityTest : BookScreen() {
         }
         r.scroll = true; r.tapCenter = TapCenter.PLAY
         reader { Thread.sleep(500); drag(0.5f, 0.6f, 0.5f, 0.4f); tap(0.5f); calm("на ходу свитка"); Thread.sleep(1500); tap(0.5f); waitFor("свиток стоит") { now.playing } }
+    }
+
+    /** Пуск двумя касаниями, пауза одним; внизу чтение касанием не пускают, а остановить можно и там. */
+    @Test fun startsTwiceAndQuietBelow() {
+        org.junit.Assume.assumeFalse("чтецу все его касания намеренные", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx).apply { panelTold = true; headerTold = true }
+        fun calm(why: String) { Thread.sleep(600); assertFalse(why, now.playing) }
+        fun said(row: Int) = Help.parts(ctx, false).first().rows.toMap()[str(row)]
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val first = page
+            tap(0.5f, 0.9f); calm("низ середины"); assertEquals(str(R.string.help_rest), said(R.string.help_band_bottom))
+            tap(0.95f, 0.9f); waitFor("бока низа листают") { page != first }; Thread.sleep(600)
+            tap(0.5f, 0.6f); waitFor("выше полосы") { now.playing }; tap(0.5f, 0.9f); waitFor("пауза и снизу") { !now.playing }
+            r.tapBottom = TapBand.SAME; Thread.sleep(600); tap(0.5f, 0.9f); waitFor("полосы нет") { now.playing }; tap(0.5f); waitFor("пауза") { !now.playing }
+            r.tapBottom = TapBand.NOTHING; val at = page; Thread.sleep(600); tap(0.5f, 0.9f); tap(0.95f, 0.9f); calm("ничего"); assertEquals(at, page)
+            r.tapBottom = TapBand.REST; r.tapCenter = TapCenter.TWICE; r.doubleTap = true; Thread.sleep(600)
+            tap(0.5f); calm("одно касание"); tap(0.5f, 0.35f); tap(0.5f, 0.7f); calm("два в разных местах")
+            tap(0.5f, 0.9f); tap(0.5f, 0.9f); calm("дважды, но внизу"); assertEquals(str(R.string.help_start_twice), said(R.string.help_middle))
+            tap(0.5f); tap(0.5f); waitFor("двумя") { now.playing }; Thread.sleep(600)
+            tap(0.5f); tap(0.5f); waitFor("одним - пауза") { !now.playing }; calm("второе не пускает обратно")
+        }
+    }
+
+    /** Дважды пустили касанием и сразу остановили - вопрос, один раз; согласие оставляет касанию паузу. Низ страницы сворачивает книгу. */
+    @Test fun asksAboutTapAndHides() {
+        org.junit.Assume.assumeFalse("чтецу все его касания намеренные", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val r = ReadingPrefs(ctx).apply { panelTold = true; headerTold = true }
+        fun asked() = main { (v<View>(R.id.root).rootView.getTag(R.id.snack) as? com.google.android.material.snackbar.Snackbar)?.isShownOrQueued == true }
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            fun blip() { Thread.sleep(600); tap(0.5f); waitFor("читает") { now.playing }; Thread.sleep(300); tap(0.5f); waitFor("пауза") { !now.playing } }
+            blip(); assertFalse("после первого раза рано", r.tapAsked); blip(); waitFor("вопрос") { asked() }; assertTrue(r.tapAsked); assertEquals(TapCenter.PLAY, r.tapCenter)
+            onView(withText(R.string.reader_tap_off)).perform(androidx.test.espresso.action.ViewActions.click()); assertEquals(TapCenter.PAUSE, r.tapCenter)
+            Thread.sleep(600); tap(0.5f); Thread.sleep(600); assertFalse("касание больше не пускает", now.playing)
+            press(R.id.play); waitFor("кнопкой") { now.playing }
+            r.tapBottom = TapBand.AWAY; tap(0.5f, 0.9f); waitFor("свернута") { !main { a.hasWindowFocus() } }; Thread.sleep(500); assertTrue("чтение прервалось", now.playing)
+            assertEquals(str(R.string.help_away), Help.parts(ctx, false).first().rows.toMap()[str(R.string.help_band_bottom)])
+        }
     }
 
     /** Яркость только у выбранного края, выключенный край - та же середина: прячет кнопки и листает; движение вниз выключено, вверх - всегда. */

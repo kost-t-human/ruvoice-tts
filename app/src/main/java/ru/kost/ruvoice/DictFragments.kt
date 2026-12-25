@@ -1044,24 +1044,11 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
             val text = if (fromKey) keyField.text.toString().trim() else valueField.text.toString()
             val range = if (fromKey) DictLines.wordRangeAt(text, 0)?.takeIf { it == text.indices } else DictLines.wordRangeAt(text, valueField.selectionStart)
             val bare = range?.let { text.substring(it).replace("+", "") }.orEmpty()
-            stressChips.removeAllViews()
             stressChips.visibility = if (open && bare.isNotEmpty()) View.VISIBLE else View.GONE
             stressHint.visibility = if (open && bare.isEmpty()) View.VISIBLE else View.GONE
-            if (!open || range == null) return
-            val stressed = text.substring(range).indexOf('+')
-            for (pos in DictLines.vowelPositions(bare)) {
-                val chip = LayoutInflater.from(ctx).inflate(R.layout.item_chip, stressChips, false) as Chip
-                chip.id = View.generateViewId()
-                chip.showStress(bare, pos)
-                chip.isChecked = pos == stressed
-                chip.setOnClickListener {
-                    rebuilding = true
-                    valueField.setText(DictLines.setWordStress(text, range, pos.takeIf { chip.isChecked }))
-                    valueField.setSelection(range.first + pos + if (chip.isChecked) 1 else 0)
-                    rebuilding = false
-                    rebuildStressChips()
-                }
-                stressChips.addView(chip)
+            stressChips.showWord(text, range.takeIf { open }) { t, at ->
+                rebuilding = true; valueField.setText(t); valueField.setSelection(at); rebuilding = false
+                rebuildStressChips()
             }
         }
         valueField.onCursorMoved = { rebuildStressChips() }

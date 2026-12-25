@@ -1895,7 +1895,8 @@
     <string name="ps_tap_center_panel">隐藏和显示底部按钮</string>
     <string name="ps_tap_center_word">打开词语菜单，点在词语外则朗读和暂停</string>
     <string name="ps_tap_center_pause">仅暂停，用底部按钮开始朗读</string>
-    <string name="ps_tap_center_hint">如果误触会启动朗读，请选择仅暂停。使用屏幕阅读器时，中间始终为朗读和暂停。</string>
+    <string name="ps_tap_center_twice">双击朗读，单击暂停</string>
+    <string name="ps_tap_center_hint">如果误触会启动朗读，请选择仅暂停或双击开始。使用屏幕阅读器时，中间始终为朗读和暂停。</string>
     <string name="ps_tap_sides">点按页面两侧</string>
     <string name="ps_tap_sides_turn">向前和向后翻页</string>
     <string name="ps_tap_sides_forward">两侧都翻到下一页</string>
@@ -1913,6 +1914,8 @@
     <string name="ps_tap_band_same">无单独操作</string>
     <string name="ps_tap_band_next">下一页</string>
     <string name="ps_tap_band_prev">上一页</string>
+    <string name="ps_tap_band_rest">与其他区域相同，但不开始朗读</string>
+    <string name="ps_tap_band_away">最小化图书</string>
     <string name="ps_tap_band">底部和顶部区域的高度</string>
     <string name="ps_tap_band_fifth">页面的五分之一</string>
     <string name="ps_hold_text">长按词语</string>
@@ -2123,6 +2126,9 @@
     <string name="help_title">帮助</string>
     <string name="help_what">手势、按钮、耳机、屏幕阅读器</string>
     <string name="help_hint">点按页面左侧或右侧翻页，点按中间朗读。其他手势见帮助</string>
+    <string name="reader_tap_ask">朗读是误触启动的吗？</string>
+    <string name="reader_tap_off">关闭点按启动</string>
+    <string name="reader_tap_off_done">现在点按页面只会暂停。可在设置“点按页面中间”中恢复</string>
     <string name="help_hint_mirrored">点按页面两侧翻页，点按中间朗读。其他手势见帮助</string>
     <string name="help_hint_scroll">上下滑动滚动文本，点按中间朗读。其他手势见帮助</string>
     <string name="help_hint_spoken">帮助中介绍了页面和按钮的用法，也可从图书设置中打开</string>
@@ -2131,6 +2137,8 @@
     <string name="help_zone_next">下一页</string>
     <string name="help_zone_panel">底部\n按钮</string>
     <string name="help_zone_word">词语\n菜单</string>
+    <string name="help_zone_twice">双击\n朗读</string>
+    <string name="help_zone_rest">不开始朗读</string>
     <string name="help_zone_none">无</string>
     <string name="help_page">页面</string>
     <string name="help_left">点按左侧</string>
@@ -2147,6 +2155,9 @@
     <string name="help_tap_word">词语菜单，点在词语外则朗读或暂停</string>
     <string name="help_nothing">无操作</string>
     <string name="help_pause">正在朗读时暂停。用底部按钮开始朗读</string>
+    <string name="help_start_twice">双击开始朗读，单击暂停</string>
+    <string name="help_rest">两侧翻页，中间仅暂停</string>
+    <string name="help_away">最小化图书，朗读不会中断</string>
     <string name="help_swipe">横向滑动</string>
     <string name="help_swipe_text">翻页：向左为下一页，向右为上一页</string>
     <string name="help_roll">上下滑动</string>

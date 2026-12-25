@@ -200,6 +200,8 @@ class PageView(ctx: Context) : View(ctx) {
     var onDoubleTap: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     var doubleTaps: () -> Boolean = { false }
     /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
+    /** Касание полосы, которая сворачивает книгу ([TapBand.AWAY]). */
+    var onAway: (() -> Unit)? = null
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
     /** Провели по середине страницы сверху вниз (down) или снизу вверх, раз за жест. */
     var onMiddleSwipe: ((down: Boolean) -> Unit)? = null
@@ -595,7 +597,19 @@ class PageView(ctx: Context) : View(ctx) {
         dropFlip(); pictures.clear(); blocks.clear(); accents.fill(0); invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { dropFlip(); pictures.clear(); if (w != oldw) blocks.clear(); refresh() }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { dropFlip(); pictures.clear(); if (w != oldw) blocks.clear(); refresh(); ownEdges() }
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) { super.onWindowFocusChanged(hasWindowFocus); if (hasWindowFocus) ownEdges() }   // вернулись из настроек
+
+    /** Край, где меняют яркость, системный жест "Назад" не перехватывает: палец идет дугой, и начало движения вбок отдавало касание ему.
+     * Только верхняя треть, какую бы высоту ни выбрали: больше 200dp система не отдаст, а "Назад" ведут обычно ниже. */
+    private fun ownEdges() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val s = strip().toInt(); val h = height / 3
+        systemGestureExclusionRects = listOfNotNull(Rect(0, 0, s, h).takeIf { prefs.edgeLight == EdgeLight.BOTH || prefs.edgeLight == EdgeLight.LEFT },
+            Rect(width - s, 0, width, h).takeIf { prefs.edgeLight == EdgeLight.BOTH || prefs.edgeLight == EdgeLight.RIGHT })
+    }
+    /** Полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз. */
+    private fun strip() = max(width * 0.1f, min(64 * density, width * 0.2f))
 
     /** Текст страницы, записанный один раз: смена подсвеченного слова и перелистывание на заготовленную страницу не
      *  формируют глифы заново. Ключ: layout главы (новый после relayout), страница, цвета текста и меток сносок (смена темы или цвета подсветки), размер. */
@@ -923,6 +937,8 @@ class PageView(ctx: Context) : View(ctx) {
     private var movedAt = 0L; private var quick = false
     /** Последнее касание похоже на случайное: вслед за листанием или у самого края стекла, где телефон держат. Кнопки и чтение от такого не включают. */
     var stray = false; private set
+    /** Последнее касание легло на полосу, где чтение не пускают ([TapBand.REST]). */
+    var resting = false; private set
     private fun byFinger(z: Zone) { movedAt = SystemClock.uptimeMillis(); onZone?.invoke(z) }
 
     private fun tap(x: Float, at: Float) {
@@ -934,9 +950,12 @@ class PageView(ctx: Context) : View(ctx) {
         if (at < max(48 * density, height * 0.1f) && !quick && onTop()) return
         val high = height / prefs.tapBand.toFloat()
         val band = if (at < high) prefs.tapTop else if (at > height - high) prefs.tapBottom else TapBand.SAME
+        resting = band == TapBand.REST
+        if (band == TapBand.NOTHING) return
+        if (band == TapBand.AWAY) { if (!quick) onAway?.invoke(); return }
         if (band.turns) return byFinger(if (band == TapBand.NEXT) Zone.NEXT else Zone.PREV)
         val edge = width / prefs.tapEdge.toFloat(); val left = x < edge
-        if ((left || x > width - edge) && band == TapBand.SAME && prefs.tapSides != TapSides.CENTER) return when (prefs.tapSides) {
+        if ((left || x > width - edge) && (band == TapBand.SAME || resting) && prefs.tapSides != TapSides.CENTER) return when (prefs.tapSides) {
             TapSides.TURN -> byFinger(if (left == prefs.tapZonesMirrored) Zone.NEXT else Zone.PREV)
             TapSides.FORWARD -> byFinger(Zone.NEXT)
             TapSides.NOTHING, TapSides.CENTER -> {}
@@ -967,8 +986,7 @@ class PageView(ctx: Context) : View(ctx) {
         var swiped = false  // в этом жесте уже меняли яркость или прятали кнопки: fling не листает
         var pulled = false  // страницу ведет палец
         override fun onDown(e: MotionEvent): Boolean {
-            // полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз
-            val strip = max(width * 0.1f, min(64 * density, width * 0.2f))
+            val strip = strip()
             val left = e.x < strip
             // ponytail: второе касание стало листанием или удержанием - первое пропало
             second = tapped?.let { hypot(it.x - e.x, it.y - e.y) < ViewConfiguration.get(context).scaledDoubleTapSlop } == true
