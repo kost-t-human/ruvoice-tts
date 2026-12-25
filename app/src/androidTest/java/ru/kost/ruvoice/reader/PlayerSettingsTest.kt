@@ -434,8 +434,9 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_tap_sides, 2); assertEquals(TapSides.NOTHING, r.tapSides); assertFalse(shown(R.string.ps_tap_edge)); assertFalse(shown(R.string.ps_mirror))
         pick(R.string.ps_tap_sides, 3); assertEquals(TapSides.CENTER, r.tapSides); assertEquals(str(R.string.ps_tap_sides_center_still), value(R.string.ps_tap_sides)); assertFalse(shown(R.string.ps_tap_edge))
         pick(R.string.ps_tap_sides, 1); assertEquals(TapSides.FORWARD, r.tapSides); assertTrue(shown(R.string.ps_tap_edge)); assertFalse("обе вперед", shown(R.string.ps_mirror))
-        assertFalse("полос нет, а высота видна", shown(R.string.ps_tap_band))
+        assertEquals(TapBand.REST, r.tapBottom); assertTrue("низ не пускает, а высоты нет", shown(R.string.ps_tap_band))
         for (b in TapBand.entries.reversed()) { pick(R.string.ps_tap_bottom, b.ordinal); assertEquals(b, r.tapBottom); pick(R.string.ps_tap_top, b.ordinal); assertEquals(b, r.tapTop) }
+        assertFalse("полос нет, а высота видна", shown(R.string.ps_tap_band))
         pick(R.string.ps_tap_bottom, TapBand.NEXT.ordinal); pick(R.string.ps_tap_band, 2); assertEquals(5, r.tapBand)
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))

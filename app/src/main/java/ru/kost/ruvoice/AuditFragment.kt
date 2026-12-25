@@ -573,6 +573,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 }
             }
             .setNegativeButton(R.string.cancel, null).show()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)   // иначе клавиатура закрывает "Сохранить"
         // пустая замена или ни одной гласной — «Сохранить» неактивна: иначе окно молча закрывалось без записи,
         // а с чтецом и не понять, что ничего не сохранилось
         val save = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)

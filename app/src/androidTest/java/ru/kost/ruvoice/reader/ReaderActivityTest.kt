@@ -503,7 +503,7 @@ class ReaderActivityTest : BookScreen() {
         reader {
             waitFor("сверстано") { !main { pv.book!!.estimated() } }
             fun blip() { Thread.sleep(600); tap(0.5f); waitFor("читает") { now.playing }; Thread.sleep(300); tap(0.5f); waitFor("пауза") { !now.playing } }
-            blip(); assertFalse("после первого раза рано", r.tapAsked); blip(); waitFor("вопрос") { asked() }; assertTrue(r.tapAsked); assertEquals(TapCenter.PLAY, r.tapCenter)
+            blip(); assertFalse("после первого раза рано", r.tapAsked); blip(); waitFor("вопрос") { asked() }; Thread.sleep(600); assertTrue(r.tapAsked); assertEquals(TapCenter.PLAY, r.tapCenter)
             onView(withText(R.string.reader_tap_off)).perform(androidx.test.espresso.action.ViewActions.click()); assertEquals(TapCenter.PAUSE, r.tapCenter)
             Thread.sleep(600); tap(0.5f); Thread.sleep(600); assertFalse("касание больше не пускает", now.playing)
             press(R.id.play); waitFor("кнопкой") { now.playing }

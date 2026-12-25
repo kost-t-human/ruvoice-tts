@@ -128,7 +128,6 @@
                     android:id="@+id/readAsBox"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:hint="@string/pron_read_as"
-                    app:helperText="@string/audit_replace_helper"
                     app:endIconMode="custom"
                     app:endIconDrawable="@drawable/ic_play"
                     app:endIconContentDescription="@string/preview"
@@ -143,6 +142,7 @@
                 <!-- ударение слова под курсором, как в окне замены словаря -->
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/readAsStress"
+                    app:chipSpacingVertical="0dp"
                     app:singleSelection="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
@@ -215,21 +215,28 @@
             android:textColor="?attr/colorError"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/changes"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:visibility="gone"
-            android:minHeight="48dp"
-            android:text="@string/changes_title"
+        <!-- правка везде: ее строка словаря. В ряд: окно и так почти во весь экран -->
+        <com.google.android.material.chip.ChipGroup
+            app:chipSpacingVertical="0dp"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/inList"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:minHeight="48dp"
-            android:text="@string/pron_in_list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/changes"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:visibility="gone"
+                android:minHeight="48dp"
+                android:text="@string/changes_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/inList"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:visibility="gone"
+                android:minHeight="48dp"
+                android:text="@string/pron_in_list"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.chip.ChipGroup>
         <!-- другие падежи этого слова, которые стоит поправить вместе с ним -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/forms"

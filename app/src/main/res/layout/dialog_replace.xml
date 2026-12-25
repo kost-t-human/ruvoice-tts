@@ -74,6 +74,7 @@
             android:layout_height="wrap_content"
             android:minWidth="48dp"
             android:contentDescription="@string/replace_star"
+            android:textSize="22sp"
             android:text="*" />
     </LinearLayout>
     <com.google.android.material.chip.ChipGroup
@@ -81,6 +82,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:visibility="gone"
+        app:chipSpacingVertical="0dp"
         app:singleSelection="true" />
     <TextView
         android:id="@+id/stressHint"

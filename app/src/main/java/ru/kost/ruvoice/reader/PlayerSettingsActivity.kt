@@ -412,7 +412,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         v.asButton(); v.clickLabel(getString(R.string.ps_change)); v.setOnClickListener { if (v.isEnabled) click() }   // двойной тап чтеца доходит и до неактивной
         val hint = v.findViewById<TextView>(R.id.hint)
         syncs += { hint.text = value() }
-        if (note != null) TextView(this, null, 0, R.style.SectionHint).let { (hint.parent as ViewGroup).addView(it); syncs += { it.text = note(); it.visibility = if (it.text.isEmpty()) View.GONE else View.VISIBLE } }
+        if (note != null) TextView(this, null, 0, R.style.RowHint).let { (hint.parent as ViewGroup).addView(it); syncs += { it.text = note(); it.visibility = if (it.text.isEmpty()) View.GONE else View.VISIBLE } }
     }
 
     /** Строка с выбором из списка; [at] - номер нынешнего в [names]. */
@@ -462,7 +462,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun slider(title: Int, from: () -> Float, to: Float, step: Float, format: (Float) -> String, get: () -> Float, hint: Int = 0,
                        visible: If = If(), back: Back? = named(get), wide: Float = to, exact: Pair<() -> String, () -> Unit>? = null, set: (Float) -> Unit) {
         val v = row(R.layout.item_slider, title, visible, back, { words(hint) }) { exact?.first?.invoke() ?: format(get()) } ?: return
-        if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(hint) })
+        if (hint != 0) (v as ViewGroup).addView(TextView(this, null, 0, R.style.RowHint).apply { setText(hint) })
         val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
         v.findViewById<TitleValue>(R.id.head).widest = listOf(from(), to, wide).maxOf { value.paint.measureText(format(it)) }
         s.contentDescription = getString(title)

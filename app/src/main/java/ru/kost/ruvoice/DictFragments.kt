@@ -16,6 +16,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.ImageButton
@@ -907,6 +908,7 @@ class StressFragment : DictListFragment(R.layout.fragment_dict_list) {
             updateSaveEnabled()
         }
         showsChanges(view, editIndex, { DictLines.formatStress(wordField.text.toString().trim(), selectedPos()!!, was) }, { posButton }, dialog::dismiss)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)   // иначе клавиатура закрывает "Сохранить"
         dialog.show()
         dialog.keepButtons()
     }
@@ -1085,7 +1087,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
         (if (editIndex != null) parsed(editIndex) else begun?.let(DictLines::parseReplace))?.let { (key, value, isRegex) ->
             regexSwitch.isChecked = isRegex
             keyField.setText(key)
-            valueField.setText(value)
+            valueField.setText(value); valueField.setSelection(valueField.length())   // чипы - последнему слову, а не предлогу
         }
         validate()
 
@@ -1114,6 +1116,7 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
         }
         showsChanges(view, editIndex, ::currentLine, { posButton }, dialog::dismiss)
         valueField.submits { posButton }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)   // иначе клавиатура закрывает "Сохранить"
         dialog.show()
         dialog.keepButtons()
     }

@@ -224,14 +224,15 @@ class PronounceDialogTest : BookScreen() {
     @Test fun stressInReplacement() = reader {
         fun chips() = main { a.pronouncing!!.dialog.findViewById<ViewGroup>(R.id.readAsStress)!!.children.map { it as com.google.android.material.chip.Chip }.toList() }
         fun press(i: Int) = chips()[i].let { main { it.performClick() } }
+        fun atEnd() = main { a.pronouncing!!.dialog.findViewById<android.widget.EditText>(R.id.readAs)!!.run { setSelection(length()) } }   // набирают с курсором в конце, а replaceText ставит его в начало
         fix("замок", 0); tapOn(withId(R.id.modeReplace), isDialog()); assertEquals(2, chips().size)
         type("крепость"); assertEquals(2, chips().size); listenFrom()
         press(1); assertEquals("креп+ость", field()); assertEquals(listOf(false, true), chips().map { it.isChecked }); heard().let { assertTrue(it, "креп+ость" in it) }
         press(1); assertEquals("крепость", field()); press(0); assertEquals("кр+епость", field())
-        type("старая крепость"); press(0); assertEquals("слово под курсором", "старая кр+епость", field())
+        type("старая крепость"); atEnd(); press(0); assertEquals("слово под курсором", "старая кр+епость", field())
         // удаление вперед курсора не двигает, а слово уже другое
         main { a.pronouncing!!.dialog.findViewById<android.widget.EditText>(R.id.readAs)!!.run { setText("старый замок"); setSelection(7); text.delete(7, 8) } }
-        press(0); assertEquals("старый +амок", field()); type("старая крепость"); press(0)
+        press(0); assertEquals("старый +амок", field()); type("старая крепость"); atEnd(); press(0)
         save(); waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "старая кр+епость" }
     }
 
@@ -644,9 +645,10 @@ class PronounceDialogTest : BookScreen() {
 
     /** "Править в словаре": окно новой замены с фразой из книги; звездочка вместо слова уходит и в замену, без "Сохранить" список прежний. */
     @Test fun editsInDictionary() {
-        val prefs = ru.kost.ruvoice.Prefs(ctx); val was = prefs.replaceStressOpen; prefs.replaceStressOpen = true
+        val prefs = ru.kost.ruvoice.Prefs(ctx); val was = prefs.replaceStressOpen; val sample = prefs.replaceSampleOpen
+        prefs.replaceStressOpen = true; prefs.replaceSampleOpen = true   // окно во весь экран: "Сохранить" обязана остаться над клавиатурой
         try { reader {
-            fix("замок", 0); addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("старый зам+ок"); tapOn(withId(R.id.inList), isDialog())
+            fix("замок", 0); addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("старый зам+ок"); tapOn(withId(R.id.scopeAll), isDialog()); tapOn(withId(R.id.inList), isDialog())
             tryFor { onView(withId(R.id.key)).inRoot(isDialog()).check(matches(withText("старый замок"))) }
             onView(withId(R.id.value)).inRoot(isDialog()).check(matches(withText("старый зам+ок"))); assertEquals("", replace.readText())
             onView(withId(R.id.key)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.click()).check { v, _ -> (v as android.widget.EditText).setSelection(3) }
@@ -655,10 +657,10 @@ class PronounceDialogTest : BookScreen() {
             // удаление вперед курсора не двигает, а чипы уже по новому слову
             onView(withId(R.id.value)).inRoot(isDialog()).check { v, _ -> (v as android.widget.EditText).run { setSelection(2); text.delete(2, 3) } }
                 .check { v, _ -> (v.rootView.findViewById<ViewGroup>(R.id.stressChips).children.first() as com.google.android.material.chip.Chip).performClick(); assertEquals("* +амок", (v as android.widget.EditText).text.toString()); v.setText("* зам+ок") }
-            save(); waitFor("записано") { "* замок = * зам+ок" in replace.readText() }
+            save(); tryFor { assertEquals("* замок = * зам+ок", replace.readText().trim()) }
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
             waitFor("снова книга") { main { a.hasWindowFocus() } }
-        } } finally { prefs.replaceStressOpen = was }
+        } } finally { prefs.replaceStressOpen = was; prefs.replaceSampleOpen = sample }
     }
 
     /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает.

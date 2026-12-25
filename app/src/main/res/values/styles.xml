@@ -21,6 +21,10 @@
         <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
+    <!-- Пояснение под пунктом настроек с выбором или ползунком: жирное, как в item_rule. -->
+    <style name="RowHint" parent="SectionHint">
+        <item name="android:textStyle">bold</item>
+    </style>
     <!-- Окно "Как читать": сосед, которого можно добавить, и крайнее слово фразы. -->
     <style name="PhraseWord" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">wrap_content</item>

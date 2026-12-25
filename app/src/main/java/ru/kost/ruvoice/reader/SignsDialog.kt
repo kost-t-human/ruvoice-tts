@@ -40,7 +40,7 @@ class SignsDialog(private val ctx: Context, private var own: Signs, private val 
         v.tag = title
         v.findViewById<TextView>(R.id.title).setText(title)
         val value = v.findViewById<TextView>(R.id.hint)
-        val about = TextView(ctx, null, 0, R.style.SectionHint).also { (value.parent as ViewGroup).addView(it) }
+        val about = TextView(ctx, null, 0, R.style.RowHint).also { (value.parent as ViewGroup).addView(it) }
         syncs += { value.text = name(get(own)); about.text = example(get(own)) }
         v.asButton(); v.clickLabel(ctx.getString(R.string.ps_change))
         v.setOnClickListener {

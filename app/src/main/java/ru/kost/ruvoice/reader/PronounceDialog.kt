@@ -475,6 +475,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         val on = preview != null && sentence
         val kind = say()?.takeIf { scope() == Pronounce.Scope.ALL }?.let { p.line(it).first }
         view.findViewById<View>(R.id.changes).visibility = if (kind != null) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.inList).visibility = if (scope() == Pronounce.Scope.ALL) View.VISIBLE else View.GONE
         view.findViewById<TextView>(R.id.list).run {
             visibility = if (kind != null && own.getValue(kind).size > 1) View.VISIBLE else View.GONE
             if (kind != null) text = ctx.getString(R.string.pron_list, ctx.dictLabel(into.getValue(kind)))

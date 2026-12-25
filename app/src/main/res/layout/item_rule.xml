@@ -24,6 +24,7 @@
             android:id="@+id/hint"
             style="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant"
+            android:textStyle="bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </LinearLayout>
