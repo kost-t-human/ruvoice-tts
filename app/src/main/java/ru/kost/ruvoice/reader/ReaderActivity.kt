@@ -159,6 +159,10 @@ class ReaderActivity : AppCompatActivity() {
         var before: BookDoc? = null
         /** Кнопка возврата стоит, пока ее не нажмут или не уберут ([PlayerPrefs.backSeconds] без срока). */
         var backStays = false
+        /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
+        var backUntil = 0L
+        /** То же у кнопки "К чтению". */
+        var readingUntil = 0L
         /** Открыта своя иллюстрация: после нее вернуться на ту же страницу, а не к чтению. */
         var inPicture = false
         /** Место голоса, когда уходили с экрана. */
@@ -208,10 +212,6 @@ class ReaderActivity : AppCompatActivity() {
     private var want: Boolean? = null
     /** Человек перешел на паузе: когда новое место дойдет до экрана, фокус чтеца встанет на его абзац. */
     private var landing = false
-    /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
-    private var backUntil = 0L
-    /** То же у кнопки "К чтению". */
-    private var readingUntil = 0L
     /** О возврате на это место чтецу уже сказано: пауза прячет кнопку, а чтение показывает ее снова. */
     private var backTold: BackPoint? = null
     /** Яркость, которую ведет палец по краю страницы. */
@@ -277,6 +277,8 @@ class ReaderActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
         window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
         window.decorView.post(::sheet)   // экрану после recreate() система отдает прежнее окно, его размер уже не сменится
+        // срок кнопок возврата идет и через поворот
+        for (t in listOf(kept.backUntil, kept.readingUntil)) (t - SystemClock.uptimeMillis()).let { if (it > 0) pv.postDelayed(readingOver, it + 50) }
         kept.ready = ::pagesReady; kept.added = ::added; kept.goOn = { goOn(it) }
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post { fit() } }
         savedInstanceState?.getBundle(RECORD)?.run { asking = RecordRequest(getString("uri")!!, getInt("from")..getInt("to"), RecordSplit.valueOf(getString("split")!!), getFloat("tempo"), Uri.EMPTY, getString("title")!!, getInt("kbps")); askingHow = RecordMode.valueOf(getString("mode")!!) }
@@ -718,7 +720,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun offerBack() {
         kept.backStays = player.backSeconds < 0; if (kept.backStays) return
         val ms = pillMs(player.backSeconds)
-        backUntil = SystemClock.uptimeMillis() + ms
+        kept.backUntil = SystemClock.uptimeMillis() + ms
         pv.postDelayed(::pill, ms + 50)
     }
     private fun pillMs(sec: Int) = (sec.coerceAtLeast(1) * 1000L).let { if (ScreenReaders.anyActive(this)) maxOf(it, noticeMs()) else it }
@@ -726,13 +728,13 @@ class ReaderActivity : AppCompatActivity() {
     private fun offerReading() {
         pv.removeCallbacks(readingOver); if (kept.follow || player.readingSeconds < 0) return
         val ms = pillMs(player.readingSeconds)
-        readingUntil = SystemClock.uptimeMillis() + ms
+        kept.readingUntil = SystemClock.uptimeMillis() + ms
         pv.postDelayed(readingOver, ms + 50)
     }
     private val readingOver = Runnable { pill() }
-    private fun readingShown() = player.readingSeconds < 0 || SystemClock.uptimeMillis() < readingUntil
-    private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < backUntil
-    private fun dropBack() { backUntil = 0; kept.backStays = false }
+    private fun readingShown() = player.readingSeconds < 0 || SystemClock.uptimeMillis() < kept.readingUntil
+    private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < kept.backUntil
+    private fun dropBack() { kept.backUntil = 0; kept.backStays = false }
     private fun goBack() { dropBack(); follow(land = true); command(PlayerService.BACK, 0) }
 
     /** "Вернуться к стр. N"; пока номер неточен - глава и первые слова. */

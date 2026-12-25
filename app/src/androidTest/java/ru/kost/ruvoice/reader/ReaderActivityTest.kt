@@ -1329,6 +1329,17 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Поворот не съедает срок кнопки и не продлевает его. */
+    @Test fun toReadingOutlivesTurn() {
+        org.junit.Assume.assumeFalse("чтецу не меньше 30 секунд", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        PlayerPrefs(ctx).readingSeconds = 12
+        reader { sc ->
+            press(R.id.play); playing(); tap(0.95f); assertTrue(shown(R.id.pill))
+            recreate(sc); waitFor("кнопка после поворота", 6000) { shown(R.id.pill) }
+            waitFor("срок вышел", 14000) { !shown(R.id.pill) }; assertTrue(now.playing)
+        }
+    }
+
     private fun returns(from: Int) {
         PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
