@@ -1983,6 +1983,14 @@
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
     <string name="ps_back_stays">Until I close it</string>
+    <string name="ps_back_over">Return button over the text</string>
+    <string name="ps_back_over_hint">Takes you back to the reading or to the previous page. When it is hidden, the book menu takes you to the previous page</string>
+    <string name="ps_back_over_voice">Only while reading aloud</string>
+    <string name="ps_back_over_never">Never</string>
+    <string name="ps_reading_shown">How long \"Back to reading\" stays</string>
+    <string name="ps_reading_shown_hint">It appears when you turn pages during reading aloud. Each turn starts the time over; later you can return from the book menu</string>
+    <string name="ps_reading_shown_spoken">It appears when you turn pages during reading aloud. With a screen reader it stays at least 30 seconds</string>
+    <string name="ps_reading_stays">Until I return</string>
     <string name="ps_two">Tap with two fingers</string>
     <string name="ps_two_hint">A short tap on the page, another one brings everything back. Does not work with a screen reader</string>
     <string name="ps_two_controls">Hide the header and the buttons below</string>

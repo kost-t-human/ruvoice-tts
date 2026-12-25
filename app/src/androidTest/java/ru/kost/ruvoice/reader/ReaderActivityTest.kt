@@ -794,6 +794,7 @@ class ReaderActivityTest : BookScreen() {
 
     /** Окно "Перейти": ползунок и два поля показывают одно место; до "Перейти" ничего не прыгает; возврат есть. */
     @Test fun goToPercentAndPage() = reader {
+        PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         val was = now.offset; val all = main { pv.book!!.number(0)!!.second }
         press(R.id.pageNumber)
@@ -1286,6 +1287,7 @@ class ReaderActivityTest : BookScreen() {
     /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
     @Test fun backStaysUntilClosed() = reader { sc ->
         PlayerPrefs(ctx).backSeconds = -1
+        PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         assertFalse("крестик без кнопки", shown(R.id.pillClose))
         fun jump() { press(R.id.contents); tapOn(withText("Глава 3"), isDialog()); waitFor("кнопка возврата") { shown(R.id.pill) } }
@@ -1297,7 +1299,38 @@ class ReaderActivityTest : BookScreen() {
         press(R.id.menu); tapOn(withText(str(R.string.reader_back_page, n)), isPlatformPopup()); waitFor("вернулись") { now.back == null }
     }
 
+    /** Кнопка возврата поверх текста: по умолчанию только пока книга читает; "всегда" - и на паузе; "никогда" - и при чтении, а меню возвращает. */
+    @Test fun backButtonOnlyWhileReading() = reader {
+        val p = PlayerPrefs(ctx); p.backSeconds = -1; assertEquals(1, p.backOver)
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        fun jump(n: Int) { press(R.id.contents); tapOn(withText("Глава $n"), isDialog()); waitFor("глава $n") { now.back != null && now.offset in doc.chapters[n - 1].start until (doc.chapters.getOrNull(n)?.start ?: doc.length) && now.offset in page!!.run { startOffset until endOffset } }; Thread.sleep(500) }
+        fun none() = !shown(R.id.pill) && !shown(R.id.pillClose)
+        jump(3); assertTrue("всплыла на молчащей книге", none())
+        press(R.id.play); playing(); waitFor("пошло чтение, срок не вышел") { shown(R.id.pill) }
+        press(R.id.play); waitFor("пауза") { !now.playing }; waitFor("на паузе убрана") { none() }
+        p.backOver = 0; jump(1); assertTrue("всегда", shown(R.id.pill) && shown(R.id.pillClose))
+        p.backOver = 2; press(R.id.play); playing(); jump(2); assertTrue("никогда", none())
+        tap(0.95f); assertTrue("и \"К чтению\"", none()); assertFalse(now.offset in page!!.run { startOffset until endOffset })
+        press(R.id.menu); tapOn(withText(R.string.reader_to_reading), isPlatformPopup()); waitFor("у голоса") { now.offset in page!!.run { startOffset until endOffset } }
+        assertTrue(now.playing); assertNotNull(now.back)
+    }
+
+    /** У "К чтению" свой срок: каждое листание начинает его заново, вышел - страница остается, вернуться можно из меню. */
+    @Test fun toReadingExpires() {
+        org.junit.Assume.assumeFalse("чтецу не меньше 30 секунд", ru.kost.ruvoice.ScreenReaders.anyActive(ctx))
+        val p = PlayerPrefs(ctx); assertEquals(-1, p.readingSeconds); p.readingSeconds = 3
+        reader {
+            press(R.id.play); playing()
+            tap(0.95f); assertTrue(shown(R.id.pill)); Thread.sleep(2000)
+            tap(0.95f); Thread.sleep(2000); assertTrue("срок не начался заново", shown(R.id.pill))
+            val far = page!!; waitFor("срок вышел", 5000) { !shown(R.id.pill) }; assertEquals(far, page); assertTrue(now.playing)
+            press(R.id.menu); tapOn(withText(R.string.reader_to_reading), isPlatformPopup()); waitFor("у голоса") { now.offset in page!!.run { startOffset until endOffset } }
+            p.readingSeconds = -1; tap(0.95f); Thread.sleep(3500); assertTrue("без срока", shown(R.id.pill))
+        }
+    }
+
     private fun returns(from: Int) {
+        PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         assertNull(now.back)
         press(R.id.contents); tapOn(withText("Глава 3"), isDialog())
@@ -1346,6 +1379,7 @@ class ReaderActivityTest : BookScreen() {
         val stop = doc.chapters[2].paras[2].start   // начало предложения: "Вернуться" ставит на него
         ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
         val e = store.all().single(); val touch = e.length / 3
+        PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         store.put(e.copy(position = stop, slept = touch..stop, stoppedByTimer = true, pausedAt = System.currentTimeMillis() - 120_000))
         reader(Uri.parse(e.uri)) {
             press(R.id.contents); tapOn(withText("Глава 1"), isDialog())

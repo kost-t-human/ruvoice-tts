@@ -1953,6 +1953,14 @@
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
     <string name="ps_back_stays">直到我关闭</string>
+    <string name="ps_back_over">正文上方的返回按钮</string>
+    <string name="ps_back_over_hint">返回朗读处或之前的页面。按钮不显示时，可从图书菜单返回之前的页面</string>
+    <string name="ps_back_over_voice">仅在朗读时</string>
+    <string name="ps_back_over_never">从不</string>
+    <string name="ps_reading_shown">“回到朗读处”显示多久</string>
+    <string name="ps_reading_shown_hint">朗读时翻页后出现。每次翻页重新计时，之后可从图书菜单返回</string>
+    <string name="ps_reading_shown_spoken">朗读时翻页后出现。使用屏幕阅读器时至少显示 30 秒</string>
+    <string name="ps_reading_stays">直到我返回</string>
     <string name="ps_two">双指轻点</string>
     <string name="ps_two_hint">短暂轻点页面，再点一次恢复原样。使用屏幕阅读器时无效</string>
     <string name="ps_two_controls">隐藏顶栏和底部按钮</string>

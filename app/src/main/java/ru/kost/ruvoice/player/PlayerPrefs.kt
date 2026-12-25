@@ -131,6 +131,14 @@ class PlayerPrefs(ctx: Context) {
     var backSeconds: Int
         get() = int("backSeconds")
         set(v) { p.edit().putInt("backSeconds", v).apply() }
+    /** Кнопка возврата поверх текста: 0 всегда, 1 только пока книга читает, 2 никогда (ReaderRules.pops). */
+    var backOver: Int
+        get() = int("backOver")
+        set(v) { p.edit().putInt("backOver", v).apply() }
+    /** Сколько секунд после листания во время чтения видна кнопка "К чтению"; -1 - пока не вернутся. */
+    var readingSeconds: Int
+        get() = int("readingSeconds")
+        set(v) { p.edit().putInt("readingSeconds", v).apply() }
     /** Что делает каждая кнопка наушников. */
     var headset: Map<HeadsetKey, HeadsetAct>
         get() = HeadsetKey.acts(string("headset"), whereAloud)

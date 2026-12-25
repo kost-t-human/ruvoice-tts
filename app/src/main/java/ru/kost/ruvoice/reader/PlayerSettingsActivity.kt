@@ -797,7 +797,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_side_short, steps, { HeadsetAct.SIDES.indexOf(p.sideShort) }, back = keys("sideShort")) { p.sideShort = HeadsetAct.SIDES[it] }
             choice(R.string.ps_side_long, steps, { HeadsetAct.SIDES.indexOf(p.sideLong) }, back = keys("sideLong")) { p.sideLong = HeadsetAct.SIDES[it] }
             toggle(R.string.ps_panel_timer, R.string.ps_panel_timer_hint, p::panelTimer) { p.panelTimer = it }
-            amount(R.string.ps_back_shown, "backSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_back_stays) }, p::backSeconds, note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { p.backSeconds = it }
+            val overs = listOf(R.string.ps_touch_always, R.string.ps_back_over_voice, R.string.ps_back_over_never); val pops = other(R.string.ps_back_over) { p.backOver != 2 }
+            oneOf(R.string.ps_back_over, R.string.ps_back_over_hint, overs.indices.toList(), { getString(overs[it]) }, p::backOver) { p.backOver = it }
+            amount(R.string.ps_reading_shown, "readingSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_reading_stays) }, p::readingSeconds, pops, { getString(if (ScreenReaders.anyActive(this)) R.string.ps_reading_shown_spoken else R.string.ps_reading_shown_hint) }) { p.readingSeconds = it }
+            amount(R.string.ps_back_shown, "backSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_back_stays) }, p::backSeconds, pops, note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { p.backSeconds = it }
             section(R.string.ps_group_stops)
             // без фокуса о подсказках книга не знает
             val still = 0   // вместо громкости - пауза

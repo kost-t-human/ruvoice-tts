@@ -102,6 +102,7 @@ import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.LiveState
 import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.ParaEdit
+import ru.kost.ruvoice.player.BackPoint
 import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -209,6 +210,10 @@ class ReaderActivity : AppCompatActivity() {
     private var landing = false
     /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
     private var backUntil = 0L
+    /** То же у кнопки "К чтению". */
+    private var readingUntil = 0L
+    /** О возврате на это место чтецу уже сказано: пауза прячет кнопку, а чтение показывает ее снова. */
+    private var backTold: BackPoint? = null
     /** Яркость, которую ведет палец по краю страницы. */
     private var level: Float? = null
 
@@ -712,10 +717,20 @@ class ReaderActivity : AppCompatActivity() {
     /** Прыжок состоялся: плеер запомнил, откуда, а кнопка возврата видна сколько выбрано (чтецу не меньше [noticeMs]), дальше тот же возврат в меню. */
     private fun offerBack() {
         kept.backStays = player.backSeconds < 0; if (kept.backStays) return
-        val ms = (player.backSeconds.coerceAtLeast(1) * 1000L).let { if (ScreenReaders.anyActive(this)) maxOf(it, noticeMs()) else it }
+        val ms = pillMs(player.backSeconds)
         backUntil = SystemClock.uptimeMillis() + ms
         pv.postDelayed(::pill, ms + 50)
     }
+    private fun pillMs(sec: Int) = (sec.coerceAtLeast(1) * 1000L).let { if (ScreenReaders.anyActive(this)) maxOf(it, noticeMs()) else it }
+    /** Листнули руками: срок кнопки "К чтению" заново. */
+    private fun offerReading() {
+        pv.removeCallbacks(readingOver); if (kept.follow || player.readingSeconds < 0) return
+        val ms = pillMs(player.readingSeconds)
+        readingUntil = SystemClock.uptimeMillis() + ms
+        pv.postDelayed(readingOver, ms + 50)
+    }
+    private val readingOver = Runnable { pill() }
+    private fun readingShown() = player.readingSeconds < 0 || SystemClock.uptimeMillis() < readingUntil
     private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < backUntil
     private fun dropBack() { backUntil = 0; kept.backStays = false }
     private fun goBack() { dropBack(); follow(land = true); command(PlayerService.BACK, 0) }
@@ -1123,7 +1138,7 @@ class ReaderActivity : AppCompatActivity() {
         if (want == null) pv.page?.let { b.anchor = it.startOffset; kept.follow = ReaderRules.onPage(it, now) } else kept.follow = false
         left = !kept.follow
         if (headTime) number()   // время - уже от этой страницы, а не от голоса
-        pill()
+        offerReading(); pill()
     }
 
     /** Листают глазами. */
@@ -1143,7 +1158,7 @@ class ReaderActivity : AppCompatActivity() {
         if (byHand) {
             rolledAt = SystemClock.uptimeMillis()
             val at = ReaderRules.onPage(p, now)
-            if (at != kept.follow || done) { kept.follow = at; pill() }
+            if (at != kept.follow || done) { kept.follow = at; offerReading(); pill() }
         }
         val t = SystemClock.uptimeMillis()
         if (done || t - numbered >= 100) { numbered = t; number(); underline() }
@@ -1334,11 +1349,11 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Одна кнопка над панелью: возврат к чтению, когда страницу увели руками, или к месту, с которого только что прыгнули.
-     * Молчащую книгу читают глазами, надолго ей текст ничего не закрывает: см. [sides]. */
+     * Видна ли она вообще - [ReaderRules.pops], кнопки под текстом - [sides]. */
     private fun pill() {
         sides()
         val back = now.back?.takeIf { backShown() }
-        val label = if (hidden || now.uri == null || kept.doc == null) 0 else if (!kept.follow && now.playing) R.string.reader_to_reading
+        val label = if (hidden || now.uri == null || kept.doc == null || !ReaderRules.pops(player.backOver, now.playing)) 0 else if (!kept.follow && now.playing && readingShown()) R.string.reader_to_reading
             else if (back != null) R.string.reader_back_page else 0
         val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); else -> getString(label) }
         val had = pill.tag as? Int ?: 0
@@ -1355,7 +1370,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
             pill.visibility = View.VISIBLE
-            if (label == R.string.reader_back_page && label != had) tell(text)
+            if (label == R.string.reader_back_page && label != had && back !== backTold) { backTold = back; tell(text) }
             return
         }
         pill.visibility = View.GONE
@@ -1476,6 +1491,7 @@ class ReaderActivity : AppCompatActivity() {
         if (gone && prefs.tapCenter != TapCenter.PLAY && now.uri != null) item(if (now.playing) R.string.player_pause else R.string.player_play) { play.performClick() }
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
+            if (now.playing && !kept.follow) item(R.string.reader_to_reading, ::toVoice)
             item(R.string.player_mark, ::mark)
             // чтец отвечает сам, когда назовет то, куда вернулся фокус из меню; без него - голос книги
             if (player.whereAloud) item(R.string.reader_where) {
