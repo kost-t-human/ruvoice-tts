@@ -13,6 +13,7 @@ import java.io.File
 class BookAccentDeviceTest {
     @Test fun book() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue("нет cache/book_in.fb2", File(ctx.cacheDir, "book_in.fb2").exists())
         // -e abbr false — без раскрытия аббревиатур на этот прогон, настройка потом возвращается
         val prefs = Prefs(ctx)
         val oldAbbr = prefs.accentBookAbbr
@@ -31,6 +32,7 @@ class BookAccentDeviceTest {
     /** Разбор без моделей: фейковый акцентор (абзац как есть), чтобы отделить конвейер от fb2-части. */
     @Test fun parseOnly() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue("нет cache/book_in.fb2", File(ctx.cacheDir, "book_in.fb2").exists())
         val t0 = System.currentTimeMillis()
         val xml = BookAccent.source(File(ctx.cacheDir, "book_in.fb2").readBytes(), "book")
         Log.i("BookAccent", "source ${xml.length} за ${System.currentTimeMillis() - t0} мс, native ${android.os.Debug.getNativeHeapAllocatedSize() shr 20} МБ")
