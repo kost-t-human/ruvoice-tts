@@ -174,7 +174,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         view.findViewById<View>(R.id.inList).setOnClickListener {
             val key = p.word.lowercase(); val say = say() ?: key
             keep(null); dialog.dismiss()
-            ctx.startActivity(SettingsActivity.add(ctx, into.getValue(Dicts.Kind.REPLACE), DictLines.formatReplace(key, if (say.replace("+", "").equals(key, true)) say.lowercase() else say, false)))
+            ctx.startActivity(SettingsActivity.add(ctx, into.getValue(Dicts.Kind.REPLACE), DictLines.formatReplace(key, Pronounce.value(key, say), false)))
         }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()

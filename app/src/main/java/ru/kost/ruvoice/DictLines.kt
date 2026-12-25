@@ -79,9 +79,13 @@ object DictLines {
         val r = word ?: (from until to)
         return Triple(text.replaceRange(r.first, r.last + 1, "*"), r.first + 1, word?.let { text.substring(it).replace("+", "") })
     }
-    /** То же слово замены [value] - звездочкой: иначе вместо любого слова прочлось бы одно. */
-    fun starWord(value: String, word: String): String =
-        value.indices.firstNotNullOfOrNull { i -> wordRangeAt(value, i)?.takeIf { it.first == i && value.substring(it).replace("+", "").equals(word, true) } }?.let { value.replaceRange(it, "*") } ?: value
+    /** Слово [word], которое в ключе [key] стояло с места [at], в замене [value] - тоже звездочкой: иначе вместо любого слова прочлось бы одно.
+     * Повторов в ключе и замене не поровну - не угадать, какой из них, замена прежняя. */
+    fun starWord(value: String, key: String, at: Int, word: String): String {
+        fun same(t: String) = t.indices.mapNotNull { i -> wordRangeAt(t, i)?.takeIf { it.first == i && t.substring(it).replace("+", "").equals(word, true) } }
+        val inKey = same(key); val inValue = same(value)
+        return if (inKey.size == inValue.size) inValue.getOrNull(inKey.indexOfFirst { it.first == at })?.let { value.replaceRange(it, "*") } ?: value else value
+    }
 
     /** «твор+ог» → «творо́г»: «+» убирается, следующая за ним гласная получает
      * комбинируемое ударение U+0301. Без «+» слово возвращается как есть. Лишние «+» после

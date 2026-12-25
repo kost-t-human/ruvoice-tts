@@ -48,6 +48,7 @@ class PronounceTest {
         assertEquals(Dicts.Kind.STRESS to "замок зам+ок", p.line(s))
         assertEquals(Dicts.Kind.REPLACE to "замок = крепость", p.line("крепость"))
         assertEquals(Dicts.Kind.REPLACE to "замок = ", p.line(""))
+        assertEquals("одни заглавные - не ударение", "МИР", Pronounce.value("мир", "МИР")); assertEquals("м+ир", Pronounce.value("мир", "М+ир"))
         assertEquals("ё - уже не ударение", Dicts.Kind.REPLACE, at("Все ушли", "Все").line("вс+ё").first)
         val f = p.with(l = 1); val both = f.say(listOf(f.stressed(4, 0), f.stressed(3, 1)))
         assertEquals("Стар+ый Зам+ок", both); assertEquals(Dicts.Kind.REPLACE to "старый замок = стар+ый зам+ок", f.line(both))

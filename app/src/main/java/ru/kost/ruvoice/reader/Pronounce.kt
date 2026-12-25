@@ -113,11 +113,12 @@ class Pronounce(val para: Para, val range: IntRange) {
     companion object {
         /** То же для слова или фразы [key] строчными. */
         fun line(key: String, say: String): Pair<Dicts.Kind, String> {
-            val stress = '+' in say && say.replace("+", "").lowercase() == key
-            // одни ударения - строчными: регистр тогда берется из текста (Replacements.stressOnly)
-            val v = if (stress) say.lowercase() else say
+            val stress = stressOnly(key, say); val v = value(key, say)
             return if (stress && ' ' !in key && '\'' !in key) Dicts.Kind.STRESS to "$key $v" else Dicts.Kind.REPLACE to DictLines.formatReplace(key, v, false)
         }
+        private fun stressOnly(key: String, say: String) = '+' in say && say.replace("+", "").lowercase() == key
+        /** Замена для [key]. Одни ударения - строчными: регистр тогда берется из текста (Replacements.stressOnly). */
+        fun value(key: String, say: String): String = if (stressOnly(key, say)) say.lowercase() else say
         /** Больше слов во фразу не взять. */
         const val MAX = 6
         /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. Без буквы (одинокий перенос или ударение) - не слово. */

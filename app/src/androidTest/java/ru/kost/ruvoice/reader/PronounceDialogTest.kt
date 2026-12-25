@@ -644,17 +644,21 @@ class PronounceDialogTest : BookScreen() {
 
     /** "Править в словаре": окно новой замены с фразой из книги; звездочка вместо слова уходит и в замену, без "Сохранить" список прежний. */
     @Test fun editsInDictionary() {
-        reader {
+        val prefs = ru.kost.ruvoice.Prefs(ctx); val was = prefs.replaceStressOpen; prefs.replaceStressOpen = true
+        try { reader {
             fix("замок", 0); addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("старый зам+ок"); tapOn(withId(R.id.inList), isDialog())
             tryFor { onView(withId(R.id.key)).inRoot(isDialog()).check(matches(withText("старый замок"))) }
             onView(withId(R.id.value)).inRoot(isDialog()).check(matches(withText("старый зам+ок"))); assertEquals("", replace.readText())
             onView(withId(R.id.key)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.click()).check { v, _ -> (v as android.widget.EditText).setSelection(3) }
             tapOn(withId(R.id.star), isDialog())
             onView(withId(R.id.key)).inRoot(isDialog()).check(matches(withText("* замок"))); onView(withId(R.id.value)).inRoot(isDialog()).check(matches(withText("* зам+ок")))
+            // удаление вперед курсора не двигает, а чипы уже по новому слову
+            onView(withId(R.id.value)).inRoot(isDialog()).check { v, _ -> (v as android.widget.EditText).run { setSelection(2); text.delete(2, 3) } }
+                .check { v, _ -> (v.rootView.findViewById<ViewGroup>(R.id.stressChips).children.first() as com.google.android.material.chip.Chip).performClick(); assertEquals("* +амок", (v as android.widget.EditText).text.toString()); v.setText("* зам+ок") }
             save(); waitFor("записано") { "* замок = * зам+ок" in replace.readText() }
             main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
             waitFor("снова книга") { main { a.hasWindowFocus() } }
-        }
+        } } finally { prefs.replaceStressOpen = was }
     }
 
     /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает.

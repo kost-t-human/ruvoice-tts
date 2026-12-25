@@ -1060,15 +1060,16 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
         // слово, замененное в ключе целиком, уходит и из замены: иначе вместо любого слова читалось бы оно
         view.findViewById<Button>(R.id.star).setOnClickListener {
             val f = if (valueField.hasFocus()) valueField else keyField
-            val (t, at, word) = DictLines.star(f.text.toString(), minOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0), maxOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0))
+            val old = f.text.toString()
+            val (t, at, word) = DictLines.star(old, minOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0), maxOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0))
             f.setText(t); f.setSelection(at)
-            if (f === keyField && word != null) valueField.setText(DictLines.starWord(valueField.text.toString(), word))
+            if (f === keyField && word != null) valueField.setText(DictLines.starWord(valueField.text.toString(), old, at - 1, word))
         }
         valueField.onCursorMoved = { rebuildStressChips() }
         stressToggle.setOnClickListener { prefs.replaceStressOpen = !prefs.replaceStressOpen; rebuildStressChips() }
         regexSwitch.setOnCheckedChangeListener { _, _ -> validate(); rebuildStressChips() }
         keyField.doAfterTextChanged { validate(); rebuildStressChips() }
-        valueField.doAfterTextChanged { validate() }
+        valueField.doAfterTextChanged { validate(); rebuildStressChips() }   // удаление вперед курсора не двигает
         sampleField.doAfterTextChanged { validate() }
         sampleToggle.setOnClickListener { prefs.replaceSampleOpen = !prefs.replaceSampleOpen; validate() }
 
