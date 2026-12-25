@@ -238,8 +238,9 @@ object PlayerRules {
     private fun sameBook(e: BookEntry, doc: BookDoc, file: String): Boolean {
         // название из имени файла о книге не говорит: "1.txt" бывает у любой
         val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        return if (named) plain(e.title) == plain(doc.title) && plain(e.author) == plain(doc.author) else anchors(e, doc).keys.any { telling(it.words) }
+        return if (named) sameName(e.title, e.author, doc) else anchors(e, doc).keys.any { telling(it.words) }
     }
+    fun sameName(title: String, author: String, doc: BookDoc) = plain(title) == plain(doc.title) && plain(author) == plain(doc.author)
     /** Поверх книги [uri] скопировали ее же файл, но не весь ([BookDoc.torn]), и место или закладки остались за его концом: обрезок не
      * открывать, запись с ними ждет целого файла, прежнего или нового. */
     fun shortCopy(all: List<BookEntry>, uri: String, file: String, doc: BookDoc, content: String) = doc.torn && all.any { e ->

@@ -68,7 +68,7 @@ class BookFilesDeviceTest {
         val whole = BookFiles.load(ctx, put(all.size), null); assertFalse(whole.damaged)
         for (again in 0..1) assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, put(all.size / 2), null) } as ru.kost.ruvoice.book.BookError).reason)   // второй раз обрезок уже в кэше
         // обрезок с большой обложкой весит больше целой книги
-        val art = String(all).replace("</FictionBook>", "").replace("<body>", "<body><title><p>" + "\u00a0".repeat(all.size) + "</p></title>").toByteArray()
+        val art = String(all).replace("Книга А", "КНИГА  А").replace("</FictionBook>", "").replace("<body>", "<body><title><p>" + "\u00a0".repeat(all.size) + "</p></title>").toByteArray()
         src.writeBytes(art.copyOf(art.size - all.size / 2)); assertTrue(src.length() > all.size)
         assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookError).reason)
         assertArrayEquals(all, File(whole.uri.path!!).readBytes()); assertEquals(whole.doc.length, BookFiles.load(ctx, whole.uri, "Книга А").doc.length)

@@ -96,7 +96,7 @@ object BookFiles {
     private fun keepsOld(ctx: Context, uri: Uri, dst: File, content: String, doc: BookDoc): Boolean {
         val had = hash(dst.inputStream(), null); if (had == content) return false
         val old = BookCache.read(BookCache.file(cacheDir(ctx), uri.toString(), had)) ?: return true
-        return old.title == doc.title && old.author == doc.author && (!old.torn || old.length > doc.length)
+        return PlayerRules.sameName(old.title, old.author, doc) && (!old.torn || old.length > doc.length)
     }
 
     private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")
