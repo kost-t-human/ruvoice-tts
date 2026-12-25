@@ -236,10 +236,10 @@ object PlayerRules {
     }
     /** Файл [doc] - та же книга, что [e]. */
     private fun sameBook(e: BookEntry, doc: BookDoc, file: String): Boolean {
-        // название из имени файла о книге не говорит: "1.txt" бывает у любой
-        val named = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
-        return if (named) sameName(e.title, e.author, doc) else anchors(e, doc).keys.any { telling(it.words) }
+        return if (named(doc, file)) sameName(e.title, e.author, doc) else anchors(e, doc).keys.any { telling(it.words) }
     }
+    /** Название из имени файла о книге не говорит: "1.txt" бывает у любой. */
+    fun named(doc: BookDoc, file: String) = doc.title.isNotBlank() && (doc.author.isNotBlank() || plain(doc.title) != plain(stem(file.substringAfterLast('/'))))
     fun sameName(title: String, author: String, doc: BookDoc) = plain(title) == plain(doc.title) && plain(author) == plain(doc.author)
     /** Поверх книги [uri] скопировали ее же файл, но не весь ([BookDoc.torn]), и место или закладки остались за его концом: обрезок не
      * открывать, запись с ними ждет целого файла, прежнего или нового. */

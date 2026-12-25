@@ -73,7 +73,7 @@ object BookFiles {
             if (mine && doc.length == 0) throw BookError(BookError.Reason.EMPTY)
             if (cached == null) doc.torn = opened != null && (opened.damaged || opened.draft || torn) else if (torn) doc.torn = true
             // недокачанный файл под тем же uri целую копию той же книги не заменяет
-            if (snap != dst && doc.torn && opened?.draft != true && dst.exists() && keepsOld(ctx, uri, dst, content, doc)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
+            if (snap != dst && doc.torn && opened?.draft != true && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name, snap.length())) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
@@ -91,12 +91,12 @@ object BookFiles {
         }
     }
 
-    /** Своя копия [dst] нужнее обрезка [doc]: та же книга и вся или хотя бы длиннее. Какой она прочлась, помнит кэш; забыл - судить не о чем,
-     * целой считаем ее. */
-    private fun keepsOld(ctx: Context, uri: Uri, dst: File, content: String, doc: BookDoc): Boolean {
+    /** Своя копия [dst] нужнее обрезка [doc]: та же книга, и текста в ней не меньше. Какой она прочлась, помнит кэш, забыл - судим по длине
+     * файлов, у обрезка она [size]. У обрезанного epub название часто только из имени файла [name]: тогда книгу считаем той же. */
+    private fun keepsOld(ctx: Context, uri: Uri, dst: File, content: String, doc: BookDoc, name: String, size: Long): Boolean {
         val had = hash(dst.inputStream(), null); if (had == content) return false
-        val old = BookCache.read(BookCache.file(cacheDir(ctx), uri.toString(), had)) ?: return true
-        return PlayerRules.sameName(old.title, old.author, doc) && (!old.torn || old.length > doc.length)
+        val old = BookCache.read(BookCache.file(cacheDir(ctx), uri.toString(), had)) ?: return dst.length() > size
+        return (!PlayerRules.named(doc, name) || PlayerRules.sameName(old.title, old.author, doc)) && (old.length > doc.length || old.length == doc.length && !old.torn)
     }
 
     private fun copy(ctx: Context, source: String, name: String) = File(dir(ctx), "${hex(sha1().digest(source.toByteArray()))}.${extension(name)}")

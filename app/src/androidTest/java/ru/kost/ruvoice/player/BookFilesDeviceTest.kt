@@ -207,6 +207,28 @@ class BookFilesDeviceTest {
         assertArrayEquals(txt, File(a.uri.path!!).readBytes())
     }
 
+    /** У обрезанного epub названия нет (оно в конце архива): целую копию он все равно не заменяет, прочлась та или кэш ее забыл. */
+    @Test fun cutEpubKeepsWholeCopy() {
+        src.parentFile!!.mkdirs(); val rnd = java.util.Random(7); val epub = File(src.parentFile!!, "Книга.epub")
+        fun chapter(n: Int) = ("<html><body>" + (1..400).joinToString("") { "<p>Глава $n, строка $it: ${rnd.nextInt()} ${rnd.nextInt()}</p>" } + "</body></html>").toByteArray()
+        val opf = """<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Тихая река</dc:title><dc:creator>А. Петров</dc:creator></metadata><manifest>${(1..6).joinToString("") { "<item id='c$it' href='c$it.xhtml' media-type='application/xhtml+xml'/>" }}</manifest>
+            <spine>${(1..6).joinToString("") { "<itemref idref='c$it'/>" }}</spine></package>"""
+        val z = zip("META-INF/container.xml" to "<container><rootfiles><rootfile full-path='content.opf'/></rootfiles></container>".toByteArray(),
+            *(1..6).map { "c$it.xhtml" to chapter(it) }.toTypedArray(), "content.opf" to opf.toByteArray())
+        fun cached() = File(ctx.cacheDir, "books").walk().filter { it.isFile }.toSet()
+        val had = cached()
+        try {
+            epub.writeBytes(z); val a = BookFiles.load(ctx, Uri.fromFile(epub), null); assertEquals("Тихая река", a.doc.title); assertFalse(a.damaged)
+            epub.writeBytes(z.copyOf(z.size * 2 / 3))
+            for (forgot in listOf(false, true)) {
+                if (forgot) (cached() - had).forEach { it.delete() }
+                val e = failed { BookFiles.load(ctx, Uri.fromFile(epub), null) }
+                assertEquals("$e", ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (e as ru.kost.ruvoice.book.BookError).reason)
+                assertArrayEquals(z, File(a.uri.path!!).readBytes())
+            }
+        } finally { epub.delete() }
+    }
+
     /** Обрезанный файл открывается, о порче сказано только в первый раз. Нечитаемый - причина словами. */
     @Test fun damagedAndRefused() {
         src.parentFile!!.mkdirs(); src.writeBytes(asset("krivoy.fb2"))
