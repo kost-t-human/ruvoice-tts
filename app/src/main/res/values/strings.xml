@@ -2057,6 +2057,14 @@
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
     <string name="ps_back_stays">Пока не закрою</string>
+    <string name="ps_back_over">Кнопка возврата над текстом</string>
+    <string name="ps_back_over_hint">Возвращает к чтению или на прежнюю страницу. Когда кнопки нет, на прежнюю страницу возвращает меню книги</string>
+    <string name="ps_back_over_voice">Только при озвучке</string>
+    <string name="ps_back_over_never">Никогда</string>
+    <string name="ps_reading_shown">Сколько видна кнопка \"К чтению\"</string>
+    <string name="ps_reading_shown_hint">Появляется, если листать страницы во время озвучки. Каждое листание начинает срок заново, потом вернуться можно из меню книги</string>
+    <string name="ps_reading_shown_spoken">Появляется, если листать страницы во время озвучки. С экранным чтецом видна не меньше 30 секунд</string>
+    <string name="ps_reading_stays">Пока не вернусь</string>
     <string name="ps_two">Коснуться двумя пальцами</string>
     <string name="ps_two_hint">Короткое касание страницы, ещё одно вернёт как было. С экранным чтецом не действует</string>
     <string name="ps_two_controls">Спрятать шапку и кнопки внизу</string>

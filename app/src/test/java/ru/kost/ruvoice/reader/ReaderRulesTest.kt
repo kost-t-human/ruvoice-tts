@@ -43,6 +43,12 @@ class ReaderRulesTest {
         assertFalse(ReaderRules.playsPage(page(250, 350), slept, follow = false))
     }
 
+    /** Кнопка возврата поверх текста: всегда, только при озвучке, никогда. */
+    @Test fun returnButtonPops() {
+        assertEquals(listOf(true, true, false), (0..2).map { ReaderRules.pops(it, playing = true) })
+        assertEquals(listOf(true, false, false), (0..2).map { ReaderRules.pops(it, playing = false) })
+    }
+
     /** Уведомления: один раз, на Android 13+, пока не разрешены; в тестах окна нет. */
     @Test fun notificationsAskedOnce() {
         assertTrue(ReaderRules.asksNotify(33, granted = false, asked = false, muted = false))

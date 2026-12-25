@@ -50,6 +50,9 @@ object ReaderRules {
     /** "Играть" начнет с видимой страницы [p]: на паузе ее листали ([follow] false), и места голоса на ней нет. */
     fun playsPage(p: Page?, s: LiveState, follow: Boolean): Boolean = !s.playing && !follow && s.uri != null && p != null && !partly(p, s)
 
+    /** Всплывает ли поверх текста кнопка возврата: [over] - PlayerPrefs.backOver. Молчащую книгу читают глазами, там она мешает. */
+    fun pops(over: Int, playing: Boolean): Boolean = over == 0 || over == 1 && playing
+
     /** Просить ли разрешение на уведомления: Android 13+, один раз; [muted] - идет тест. */
     fun asksNotify(sdk: Int, granted: Boolean, asked: Boolean, muted: Boolean): Boolean = sdk >= 33 && !granted && !asked && !muted
 

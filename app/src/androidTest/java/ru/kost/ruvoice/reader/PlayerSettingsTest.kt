@@ -234,7 +234,7 @@ class PlayerSettingsTest : BookScreen() {
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
-            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
+            duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; backOver = 0; readingSeconds = 10; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; justifyShort = true; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
@@ -401,7 +401,9 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_panel_timer); assertTrue(p.panelTimer)
         for ((i, a) in HeadsetAct.SHADE.withIndex().reversed()) { pick(R.string.ps_shade_first, i); assertEquals(a, p.shadeFirst); pick(R.string.ps_shade_second, i); assertEquals(a, p.shadeSecond) }
         main { row(R.string.ps_shade_line).performClick() }; tapOn(withText(R.string.ps_shade_left), isDialog()); tapOn(withText(R.string.save), isDialog()); assertEquals(ShadePart.entries.toSet(), p.shadeLine)
+        for (i in 2 downTo 0) { pick(R.string.ps_back_over, i); assertEquals(i, p.backOver); for (t in listOf(R.string.ps_back_shown, R.string.ps_reading_shown)) assertEquals("срок кнопки, которой нет", i != 2, shown(t)) }
         for ((i, n) in listOf(5, 10, 30, -1).withIndex().reversed()) { pick(R.string.ps_back_shown, i); assertEquals(n, p.backSeconds) }
+        for ((i, n) in listOf(5, 10, 30, -1).withIndex()) { pick(R.string.ps_reading_shown, i); assertEquals(n, p.readingSeconds) }
         flip(R.string.ps_music); assertTrue(p.withMusic); assertFalse("без фокуса о подсказках не узнать", shown(R.string.ps_navigator))
         assertEquals("строка про чтец без него", ScreenReaders.anyActive(ctx), shown(R.string.ps_volume_reader))
         flip(R.string.ps_volume_reader); assertTrue(r.volumeKeysWithReader)
