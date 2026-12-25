@@ -22,6 +22,8 @@ enum class Gender { M, F, N }
  */
 class Morph(private val buf: ByteBuffer) {
     private val size = buf.limit() / 12
+    // «глава» в таблице двух родов (глава города): «прочёл 2 главы» выходило «два главы», «по 1 главе» — «по одно главе»
+    private val chapters = setOf("глава", "главы", "главе", "главу", "главой", "главою")
 
     /** Теги формы; 0 — формы в таблице нет. */
     fun tags(form: String): Int {
@@ -33,13 +35,14 @@ class Morph(private val buf: ByteBuffer) {
             when {
                 v < h -> lo = mid + 1
                 v > h -> hi = mid - 1
-                else -> return buf.getInt(mid * 12 + 8)
+                else -> return buf.getInt(mid * 12 + 8).let { if (form in chapters) it and MASC.inv() else it }
             }
         }
         return 0
     }
 
     companion object {
+        private const val MASC = 1 shl 4
         const val NOUN = 1
         const val ADJ = 2
         const val ORD = 4
