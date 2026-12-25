@@ -71,7 +71,8 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
         row.setOnClickListener { pick() }
         atTempo.visibility = if (tempo == 1f) View.GONE else View.VISIBLE
         atTempo.text = ctx.getString(R.string.rec_tempo, ReaderRules.tempo(tempo, ctx.uiLocale))
-        view.findViewById<TextView>(R.id.license).run { text = BookRecording.license(ctx, voice); if (text.isEmpty()) visibility = View.GONE }
+        // у чужого движка условия свои, мы их не знаем
+        view.findViewById<TextView>(R.id.license).run { text = if (Prefs(ctx).fgOn) "" else BookRecording.license(ctx, voice); if (text.isEmpty()) visibility = View.GONE }
         update()
         what.setOnCheckedChangeListener { _, _ -> update() }
         files.setOnCheckedChangeListener { _, _ -> update() }
