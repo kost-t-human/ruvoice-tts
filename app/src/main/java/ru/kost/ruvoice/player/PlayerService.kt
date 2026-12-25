@@ -390,7 +390,9 @@ class PlayerService : MediaLibraryService() {
         loading = loads.submit {
             val loaded = runCatching {
                 turn.get()
-                val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick) { u, name, doc, content -> PlayerRules.shortCopy(store.all(), "$u", name, doc, content) }
+                val b = BookFiles.load(app, r.uri, store.get(r.uri.toString())?.title, r.pick) { p ->
+                    store.all().let { l -> PlayerRules.torn(l, p.content, p.doc.length, true, p.cut) || p.short && PlayerRules.shortCopy(l, p.uri, p.name, p.doc, p.content) }
+                }
                 try {
                     var o: PlayerRules.Opening? = null
                     // читать можно и без записи: место кончилось. Список есть, а не прочелся - нельзя: место в книге неизвестно
@@ -404,6 +406,7 @@ class PlayerService : MediaLibraryService() {
                             throw InterruptedException()
                         }
                         store.opened { l ->
+                            // запись могла прийти, пока разбирали
                             if (PlayerRules.torn(l, b.content, b.doc.length, b.doc.torn, b.cut)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
                             PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
                         }

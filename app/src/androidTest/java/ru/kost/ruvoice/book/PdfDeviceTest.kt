@@ -117,10 +117,23 @@ class PdfDeviceTest : BookScreen() {
         }
     }
 
-    @Test fun screenSaysWhyNot() {
-        ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(file("пароль.pdf", ins.context.assets.open("pdf/locked.pdf").use { it.readBytes() }))).use { sc ->
-            var s = ""; waitFor("причина") { sc.onActivity { s = it.findViewById<TextView>(R.id.stateText).takeIf(View::isShown)?.text?.toString().orEmpty() }; ctx.getString(R.string.book_err_password) in s }
-        }
+    /** Тот же файл на другом телефоне прочелся целиком (запись из общей папки), а здесь нет: не открываем, и книга, что лежала под этим
+     * адресом раньше, остается на диске. */
+    @Test fun knownElsewhereKeepsOldCopy() {
+        val uri = file("Дом у реки.pdf", novel()); PlayerService.open(ctx, uri, null, false)
+        waitFor("книга") { states.lastOrNull()?.uri != null }; val e = store.all().single(); val copy = File(Uri.parse(e.uri).path!!); val was = copy.readBytes()
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val short = novel(8); val b = load(file("Короче.pdf", short)).also { it.close() }
+        BookCache.put(BookCache.file(File(ctx.cacheDir, "books"), e.uri, b.content), b.doc.copy(title = "Дом у реки").apply { torn = true })
+        store.put(e.copy(uri = "lost:" + b.content, content = b.content, length = b.doc.length * 2, openedAt = 0, position = 0))
+        file("Дом у реки.pdf", short); says(uri, R.string.book_err_damaged)
+        assertTrue("прежняя копия", was.contentEquals(copy.readBytes())); assertEquals(e.content, store.all().single { it.uri == e.uri }.content)
+    }
+
+    @Test fun screenSaysWhyNot() = says(file("пароль.pdf", ins.context.assets.open("pdf/locked.pdf").use { it.readBytes() }), R.string.book_err_password)
+    /** Экран книги не открыл [uri] и сказал почему. */
+    private fun says(uri: Uri, why: Int) = ActivityScenario.launch<ReaderActivity>(Intent(ctx, ReaderActivity::class.java).setData(uri)).use { sc ->
+        var s = ""; waitFor("причина") { sc.onActivity { s = it.findViewById<TextView>(R.id.stateText).takeIf(View::isShown)?.text?.toString().orEmpty() }; ctx.getString(why) in s }
     }
 
     /** Замер: файл из files/bench, как у [BookOpenDeviceTest]. Без него пропуск. */

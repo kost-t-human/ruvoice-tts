@@ -232,10 +232,10 @@ class BookFilesDeviceTest {
             assertTrue(failed { BookFiles.load(ctx, put(all.copyOf(all.size / 2)), null) } is ru.kost.ruvoice.book.BookError); assertArrayEquals(odd, File(whole.uri.path!!).readBytes())
             val shorter = book("Книга А", "Новая короткая по- весть.").toByteArray()
             // целый файл прочелся черновиком, а место в книге за его концом: отказываем, пока прежняя копия на месте
-            assertTrue(failed { BookFiles.load(ctx, put(shorter), null) { u, _, _, _ -> assertEquals(whole.uri, u); true } } is ru.kost.ruvoice.book.BookError); assertArrayEquals(odd, File(whole.uri.path!!).readBytes())
+            assertTrue(failed { BookFiles.load(ctx, put(shorter), null) { p -> assertEquals("${whole.uri}", p.uri); assertTrue(p.short && p.cut); true } } is ru.kost.ruvoice.book.BookError); assertArrayEquals(odd, File(whole.uri.path!!).readBytes())
             assertTrue(BookFiles.load(ctx, put(shorter), null).cut); assertArrayEquals(shorter, File(whole.uri.path!!).readBytes())
         } finally { ru.kost.ruvoice.text.Normalizer.morph = words }
-        BookFiles.load(ctx, put(all), null) { _, _, _, _ -> throw AssertionError("прочлась вся") }.close()
+        BookFiles.load(ctx, put(all), null) { throw AssertionError("прочлась вся") }.close()
     }
 
     /** У обрезанного epub названия нет (оно в конце архива): целую копию он все равно не заменяет, прочлась та или кэш ее забыл. */

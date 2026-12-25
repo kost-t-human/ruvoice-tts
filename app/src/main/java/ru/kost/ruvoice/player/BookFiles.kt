@@ -36,6 +36,9 @@ class LoadedBook(val uri: Uri, val content: String, val doc: BookDoc, val images
     override fun close() { images?.close(); tmp?.delete() }
 }
 
+/** Книга, которая прочлась не вся. [short] - файл недокачан или разбор оборвался ([cut]), а не страницы целого PDF не прочлись. */
+class Partial(val uri: String, val name: String, val doc: BookDoc, val content: String, val short: Boolean, val cut: Boolean)
+
 /** Файлы книг. Не на главном потоке: копирует, читает и разбирает книгу. */
 object BookFiles {
     /** Открыть книгу. Своя копия из filesDir/books (открытие из списка последних книг) читается на месте. Для чужого uri
@@ -44,9 +47,8 @@ object BookFiles {
      * с одного снимка файла (файл из папки библиотеки не копируется: его читают по праву на папку); копию он заменяет, только когда разобрался, битый файл прежнюю книгу не портит.
      * [title] - название из списка последних книг: у копии txt имя файла - хеш, а название txt берется из имени.
      * [pick] - какую книгу достать из архива [source] ([BookChoice], BookFormats.Item.path): она становится своей копией.
-     * [refuse] - спросить, пока прежняя копия цела, не открывать ли книгу, которая прочлась не вся: файл недокачан или разбор оборвался
-     * (непрочитанные страницы целого PDF не в счет). Ее uri, имя файла, текст и хеш. */
-    fun load(ctx: Context, source: Uri, title: String?, pick: String? = null, refuse: (Uri, String, BookDoc, String) -> Boolean = { _, _, _, _ -> false }): LoadedBook {
+     * [refuse] - книга прочлась не вся ([BookDoc.torn]): спросить, не открывать ли ее, пока прежняя копия цела. */
+    fun load(ctx: Context, source: Uri, title: String?, pick: String? = null, refuse: (Partial) -> Boolean = { false }): LoadedBook {
         val own = if (pick == null) own(ctx, source) else null
         val name = pick ?: own?.takeIf { title != null }?.let { "$title.${it.extension}" } ?: name(ctx, source)
         val had = ctx.contentResolver.persistedUriPermissions.any { it.uri == source }
@@ -78,7 +80,7 @@ object BookFiles {
             // непрочитанные страницы бывают у целого файла, а тому, что недокачан, не хватает конца
             val short = torn || (opened?.damaged ?: doc.torn) && !BookOpen.wholePdf(snap)
             if (snap != dst && short && dst.exists() && keepsOld(ctx, uri, dst, content, doc, name)) throw BookError(BookError.Reason.DAMAGED, "прежняя копия целее")
-            if ((short || opened?.draft == true) && refuse(uri, name, doc, content)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
+            if (doc.torn && refuse(Partial("$uri", name, doc, content, short || opened?.draft == true, opened?.draft == true))) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
             doc.chess   // счет по всей книге - здесь, а не на главном потоке
