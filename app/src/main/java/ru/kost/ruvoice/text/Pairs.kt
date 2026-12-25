@@ -14,7 +14,7 @@ internal object Pairs {
     private val colonRe = Regex(" ?: ?")
     private val clockRe = Regex("""(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:,\d+)?)?|24:00(?::00)?""")
 
-    private const val RATIO = """(?:масштаб|пропорци|соотношени|отношени|шанс|вероятност|коэффициент|концентраци)\p{L}{0,3}|из\s+расч[её]та|курс(?:а|у|ом|е)?|(?:со)?относ\p{L}+[^.!?;]{0,60}\sкак|котир\p{L}+[^.!?;]{0,40}\sкак"""
+    private const val RATIO = """соотношени\p{L}{1,2}\s+сторон|(?:масштаб|пропорци|соотношени|отношени|шанс|вероятност|коэффициент|концентраци)\p{L}{0,3}|из\s+расч[её]та|курс(?:а|у|ом|е)?|(?:со)?относ\p{L}+[^.!?;]{0,60}\sкак|котир\p{L}+[^.!?;]{0,40}\sкак"""
     private const val SCORE = """сч[её]т(?:а|у|ом|е)?|ничь\p{L}{1,2}|вничью|(?:про|вы|об)игр\p{L}+|сыгр\p{L}+|побе[дж]\p{L}+|разгром\p{L}*|уступ\p{L}+|(?:по|за)?в[её]л[аи]?|вед[её]т|вед[её]м|ведя|сет\p{L}{0,2}|тайм\p{L}{0,2}|матч\p{L}{0,2}"""
     private val ratioBehindRe = Regex("""(?<!\p{L})(?:$RATIO)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val scoreBehindRe = Regex("""(?<!\p{L})(?:$SCORE)(?!\p{L})""", RegexOption.IGNORE_CASE)
@@ -30,7 +30,7 @@ internal object Pairs {
     /** Счет без предлога: время и так прочло бы два числа, а настройка "Время" или "Отношение" - нет. */
     private val scoreWordRe = Regex("""(?<!\p{L})(?:сч[её]т(?:а|у|ом|е)?|вничью|ничья)\s*[,:]?\s+(?:(?:стал|был)\s+)?["«“„]?$""", RegexOption.IGNORE_CASE)
     /** "проиграли 0: 3", "счет был 1: 0": слово счета прямо перед парой. */
-    private val closeRe = Regex(scoreWordRe.pattern + "|(?<!\\p{L})(?:$SCORE)\\s+$", RegexOption.IGNORE_CASE)
+    private val closeRe = Regex(scoreWordRe.pattern + "|(?<!\\p{L})(?:$SCORE)\\s+$|(?<!\\p{L})(?:матч|игра|встреча)\\s[^.!?;\\d]{0,40}(?:законч|заверш)ил\\p{L}*\\s+$|(?<!\\p{L})сыгр\\p{L}+\\s(?:дома|в гостях)\\s+$", RegexOption.IGNORE_CASE)
     /** "Матч 3: 2 гола", "Сет 2: 6 геймов": номер в начале фразы, а не счет. */
     private val labelRe = Regex("""^[^\p{L}\d]*(?:(?:в|во|на)\s+)?(?:сет|тайм|матч)\p{L}{0,2}\s+$""", RegexOption.IGNORE_CASE)
     private val nounAheadRe = Regex("""^\s+\p{L}{3}""")
@@ -104,6 +104,9 @@ internal object Pairs {
         for ((i, r) in rows.withIndex()) if (r.kind == null && !r.day && r.value.startsWith("1:") &&
             rows.take(i).any { it.kind == Kind.RATIO && text.substring(it.to, r.from).none { c -> c in ".!?;" } }) r.kind = Kind.RATIO
     }
+
+    /** Рядом слово счёта, отношения или книга Библии: «Масштаб 1:10», «Иоанна 3:16» — не часы ([Clock]). */
+    fun known(text: String, from: Int): Boolean = rowRe.find(text, from)?.takeIf { it.range.first == from }?.let { m -> Row(text, m).let { kind(it) != null || it.verse() } } == true
 
     private fun kind(r: Row): Kind? {
         if (r.day) return null

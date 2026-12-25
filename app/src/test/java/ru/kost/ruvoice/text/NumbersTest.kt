@@ -158,7 +158,7 @@ class NumbersTest {
             "Собрали 10 ц." to "собрали десять центнеров.",
             "Урожай 21 ц/га." to "урожай двадцать один центнер с гектара.",
             "Дом 10 Ц." to "дом десять ц.",
-            "Буква ц и 5 цапель." to "буква ц и пять цапель.")) assertEquals(want, Normalizer.prepare(t, allowed))
+            "Буква ц и 5 цапель." to "буква цэ и пять цапель.")) assertEquals(want, Normalizer.prepare(t, allowed))
     }
 
     @Test fun mainsVoltageAtSentenceEndIsVolts() {

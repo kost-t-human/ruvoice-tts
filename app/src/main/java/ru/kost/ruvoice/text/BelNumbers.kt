@@ -705,7 +705,8 @@ object BelNumbers {
         // через точку — раньше: «па» смотрит на цифры времени перед ним («з 9:00 па 18.00»)
         val ranges = TIME_DOT_RANGE.replace(text) { m ->
             val (h1, m1, dash, h2, m2) = m.destructured
-            if (m1 != "00" && m2 != "00") m.value else "$h1:$m1$dash$h2:$m2"
+            if (m1 != "00" && m2 != "00" || MEASURE_BEHIND.containsMatchIn(text.substring(maxOf(0, m.range.first - 50), m.range.first)) ||
+                PER_PIECE.containsMatchIn(text.substring(m.range.last + 1))) m.value else "$h1:$m1$dash$h2:$m2"
         }
         val s = TIME_DOT.replace(ranges) { m ->
             val p = m.groupValues[1].lowercase()
@@ -1189,6 +1190,9 @@ object BelNumbers {
     private val DAY_MONTH = Regex("""(?<![\d.,])$DATE_PREP(\d{1,2})\.(\d{2})(?!\d|[.,]\d)(?!\s*(?!г\.)$UNIT)""", RegexOption.IGNORE_CASE)
     private val TIME = Regex("""(?<!\d)(\d{1,2}):(\d{2})(?!\d)""")
     private val TIME_SEC = Regex("""(?<![\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])""")
+    /** «1.50-2.00» после слова о коэффициенте, норме, цене — дробь, а не часы. */
+    private val MEASURE_BEHIND = Regex("""(?<!\p{L})(?:(?:каэф|норм|кошт|стаўк|індэкс|паказчык|памер|дыяметр|дыяпазон|адносін)[\p{L}'’]*|цан[аыеу]|цэн[аыу]|(?:курс|бал|рост)(?:у|ы|ам|аў)?|ваг[аіу]|у межах)(?!\p{L})[^.!?;\n\d]{0,20}$""", RegexOption.IGNORE_CASE)
+    private val PER_PIECE = Regex("""^\s+за\s+(?:шт|кіла|кг|літр|метр|адзінк|пачк|упакоў)""", RegexOption.IGNORE_CASE)
     /** Часы через точку диапазоном, если хоть у одного края ноль минут: «Рэжым працы: 9.00-18.00», «Пн-Пт 10.00–19.30»; не цена и не процент. */
     private val TIME_DOT_RANGE = Regex("""(?<![\d.,:])(?<![$€₽£₴] ?)([01]?\d|2[0-4])\.([0-5]\d)(\s*[-–—]\s*)([01]?\d|2[0-4])\.([0-5]\d)""" +
         """(?!\d|[.,:]\d|\s*%)(?!\s*(?!г\.)$UNIT)(?!\s*(?:$MULT_WORD)(?!\p{L}))""", RegexOption.IGNORE_CASE)

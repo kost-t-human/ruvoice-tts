@@ -353,8 +353,8 @@ class RulesTest {
     @Test fun bookLettersAndSigns() {
         val allowed = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя .,!?-–—:;«»()'\"\u0301+"
         fun p(t: String) = Normalizer.prepare(t, allowed)
-        assertEquals("буквы р и с и дата", p("Буквы Р и С и дата"))
-        assertEquals("в б и е в крепости", p("в Б и Е в Крепости"))
+        assertEquals("буквы ээр и эс и дата", p("Буквы Р и С и дата"))
+        assertEquals("в бэ и е в крепости", p("в Б и Е в Крепости"))
         assertEquals("столица кито", p("Столица К и т о"))
         assertEquals("я имя сэмюэль, очень", p("я имя Сэмюэль, о ч е н ь"))
         assertEquals("корпус двадцать три на тридцать сантиметров", p("корпус 23ґ30 см"))

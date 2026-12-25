@@ -236,7 +236,11 @@ object Normalizer {
         if ('_' in s) s = spacedLettersRe.replace(s) { it.value.replace("_", "") }
         s = spacedWordRe.replace(s) { joinSpaced(it.value) }
         if (s.any { it in "-–—" }) s = outsideUrls(s) { dashGluedRe.replace(dashOpenRe.replace(it, "– "), " – ") }
-        if ('-' in s && rules.on("stretch")) s = stretchRe.replace(s) { it.value.replace("-", "").let { v -> v[0] + v.substring(1).lowercase() } }
+        if ('-' in s && rules.on("stretch")) s = stretchRe.replace(s) {
+            // «группа-а» — буква, «Команда-а!» и «группа-а-а» тянут
+            if (it.value.length == 3 && s.getOrNull(it.range.last + 1) != '!' && rules.on("class_letter") && Abbrev.isLetterNoun(s, it.range.first)) it.value
+            else it.value.replace("-", "").let { v -> v[0] + v.substring(1).lowercase() }
+        }
         s = multiExclQuestRe.replace(s) { if ('?' in it.value && '!' in it.value) "?!" else it.value.first().toString() }
         s = ellipsisRe.replace(s, "…")
         // внутри адреса не трогаем: «?ids=1,2&sort=asc,desc» с пробелом после запятой рвался, хвост читался отдельно
@@ -695,8 +699,8 @@ object Normalizer {
     private val moreAheadRe = Regex("""^(?::\d|\s+(?:больше|меньше|выше|ниже|раза?)(?!\p{L}))""")
     // Рядом время или день недели — тоже дата: «Концерт 12.5 в 19:00», «20.9, среда», «во вторник, 12.5».
     private const val WEEKDAY = """(?:понедельник|вторник|сред[ауы]|четверг|пятниц[ауы]|суббот[ауы]|воскресенье)"""
-    private val timeOrDayAheadRe = Regex("""^(?:\s+в\s+\d{1,2}[:.]\d{2}(?!\d)|\s*[,(]?\s*$WEEKDAY(?!\p{L}))""", RegexOption.IGNORE_CASE)
-    private val dayBehindRe = Regex("""(?<!\p{L})$WEEKDAY\s*[,(]?\s*$""", RegexOption.IGNORE_CASE)
+    private val timeOrDayAheadRe = Regex("""^(?:\s+в\s+\d{1,2}(?:[:.]\d{2}(?!\d)|\s+(?:час|утра|вечера|дня|ночи))|\s*[,(]?\s*$WEEKDAY(?!\p{L})|\s*[,(]\s*(?:пн|вт|ср|чт|пт|сб|вс|начало)(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    private val dayBehindRe = Regex("""(?<!\p{L})(?:$WEEKDAY\s*[,(]?|(?:пн|вт|ср|чт|пт|сб|вс)\s*[,(]|дата:?)\s*$""", RegexOption.IGNORE_CASE)
     private fun shortMonthIsDate(before: String, after: String): Boolean {
         val edge = dateEdgeAheadRe.find(after)
         val rest = after.substring(edge?.value?.length ?: 0)
@@ -725,6 +729,7 @@ object Normalizer {
     // Месяцы в дореформенном написании после числа: «2 Маия», «3 іюля», «5 Генваря»
     private val oldMonthRe = Regex("""(?<=\d\s)(маия|іюня|іюля|генваря|сентебря|октебря)(?![\p{L}])""", RegexOption.IGNORE_CASE)
     private val oldMonths = mapOf("маия" to "мая", "іюня" to "июня", "іюля" to "июля", "генваря" to "января", "сентебря" to "сентября", "октебря" to "октября")
+    private val fractionEdgeBehindRe = Regex("""(?<![\d.,:])\d{1,3}\.(\d\d)\s*[-–—]\s*$""")
     private fun dates(text: String): String {
         val modern = oldMonthRe.replace(text) { oldMonths.getValue(it.value.lowercase()) }
         val abbr = monthAbbrRe.replace(modern) { m ->
@@ -787,6 +792,8 @@ object Normalizer {
             // property-инициализатор — к моменту вызова объект полностью сконструирован.
             val after = shortYear.substring(m.range.last + 1)
             if (mo.length < 2 && !shortMonthIsDate(before, after)) return@replace m.value
+            // «норма 4.00-5.10»: другой край датой быть не может
+            if (fractionEdgeBehindRe.find(before)?.let { it.groupValues[1].toInt() !in 1..12 } == true) return@replace m.value
             if (dateTailUnitRe.containsMatchIn(after)) return@replace m.value
             // разряд или процент следом — количество: «Ст. 12.1 тыс. руб.», «12.5 тысячи строк», «Инфляция составила 1.05%.»
             // (было «двенадцатого января тысяч», «первого мая» без процента). Только у даты без года: «на 01.01.2024 тыс. руб.»
@@ -840,12 +847,16 @@ object Normalizer {
     // после слова о начале или конце, минуты 00 или больше 12 («Начало 19.10» — дата). Двоеточием, до dates(): «18.05» там дата.
     private val timeDotRangeRe = Regex("""(?<![\d.,:])(?<![$€₽£] ?)([01]?\d|2[0-4])\.([0-5]\d)(\s*[-–—]\s*)([01]?\d|2[0-4])\.([0-5]\d)(?!\d|[.,:]\d|\s?%)""")
     private val timeDotStartRe = Regex("""(?<=(?<!\p{L})(?:начало|окончание|открытие|закрытие|сбор)(?: в)?:? )([01]?\d|2[0-3])\.(00|1[3-9]|[2-5]\d)(?!\d|[.,:]\d|\s?%)""", RegexOption.IGNORE_CASE)
+    // «Коэффициенты 1.50-2.00», «норма 4.00-5.10», «10.00-12.50 за штуку» — не часы
+    private val measureBehindRe = Regex("""(?<!\p{L})(?:(?:коэф|кэф|норм|стоимост|ставк|индекс|балл|показател|гемоглобин|размер|диаметр|диапазон|отношени)\p{L}*|цен(?:[аыеу]|ой)?|(?:курс|вес|рост)(?:а|у|ом|е)?|в пределах)(?!\p{L})[^.!?;\n\d]{0,20}$""", RegexOption.IGNORE_CASE)
+    private val perPieceRe = Regex("""^\s+(?:за|на)\s+(?:шт|кило|кг|литр|метр|един|пачк|упаков|победу)""", RegexOption.IGNORE_CASE)
     private fun numberUnitAhead(rest: String) = moneyOrUnitAheadRe.containsMatchIn(rest) && !prepNotUnitAheadRe.containsMatchIn(rest) ||
         scaleAheadRe.containsMatchIn(rest) || countedNounAhead(rest) || measuredNounAhead(rest)
     private fun timeDotRanges(text: String): String {
         val s = timeDotRangeRe.replace(text) { m ->
             val (h1, m1, dash, h2, m2) = m.destructured
-            if (m1 != "00" && m2 != "00" || numberUnitAhead(text.substring(m.range.last + 1))) m.value else "$h1:$m1$dash$h2:$m2"
+            if (m1 != "00" && m2 != "00" || numberUnitAhead(text.substring(m.range.last + 1)) || perPieceRe.containsMatchIn(text.substring(m.range.last + 1)) ||
+                measureBehindRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 50), m.range.first))) m.value else "$h1:$m1$dash$h2:$m2"
         }
         return timeDotStartRe.replace(s) { m -> if (numberUnitAhead(s.substring(m.range.last + 1))) m.value else m.value.replace('.', ':') }
     }
@@ -1065,7 +1076,7 @@ object Normalizer {
     private val priceBehindRe = Regex("""(?<!\p{L})(?:(?:обош|обход|улож|вылил)\p{L}*с[ья]|оценили|оценен\p{L}*|влет\p{L}*|(?:на|за)\s+сумму|бюджетом)(?:\s+(?:мне|нам|вам|ему|ей|им|всего))?\s+$""", RegexOption.IGNORE_CASE)
     // «штраф в 1500 и …», «долг в 2000 и …», «отряд в 1200 и …» — сумма или число людей: круглое, и слово вплотную в единственном
     // числе. «Штрафы в 2025 и …», «долг в 2020 и …», «цена в 1998 в …» — год
-    private val amountBehindRe = Regex("""(?<!\p{L})(?:(?:штраф|долг|аванс|взнос|залог|кредит|оклад|выигрыш|отряд|гарнизон)(?:[ауе]|ом)?|(?:сумм|преми)(?:[аыеуяию]|ой|ей)|цен(?:[аеу]|ой)|скидк(?:[аиеу]|ой))\s+$""", RegexOption.IGNORE_CASE)
+    private val amountBehindRe = Regex("""(?<!\p{L})(?:(?:штраф|долг|аванс|взнос|залог|кредит|оклад|выигрыш|отряд|гарнизон)(?:[ауе]|ом)?|(?:сумм|преми|зарплат|пенси|стипенди|выплат|надбавк)(?:[аыеуяию]|ой|ей)|цен(?:[аеу]|ой)|скидк(?:[аиеу]|ой))\s+$""", RegexOption.IGNORE_CASE)
     // «в 1019 в понедельник», «сидел в 1019 и …» — номер комнаты; «в 1066 в битве», «умер в 1037 в Хамадане» — год;
     // «оценивается в 1500 в среднем», «в 1000 и или 100 раз» — счёт
     private val roomAheadRe = Regex("""^ (?:и|в (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье))(?!\p{L})""")
@@ -1355,9 +1366,11 @@ object Normalizer {
     // и дореформенные окончания («12-фунтоваго», «16-ти-фунтовыя», «20-тысячнымъ»)
     private val adjEndAlt = """(?:ый|ая|ое|ые|ого|ому|ым|ом|ой|ую|ых|ыми|ий|яя|ее|ие|его|ему|им|ем|ей|юю|их|ими|аго|яго|ыя|ія|ыхъ|ымъ|омъ)ъ?"""
     // Дробь не склеивается: «12.9-дюймовый» (было «двенадцать.девятидюймовый»).
-    // Тире в пробелах с обеих сторон — только у них же: «20 - этажный», но «Билет 60 - разовый», «Вариант 2 - частный дом»
+    // Тире в пробелах с обеих сторон — только у них же: «20 - этажный», но «Билет 60 - разовый», «Вариант 2 - частный дом».
+    // А «на 14 - дневный срок», «3 - комнатная» — разорванное слово («с 13 до 14 - часовой перерыв» — нет)
+    private val compoundDashStems = compoundSpaceStems + setOf("дневн", "комнатн", "летн", "минутн", "месячн", "недельн")
     private val compoundHyphenRe = Regex(
-        """(?<![\p{L}\d]|\d[.,])(\d+)(?:-?(?:ти|ми|ух|ех|ёх|хъ|х|и))?(?:\s*[-–]|[-–]\s+|\s+[-–]\s+(?=${compoundSpaceStems.joinToString("|")}))(${compoundStems.joinToString("|")})($adjEndAlt)(?![а-яё])""",
+        """(?<![\p{L}\d]|\d[.,])(\d+)(?:-?(?:ти|ми|ух|ех|ёх|хъ|х|и))?(?:\s*[-–]|[-–]\s+|\s+[-–]\s+(?=${compoundDashStems.joinToString("|")}))(${compoundStems.joinToString("|")})($adjEndAlt)(?![а-яё])""",
         RegexOption.IGNORE_CASE
     )
     private val compoundSpaceRe = Regex(
@@ -3828,7 +3841,7 @@ object Normalizer {
     private val kThousandRe = Regex("""(?<=\d)(?<!(?<!\p{L})(?:р|руб)\.?\s?\d{1,2})[kкК](?![\p{L}\d])""")   // «1 р. 92к.» - копейки, «гонорар 50к» - нет
     // «5 - й этаж», «20 - этажный» — суффикс/основа через дефис в пробелах (корпус ru-normalizr).
     // Местоимения («Мне 25 - я еще молодая», «Ему 40 - ей 25») — слово после тире, не суффикс.
-    private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?!(?:я|ей|его|ему|им|их|ем)(?![а-яё]))(?:$ordSuffixAlt)(?![а-яё\d]))""")
+    private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?!(?:я(?!\s+(?:школ|бригад|дивизи|глав|част|сери|групп|рот|арми|улиц|лини|больниц|поликлиник))|ей|его|ему|им|их|ем)(?![а-яё]))(?:$ordSuffixAlt)(?![а-яё\d]))""")
 
     // Ссылка читается по частям, как у ru-normalizr: буквы словами (транслит ниже), цифры по одной,
     // разделители названиями; схема «https://» и хвостовая пунктуация не читаются. Правила
@@ -4034,7 +4047,7 @@ object Normalizer {
     private val codeWordForms = """(?:пин-?код(?:а|у|ом|е|ы|ов)?|код(?:а|у|ом|е|ы|ов)?|парол(?:ь|я|ю|ем|е|и|ей)|pin|cvc2?|cvv2?|otp|code|passcode)"""
     private val codeDigits = """\d{2,4}(?:[ -]\d{2,4}){1,2}|\d{3,8}"""
     private val codeNotAfter = """(?!\d|[.,:]\d|\s*(?:%|₽|\$|€|°|руб|р\.|г\.|год|лет|шт|мин|сек|час|раз|км|м\b|кг))"""
-    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})((?:[^\d.!?\n(»]|\([^)\d\n]{0,40}\)|\((?=\d)){0,40}?)(?<![\p{L}\d,.])($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
+    private val codeAfterWordRe = Regex("""(?<![\p{L}\d])($codeWordForms)(?!\p{L})((?:»(?=\s*:))?(?:«[^»\d\n]{1,30}»|[^\d.!?\n(»]|\([^)\d\n]{0,40}\)|\((?=\d)){0,40}?)(?<![\p{L}\d,.])($codeDigits)$codeNotAfter""", RegexOption.IGNORE_CASE)
     // Число после слова «код», а не код: год выхода («Код да Винчи (2006)», «…, 2006») и количество («код на 500 строк»,
     // «ввел пароль, 500 человек ждали»)
     private val codeYearGapRe = Regex("""[(,]\s*$""")
@@ -4523,7 +4536,7 @@ object Normalizer {
     // всё как раньше (review t17 round2 п.1).
     // Abbrev до latin(): latin() лоуэркейсит текст, а аббревиатуры узнаются по КАПСУ.
     fun prepare(text: String, allowed: String, rules: Rules = Rules()): String =
-        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark(if (rules.on("homoglyphs")) oldEnds(oldLetters(text)) else text, rules), rules), rules), rules), rules), rules), allowed, rules)
+        symbols(latin(Abbrev.apply(camelCase(numbers(punctuation(imageMark((if (rules.on("homoglyphs")) oldEnds(oldLetters(text)) else text).let { if (rules.on("class_letter")) Abbrev.nounLetters(it) else it }, rules), rules), rules), rules), rules), rules), allowed, rules)
 
     // Старая орфография и украинские слова в русском тексте: «вѣра», «міръ», «Ѳедоръ», «Січ». Этих букв у модели нет, и они выпадали:
     // «вра», «мр». Твёрдый знак в конце слова немой. Кириллическая «І» в римском числе («ХІV», «І съезд») остаётся.
