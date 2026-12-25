@@ -456,6 +456,22 @@ class StressTest {
         assertEquals("пахн+уло п+отомъ, пот+ом", s.apply("пахн+уло п+отомъ, потом"))
     }
 
+    /** «Я – то есть брильянтщик»: в начале фразы «+» 13–23 кадра, «я» 1–2 (v5_5, 25.12.2026) — слово не раздуваем. */
+    @Test fun dashRetimeCountsStressMark() {
+        val s = Stress(d, firstVowel)
+        val spoken = "+я – т+о есть"
+        fun total(mark: Float, vowel: Float): Float {
+            val rates = FloatArray(spoken.length + 2) { 1f }
+            val durs = FloatArray(spoken.length + 2) { 5f }.also { it[1] = mark; it[2] = vowel }
+            s.dashRetime(durs, rates, s.dashHold(spoken, rates, "eugene"))
+            return mark / rates[1] + vowel / rates[2]
+        }
+        assertEquals(24f, total(23f, 1f), 0.01f)
+        assertEquals(24f, total(13f, 2f), 0.01f)
+        assertEquals(29f, total(26f, 3f), 0.01f)   // уже длинное — как есть
+        assertEquals(16f, total(2f, 6f), 0.01f)    // «не я –»: до 12 кадров гласной, как и было
+    }
+
     /** Последний слог перед тире посреди фразы медленнее (жалоба 21.12.2026); индексы rates — seq = sos + spoken + eos. */
     @Test fun dashHoldSlowsSyllableBeforeDash() {
         val s = Stress(d, firstVowel)
@@ -471,7 +487,7 @@ class StressTest {
         val rates = FloatArray(16) { 1f }
         val singles = s.dashHold("н+е +я – он+и.", rates, "xenia")
         assertEquals(listOf(listOf(5, 6)), singles.map { it.toList() })
-        val durs = FloatArray(16) { 8f }.also { it[6] = 6f }
+        val durs = FloatArray(16) { 8f }.also { it[5] = 2f; it[6] = 6f }
         assertTrue(s.dashRetime(durs, rates, singles))
         assertEquals(listOf(0.5f, 0.5f), listOf(rates[5], rates[6]))
         // «был я –» у kseniya и так 17 кадров — не трогаем, второго прохода нет

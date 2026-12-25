@@ -553,14 +553,20 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * ударения и гласная) так, чтобы вышло DASH_TARGET. [durs] — длительности первого прохода по индексам seq. true — темп
      * поменялся, модель надо прогнать ещё раз. Цель 12 по GigaAM на хосте (21.12.2026, 7 фраз × 5 голосов): «я» слышно
      * в 28 из 30 фраз против 17 без правки; 10 — 21 из 30, 14 — 30 из 30, но kseniya так тянула «я» слишком (на слух).
-     * Длиннее цели — не трогаем: «был я –» у kseniya так и остаётся 17. */
+     * Длиннее цели — не трогаем: «был я –» у kseniya так и остаётся 17.
+     * Знак ударения звучит как сама гласная и в начале фразы забирает её почти целиком: «Я – то есть» — «+» 23 кадра, «я» 1.
+     * По одной гласной слово казалось смятым, и «+» тянулся вместе с ней до 276 кадров, «яяя» на 1–3,5 с (25.12.2026).
+     * Поэтому всё слово со знаком не длиннее DASH_LIMIT; «не я –», «ты и –» и раньше выходили короче. */
     private val DASH_TARGET = 12f
+    private val DASH_LIMIT = 24f
     fun dashRetime(durs: FloatArray, rates: FloatArray, singles: List<IntArray>): Boolean {
         var changed = false
         for (w in singles) {
             val pred = durs.getOrNull(w.last()) ?: continue
             if (pred <= 0f || pred >= DASH_TARGET) continue
-            for (i in w) rates[i] *= pred / DASH_TARGET
+            val k = maxOf(pred / DASH_TARGET, w.sumOf { durs[it].toDouble() }.toFloat() / DASH_LIMIT)
+            if (k >= 1f) continue
+            for (i in w) rates[i] *= k
             changed = true
         }
         return changed
