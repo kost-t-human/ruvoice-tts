@@ -71,6 +71,18 @@ object DictLines {
         return text.replaceRange(range, word)
     }
 
+    /** Звездочка-маска в ключе или замене: вместо выделенного [from]..[to], а курсор внутри слова - вместо слова целиком. Рядом со
+     * словом она приписывается к нему (`прочита*`). Новый текст, место курсора и слово, которое она заменила целиком. */
+    fun star(text: String, from: Int, to: Int): Triple<String, Int, String?> {
+        val word = if (from < to) wordRangeAt(text, from)?.takeIf { it.first == from && it.last == to - 1 }
+            else wordRangeAt(text, from)?.takeIf { it.first < from && from <= it.last }
+        val r = word ?: (from until to)
+        return Triple(text.replaceRange(r.first, r.last + 1, "*"), r.first + 1, word?.let { text.substring(it).replace("+", "") })
+    }
+    /** То же слово замены [value] - звездочкой: иначе вместо любого слова прочлось бы одно. */
+    fun starWord(value: String, word: String): String =
+        value.indices.firstNotNullOfOrNull { i -> wordRangeAt(value, i)?.takeIf { it.first == i && value.substring(it).replace("+", "").equals(word, true) } }?.let { value.replaceRange(it, "*") } ?: value
+
     /** «твор+ог» → «творо́г»: «+» убирается, следующая за ним гласная получает
      * комбинируемое ударение U+0301. Без «+» слово возвращается как есть. Лишние «+» после
      * первого (не должны появляться в норме) молча вырезаются, а не превращаются в текст. */

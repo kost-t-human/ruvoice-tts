@@ -214,6 +214,8 @@
     <string name="listen_stressed">With your stress</string>
     <string name="replace_empty_hint">Words and phrases to replace before speaking. To add one, tap the “Add replacement” button (+) at the bottom.</string>
     <string name="replace_key">Text to replace</string>
+    <string name="replace_star_helper">* means any word or part of a word</string>
+    <string name="replace_star">Asterisk instead of the word</string>
     <string name="replace_value">Replace with</string>
     <string name="replace_stress_closed">Stress ▾</string>
     <string name="replace_stress_open">Stress ▴</string>
@@ -1187,6 +1189,7 @@
     <string name="pron_list_off">%s (off)</string>
     <string name="pron_stop">Stop</string>
     <string name="pron_main_off">The \"%s\" list is off, the fix will not be heard</string>
+    <string name="pron_in_list">Edit in dictionary</string>
     <string name="pron_blocked">Another rule applies here: %s. To fix it, choose \"Only here\"</string>
     <string name="pron_book_stress">The stress is set in the book itself. To fix it, choose \"Only here\"</string>
     <string name="pron_lost">Saving will remove the earlier fix for \"%1$s\": %2$s</string>

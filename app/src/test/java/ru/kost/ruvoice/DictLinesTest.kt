@@ -138,6 +138,17 @@ class DictLinesTest {
         assertEquals(listOf(1, 2), DictLines.vowelPositions("моє")); assertEquals(listOf(0, 2), DictLines.vowelPositions("їжа"))
     }
 
+    /** Звездочка: внутри слова и вместо выделенного слова - целиком, рядом со словом - припиской; из замены уходит то же слово. */
+    @Test fun starMask() {
+        val key = "у старой каракатицы"
+        assertEquals(Triple("у * каракатицы", 3, "старой"), DictLines.star(key, 5, 5)); assertEquals(Triple("у * каракатицы", 3, "старой"), DictLines.star(key, 2, 8))
+        assertEquals(Triple("прочита*", 8, null), DictLines.star("прочита", 7, 7)); assertEquals(Triple("*ходить", 1, null), DictLines.star("ходить", 0, 0))
+        assertEquals(Triple("прочи*", 6, null), DictLines.star("прочитал", 5, 8)); assertEquals(Triple("*", 1, null), DictLines.star("", 0, 0))
+        val value = DictLines.starWord("у ст+арой карак+атицы", "старой"); assertEquals("у * карак+атицы", value); assertEquals("у неё", DictLines.starWord("у неё", "старой"))
+        val r = ru.kost.ruvoice.text.Replacements.parse(listOf(DictLines.formatReplace("у * каракатицы", value, false)))
+        assertEquals("жил у моей карак+атицы", r.apply("жил у моей каракатицы")); assertEquals("у каракатицы", r.apply("у каракатицы"))
+    }
+
     /** Ключ с "#" не становится комментарием. */
     @Test fun hashKey() {
         val line = DictLines.formatReplace("#тег", "хештег", false)

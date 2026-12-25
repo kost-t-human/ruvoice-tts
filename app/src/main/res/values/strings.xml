@@ -216,6 +216,8 @@
     <string name="listen_stressed">С ударением</string>
     <string name="replace_empty_hint">Слова и фразы, которые нужно заменить перед озвучиванием. Чтобы добавить, нажмите кнопку «Добавить замену» (+) внизу.</string>
     <string name="replace_key">Что заменить</string>
+    <string name="replace_star_helper">* - любое слово или часть слова</string>
+    <string name="replace_star">Звёздочка вместо слова</string>
     <string name="replace_value">На что</string>
     <string name="replace_stress_closed">Ударение ▾</string>
     <string name="replace_stress_open">Ударение ▴</string>
@@ -1228,6 +1230,7 @@
     <string name="pron_list_off">%s (выключен)</string>
     <string name="pron_stop">Остановить</string>
     <string name="pron_main_off">Список \"%s\" выключен, правка не будет слышна</string>
+    <string name="pron_in_list">Править в словаре</string>
     <string name="pron_blocked">Здесь сработает другое правило: %s. Чтобы поправить, выберите \"Только здесь\"</string>
     <string name="pron_book_stress">Ударение стоит в самой книге. Чтобы поправить, выберите \"Только здесь\"</string>
     <string name="pron_lost">После сохранения пропадёт прежняя правка \"%1$s\": %2$s</string>

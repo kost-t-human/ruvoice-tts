@@ -642,6 +642,21 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    /** "Править в словаре": окно новой замены с фразой из книги; звездочка вместо слова уходит и в замену, без "Сохранить" список прежний. */
+    @Test fun editsInDictionary() {
+        reader {
+            fix("замок", 0); addWord("Старый"); tapOn(withId(R.id.modeReplace), isDialog()); type("старый зам+ок"); tapOn(withId(R.id.inList), isDialog())
+            tryFor { onView(withId(R.id.key)).inRoot(isDialog()).check(matches(withText("старый замок"))) }
+            onView(withId(R.id.value)).inRoot(isDialog()).check(matches(withText("старый зам+ок"))); assertEquals("", replace.readText())
+            onView(withId(R.id.key)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.click()).check { v, _ -> (v as android.widget.EditText).setSelection(3) }
+            tapOn(withId(R.id.star), isDialog())
+            onView(withId(R.id.key)).inRoot(isDialog()).check(matches(withText("* замок"))); onView(withId(R.id.value)).inRoot(isDialog()).check(matches(withText("* зам+ок")))
+            save(); waitFor("записано") { "* замок = * зам+ок" in replace.readText() }
+            main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single { it is SettingsActivity }.finish() }
+            waitFor("снова книга") { main { a.hasWindowFocus() } }
+        }
+    }
+
     /** Редактор открыт, а строку того же списка тем временем выключили из книги (разделенный экран): "Сохранить" ее не затирает.
      * Другую выключают, пока список перечитывается: уход из настроек не затирает и ее. */
     @Test fun editorKeepsRowSwitchedInBook() {

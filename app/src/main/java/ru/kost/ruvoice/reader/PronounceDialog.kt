@@ -170,6 +170,12 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         view.findViewById<View>(R.id.changes).setOnClickListener { changes() }
         view.findViewById<View>(R.id.list).run { clickLabel(ctx.getString(R.string.audit_target)); setOnClickListener { list() } }
         view.findViewById<View>(R.id.forms).setOnClickListener { forms() }
+        // фраза здесь только та, что в книге: маска, regex и проверка на тексте - в окне словаря
+        view.findViewById<View>(R.id.inList).setOnClickListener {
+            val key = p.word.lowercase(); val say = say() ?: key
+            keep(null); dialog.dismiss()
+            ctx.startActivity(SettingsActivity.add(ctx, into.getValue(Dicts.Kind.REPLACE), DictLines.formatReplace(key, if (say.replace("+", "").equals(key, true)) say.lowercase() else say, false)))
+        }
         listen.setOnClickListener { if (preview != null && sentence) trial.stop() else playSentence() }
         changed()
         lists()

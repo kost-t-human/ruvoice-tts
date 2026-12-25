@@ -214,6 +214,8 @@
     <string name="listen_stressed">听标注的重音</string>
     <string name="replace_empty_hint">朗读前需要替换的单词和短语。要添加，请点按下方的“添加替换”（+）按钮。</string>
     <string name="replace_key">要替换的原文</string>
+    <string name="replace_star_helper">* 表示任意词或词的一部分</string>
+    <string name="replace_star">用星号代替该词</string>
     <string name="replace_value">替换为</string>
     <string name="replace_stress_closed">重音 ▾</string>
     <string name="replace_stress_open">重音 ▴</string>
@@ -1172,6 +1174,7 @@
     <string name="pron_list_off">%s（已关闭）</string>
     <string name="pron_stop">停止</string>
     <string name="pron_main_off">\"%s\"列表已关闭，修正不会生效</string>
+    <string name="pron_in_list">在词典中编辑</string>
     <string name="pron_blocked">此处会使用其他规则：%s。要修正，请选择\"仅此处\"</string>
     <string name="pron_book_stress">重音由书中指定。要修正，请选择\"仅此处\"</string>
     <string name="pron_lost">保存后，之前对\"%1$s\"的修正将被移除：%2$s</string>

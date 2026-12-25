@@ -121,6 +121,8 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     protected abstract fun createAdapter(): RecyclerView.Adapter<*>
     /** Диалог строки: null — добавить новую. */
     protected abstract fun showDialog(editIndex: Int?)
+    /** Строка, с которой откроется окно новой: ее начали в книге. */
+    protected var seed: String? = null
 
     protected val rowCount get() = found?.run { shown.size + extra.size } ?: 0
     /** Позиция адаптера → (имя списка, null для открытого; разбор строки). */
@@ -264,7 +266,9 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         // не кэшируем между пересозданиями. Открыли ради одной строки (из книги) - сразу она
         val one = (activity as? SettingsActivity)?.run { toOpen?.takeIf { it.first == kind }?.also { toOpen = null } }
         loadLines { one?.let { (_, l) ->
-            (0 until lineCount).lastOrNull { line(it) == l }?.let { i -> v.post { if (view != null) if (readOnly) search(Dicts.key(kind, l)!!) else showDialog(i) } }
+            val i = (0 until lineCount).lastOrNull { line(it) == l }
+            if (i != null) v.post { if (view != null) if (readOnly) search(Dicts.key(kind, l)!!) else showDialog(i) }
+            else if ((activity as SettingsActivity).adds && !readOnly) v.post { if (view != null) { seed = l; showDialog(null) } }
         } }
         warm()
     }
@@ -1012,6 +1016,8 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
                 }
             } else null
             keyLayout.error = keyErr
+            if (keyErr == null) keyLayout.helperText = if (regex) null else getString(R.string.replace_star_helper)
+            view.findViewById<View>(R.id.star).visibility = if (regex) View.GONE else View.VISIBLE
             valueLayout.error = valErr
             if (valErr == null) valueLayout.helperText = getString(if (regex) R.string.replace_value_helper_regex else R.string.replace_value_helper)
             val ok = key.isNotBlank() && keyErr == null && valErr == null
@@ -1051,6 +1057,13 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
                 rebuildStressChips()
             }
         }
+        // слово, замененное в ключе целиком, уходит и из замены: иначе вместо любого слова читалось бы оно
+        view.findViewById<Button>(R.id.star).setOnClickListener {
+            val f = if (valueField.hasFocus()) valueField else keyField
+            val (t, at, word) = DictLines.star(f.text.toString(), minOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0), maxOf(f.selectionStart, f.selectionEnd).coerceAtLeast(0))
+            f.setText(t); f.setSelection(at)
+            if (f === keyField && word != null) valueField.setText(DictLines.starWord(valueField.text.toString(), word))
+        }
         valueField.onCursorMoved = { rebuildStressChips() }
         stressToggle.setOnClickListener { prefs.replaceStressOpen = !prefs.replaceStressOpen; rebuildStressChips() }
         regexSwitch.setOnCheckedChangeListener { _, _ -> validate(); rebuildStressChips() }
@@ -1067,8 +1080,8 @@ class ReplaceFragment : DictListFragment(R.layout.fragment_dict_list) {
                 .setPositiveButton(android.R.string.ok, null).show()
         }
 
-        editIndex?.let { i ->
-            val (key, value, isRegex) = parsed(i)!!
+        val begun = seed; seed = null
+        (if (editIndex != null) parsed(editIndex) else begun?.let(DictLines::parseReplace))?.let { (key, value, isRegex) ->
             regexSwitch.isChecked = isRegex
             keyField.setText(key)
             valueField.setText(value)
