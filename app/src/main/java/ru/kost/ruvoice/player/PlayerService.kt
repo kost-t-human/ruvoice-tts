@@ -404,7 +404,7 @@ class PlayerService : MediaLibraryService() {
                             throw InterruptedException()
                         }
                         store.opened { l ->
-                            if (PlayerRules.torn(l, b.content, b.doc.length, b.doc.torn, b.cut) || PlayerRules.shortCopy(l, b.uri.toString(), b.name, b.doc, b.content)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
+                            if (PlayerRules.torn(l, b.content, b.doc.length, b.doc.torn, b.cut) || b.short && PlayerRules.shortCopy(l, b.uri.toString(), b.name, b.doc, b.content)) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
                             PlayerRules.open(l, b.uri.toString(), b.name, b.doc, getString(R.string.player_no_title), b.content, System.currentTimeMillis()).also { o = it }
                         }
                         written()

@@ -20,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BookFiles
+import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.BookScreen
 import ru.kost.ruvoice.reader.ReaderActivity
@@ -96,6 +97,23 @@ class PdfDeviceTest : BookScreen() {
         val at = e.length / 2; store.update(e.uri) { it.copy(position = at) }; states.clear()
         PlayerService.open(ctx, Uri.parse(e.uri), null, false)
         waitFor("снова") { states.lastOrNull()?.uri == e.uri }; assertTrue("${now.offset} вместо $at", now.offset in at - 300..at)
+    }
+
+    /** Под тем же адресом новая редакция, файл целый, но часть страниц не прочлась, и место осталось за концом текста. Недокачан он не
+     * был: заменяет прежнюю копию и открывается, сразу и из списка. */
+    @Test fun wholeFileWithLostPagesOpens() {
+        val uri = file("Дом у реки.pdf", novel()); fun open(u: Uri) { states.clear(); PlayerService.open(ctx, u, null, false) }
+        open(uri); waitFor("книга") { states.lastOrNull()?.uri != null }; val e = store.all().single(); val doc = load(uri).also { it.close() }.doc
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        store.update(e.uri) { it.copy(position = it.length - 50, bookmarks = listOf(PlayerRules.anchor(doc, 0, 1)!!)) }
+        // испорченную страницу система прощает, поэтому пометку "прочлось не все" кладем в кэш разбора сами
+        val short = novel(8); val b = load(file("Короче.pdf", short)).also { it.close() }; assertTrue("${b.doc.length} из ${e.length}", b.doc.length < e.length - 50)
+        BookCache.put(BookCache.file(File(ctx.cacheDir, "books"), e.uri, b.content), b.doc.copy(title = "Дом у реки").apply { torn = true })
+        file("Дом у реки.pdf", short)
+        for (u in listOf(uri, Uri.parse(e.uri))) {
+            open(u); waitFor("открылась $u") { store.all().single().content == b.content && states.lastOrNull()?.uri == e.uri }
+            assertEquals("закладка", 1, store.all().single().bookmarks.size)
+        }
     }
 
     @Test fun screenSaysWhyNot() {
