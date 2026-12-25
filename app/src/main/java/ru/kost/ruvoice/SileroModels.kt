@@ -248,12 +248,10 @@ class SileroModels(private val context: Context, private val withStress: Boolean
      * rates/pitches — коэффициенты темпа и высоты по символам (durs_rate, pitch_coefs; высота 0 —
      * «робот»), focus — логическое ударение по символам (focus_mask, 0..3), symbDurs — явная
      * длительность символа в кадрах (symb_durs: индекс в seq → кадры по 12.5 мс), паузы модели.
-     * [retime] видит длительности первого прохода mel и может поправить [rates]; вернул true — mel считается ещё раз
-     * с новыми темпами (Stress.dashRetime: слово из одной гласной перед тире).
      */
     fun synthesize(seq: LongArray, speakerId: Int, sampleRate: Int, rates: FloatArray, pitches: FloatArray, typeIds: LongArray,
                    focus: LongArray, symbDurs: Map<Long, Long>, types: Boolean = true, cancelled: () -> Boolean = { false },
-                   retime: ((FloatArray) -> Boolean)? = null, parts: Parts? = null): Synth {
+                   parts: Parts? = null): Synth {
         check(mel != null) { "модели не загружены" }   // ensureLoaded(pack) зовёт сервис — какой пак, знает только он
         lastUseAt = android.os.SystemClock.elapsedRealtime()
         val n = seq.size.toLong()
@@ -280,11 +278,7 @@ class SileroModels(private val context: Context, private val withStress: Boolean
             melCalls.incrementAndGet(); beforeMel?.invoke()
             return mel!!.forward(*args.toTypedArray()).toTuple()
         }
-        var out = mel()
-        if (retime != null && retime(out[1].toTensor().dataAsFloatArray)) {
-            args[4] = IValue.from(Tensor.fromBlob(rates, longArrayOf(1, n)))
-            out = mel()
-        }
+        val out = mel()
         val melT = out[0].toTensor()
         // forward не прерывается: фразу, которую чтец уже перебил, хотя бы не досчитываем бэкбоном (около половины времени)
         if (cancelled()) throw java.util.concurrent.CancellationException()

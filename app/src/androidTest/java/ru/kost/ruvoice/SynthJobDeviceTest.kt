@@ -358,24 +358,22 @@ class SynthJobDeviceTest {
         } finally { letGo.countDown(); holder.join(10_000); pool.shutdownNow() }
     }
 
-    /** Отмена перед первым и перед вторым (retime) проходом mel: проход не запускается. */
-    @Test fun cancelledBeforeEachMel() {
+    /** Отмена перед mel: проход не запускается. */
+    @Test fun cancelledBeforeMel() {
         val m = SileroModels.player(ctx)
         try {
             synchronized(m) {
                 m.ensureLoaded()
                 val v = Speaker.resolve("xenia", m.data, emptyList())!!; val seq = v.sym.sequence("прив+ет.")
-                fun run(cancelled: () -> Boolean, retime: ((FloatArray) -> Boolean)?): Long {
+                fun run(cancelled: () -> Boolean): Long {
                     val before = SileroModels.melCalls.get()
                     try {
-                        m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types, cancelled, retime)
+                        m.synthesize(seq, v.id, 48000, FloatArray(seq.size) { 1f }, FloatArray(seq.size) { 1f }, LongArray(seq.size), LongArray(seq.size), emptyMap(), v.types, cancelled)
                         fail("не прервали")
                     } catch (_: java.util.concurrent.CancellationException) {}
                     return SileroModels.melCalls.get() - before
                 }
-                assertEquals("mel после отмены", 0, run({ true }, null))
-                var gone = false
-                assertEquals("второй mel после отмены", 1, run({ gone }) { gone = true; true })
+                assertEquals("mel после отмены", 0, run { true })
             }
         } finally { m.release() }
     }

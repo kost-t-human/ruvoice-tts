@@ -353,6 +353,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun pause(ms: Int, vararg chars: Char) { if (ms > 0) for (c in chars) sym.symbolToId[c]?.let { pauseFrames[it] = Marks.frames(ms) } }
             pause(tone.commaMs, ',', *(if (rules.on("pause_semicolon")) charArrayOf(';', ':') else charArrayOf()))
             pause(tone.dashMs, '–', '—')
+            val dashFrames = if (tone.dashMs > 0) Marks.frames(tone.dashMs) else null   // тире, которое Stress.dashGlue сделал дефисом
             // Слова запроса для подсветки читаемого слова (rangeStart): ключ и смещения в тексте.
             // SSML-теги и маркеры заменяются пробелами той же длины, чтобы смещения не поехали.
             val srcText = reqText.let { if (rules.on("ssml") && Ssml.isSsml(it)) Ssml.blankTags(it) else it }
@@ -456,6 +457,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         val (accented, endDot) = synchronized(models) {
                             if (dead()) return@gated null   // отменили, пока ждали чтеца на его мониторе
                             models.ensureStress(voice.pack, req.player); stress.modelEnd(stress.apply(prepared, marks.text))
+                                .let { (t, dot) -> (if (voiceOf(seg).types) stress.dashGlue(t) else t) to dot }   // мерено только на v5_5_ru
                         }
                         if (auditNames) audit.names(seg.text, accented, known)
                         val segVoice = voiceOf(seg)
@@ -473,7 +475,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         val curPitch = pitch * pitchOf(seg)
                         val al = Marks.align(marks.words, spoken, seq.size, sym)
                         for (i in al.pitches.indices) al.pitches[i] *= curPitch
-                        val dashSingles = if (segVoice.types) stress.dashHold(spoken, al.rates, segVoice.base) else emptyList()   // мерено только на v5_5_ru
+                        if (segVoice.types) stress.dashHold(spoken, al.rates, segVoice.base)   // мерено только на v5_5_ru
                         // У пака без types входа «тип предложения» нет вовсе (11 аргументов forward против 13):
                         // вопрос звучал бы утверждением, а «!» до модели не доходит. Контур высоты ставим по символам —
                         // только голосам не на русском: cis_ru звучит, как звучал.
@@ -483,12 +485,11 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         // seq[1] — первый символ сегмента: тире перед репликой («— Привет»), пауза там — тишина до слов.
                         // Тире после знака («, —», «! —») — авторская ремарка, паузу уже дал сам знак.
                         val symbDurs = (2 until seq.size).mapNotNull { i ->
-                            val fr = pauseFrames[seq[i].toInt()] ?: return@mapNotNull null
+                            val fr = (if (segVoice.types && stress.gluedDash(spoken, i - 1)) dashFrames else pauseFrames[seq[i].toInt()]) ?: return@mapNotNull null
                             if (spoken[i - 1] in "–—" && spoken.substring(0, i - 1).trimEnd().lastOrNull()?.let { it in Marks.PUNCT } == true) null else i.toLong() to fr
                         }.toMap() + (if (endDot) mapOf((seq.size - 2).toLong() to 1L) else emptyMap()) + al.symbDurs + stress.abbrevGap(spoken)
                         val said = Marks.tokens(accented, sym); val segRate = rate * rateOf(seg)
                         SegOut.Model(tts.synthesize(seq, segVoice.id, sr, al.rates, al.pitches, typeIds, al.focus, symbDurs, voice.types, dead,
-                            dashSingles.takeIf { it.isNotEmpty() }?.let { w -> { durs -> stress.dashRetime(durs, al.rates, w) } },
                             live?.let { q -> SileroModels.Parts({ durs, frames -> q.put(SegOut.Begun(durs, frames, said)) }, { left -> window(left, tts.frameCost, SileroModels.FRAME_MS / segRate / sink.tempo, sink.aheadMs ?: ahead()) }, { computed.addAndGet((it.size / segRate).toLong()); q.put(it) }) }), said)
                     } catch (e: java.util.concurrent.CancellationException) {
                         null // запрос перебили между мелом и бэкбоном

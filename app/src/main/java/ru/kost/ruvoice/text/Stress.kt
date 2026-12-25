@@ -527,12 +527,10 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * seq = sos + spoken + eos; согласную после гласной не тянем («он» — «н» и так 8–10). Тире после знака не трогаем:
      * там пауза знака, слог не сжат. Слову из двух и больше букв — множитель DASH_HOLD сразу; голосу xenia не нужно
      * (у неё «я» перед тире 19 кадров, с правкой 32), [voice] — Speaker.base.
-     * Слово из одной гласной («я», «и») сжато очень по-разному: «был я –» у kseniya 17 кадров, «не я –» 5–6, у eugene
-     * 2–8. Постоянный множитель то не дотягивал, то раздувал до 34, поэтому такие слова возвращаем: [dashRetime]
-     * растянет их до DASH_TARGET по длительностям первого прохода модели. ponytail: множитель подобран по кадрам и на слух. */
+     * Слову из одной гласной («я», «и») темп не помогает, ему — [dashGlue]. ponytail: множитель подобран по кадрам и на слух. */
     private val DASH_HOLD = 0.6f
-    fun dashHold(spoken: String, rates: FloatArray, voice: String): List<IntArray> {
-        val singles = ArrayList<IntArray>()
+    fun dashHold(spoken: String, rates: FloatArray, voice: String) {
+        if (voice == "xenia") return
         for ((p, c) in spoken.withIndex()) {
             if (c != '–' && c != '—') continue
             var e = p - 1
@@ -543,34 +541,18 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
             if (v < 0 || !spoken[v].isLetter()) continue
             val start = if (v > 0 && spoken[v - 1] == '+') v - 1 else v
             if (v + 1 >= rates.size) continue
-            if (v == e && (start == 0 || !spoken[start - 1].isLetter())) singles += IntArray(v - start + 1) { start + 1 + it }
-            else if (voice != "xenia") for (i in start..v) rates[i + 1] *= DASH_HOLD
+            for (i in start..v) rates[i + 1] *= DASH_HOLD
         }
-        return singles
     }
 
-    /** Второй проход для [dashHold]: слово из одной гласной перед тире короче DASH_TARGET кадров — темп его символов (знак
-     * ударения и гласная) так, чтобы вышло DASH_TARGET. [durs] — длительности первого прохода по индексам seq. true — темп
-     * поменялся, модель надо прогнать ещё раз. Цель 12 по GigaAM на хосте (21.12.2026, 7 фраз × 5 голосов): «я» слышно
-     * в 28 из 30 фраз против 17 без правки; 10 — 21 из 30, 14 — 30 из 30, но kseniya так тянула «я» слишком (на слух).
-     * Длиннее цели — не трогаем: «был я –» у kseniya так и остаётся 17.
-     * Знак ударения звучит как сама гласная и в начале фразы забирает её почти целиком: «Я – то есть» — «+» 23 кадра, «я» 1.
-     * По одной гласной слово казалось смятым, и «+» тянулся вместе с ней до 276 кадров, «яяя» на 1–3,5 с (25.12.2026).
-     * Поэтому всё слово со знаком не длиннее DASH_LIMIT; «не я –», «ты и –» и раньше выходили короче. */
-    private val DASH_TARGET = 12f
-    private val DASH_LIMIT = 24f
-    fun dashRetime(durs: FloatArray, rates: FloatArray, singles: List<IntArray>): Boolean {
-        var changed = false
-        for (w in singles) {
-            val pred = durs.getOrNull(w.last()) ?: continue
-            if (pred <= 0f || pred >= DASH_TARGET) continue
-            val k = maxOf(pred / DASH_TARGET, w.sumOf { durs[it].toDouble() }.toFloat() / DASH_LIMIT)
-            if (k >= 1f) continue
-            for (i in w) rates[i] *= k
-            changed = true
-        }
-        return changed
-    }
+    /** Слово из одной гласной перед тире: «Я – говорит» → «Я- говорит». Перед « –» модель отдаёт гласной 1–7 кадров, а в начале
+     * фразы почти всё забирает знак ударения («+» 23, «я» 1), и слово то пропадало, то при растягивании темпом звучало «яяя»
+     * на 1–3,5 с (жалоба 25.12.2026). С дефисом вплотную она сама даёт 5–12 кадров; по GigaAM «я» слышно в 20 фразах из 20
+     * (4 фразы × 5 голосов v5_5). Подсказано пользователем на слух. Паузу тире этому дефису ставит [gluedDash]. */
+    fun dashGlue(accented: String) = dashOneRe.replace(accented, "$1-")
+    /** Дефис на месте [i] поставил [dashGlue]: за словом из одной гласной и не внутри слова. */
+    fun gluedDash(spoken: String, i: Int) = spoken[i] == '-' && spoken.getOrNull(i + 1)?.isLetter() != true && spoken.getOrNull(i + 1) != '+' &&
+        dashGluedRe.containsMatchIn(spoken.substring(maxOf(0, i - 3), i))
 
     /** «СКС и сетей» → «эскаэсы сетей» (жалоба 21.12.2026): «с» + «и» на стыке слов звучит как [сы], у baya и eugene «и»
      * пропадает совсем. Растягивать «и» бесполезно — длиннее «ы». Пробел между буквой «эс» и «и» — 10 кадров тишины
@@ -827,6 +809,8 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         private val vowelOnlyRe = Regex("^([^\\p{L}]*\\+?)([аиоуыэі])(?=(?:\\.\\.|[!?…])[^\\p{L}]*$)", RegexOption.IGNORE_CASE)
         /** «пишут см+и.»: то же на конце куска после других слов — только для «СМИ» (жалоба «И глотается», 30.09.2026). */
         private val smiEndRe = Regex("(?<![\\p{L}+])(см\\+)(и)(?=[.!?…][^\\p{L}]*$)", RegexOption.IGNORE_CASE)
+        private val dashOneRe = Regex("(?<![\\p{L}+-])(\\+?[аеёиоуыэюя]) [–—]", RegexOption.IGNORE_CASE)
+        private val dashGluedRe = Regex("(?<![\\p{L}+-])\\+?[аеёиоуыэюя]$", RegexOption.IGNORE_CASE)
         private val yaStartRe = Regex("^\\+я(?!\\p{L})", RegexOption.IGNORE_CASE)
         private val esIRe = Regex("(?<![\\p{L}+])\\+?эс \\+?и(?![\\p{L}])", RegexOption.IGNORE_CASE)
         private val clusterStartRe = Regex("^[бвгджзйклмнпрстфхцчшщ] ?[бвгджзйклмнпрстфхцчшщ]", RegexOption.IGNORE_CASE)

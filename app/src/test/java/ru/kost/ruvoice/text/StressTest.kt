@@ -456,20 +456,18 @@ class StressTest {
         assertEquals("пахн+уло п+отомъ, пот+ом", s.apply("пахн+уло п+отомъ, потом"))
     }
 
-    /** «Я – то есть брильянтщик»: в начале фразы «+» 13–23 кадра, «я» 1–2 (v5_5, 25.12.2026) — слово не раздуваем. */
-    @Test fun dashRetimeCountsStressMark() {
+    /** «Я – то есть брильянтщик» (жалоба 25.12.2026): тире после слова из одной гласной уходит модели дефисом вплотную, пауза его. */
+    @Test fun dashGluesToOneVowel() {
         val s = Stress(d, firstVowel)
-        val spoken = "+я – т+о есть"
-        fun total(mark: Float, vowel: Float): Float {
-            val rates = FloatArray(spoken.length + 2) { 1f }
-            val durs = FloatArray(spoken.length + 2) { 5f }.also { it[1] = mark; it[2] = vowel }
-            s.dashRetime(durs, rates, s.dashHold(spoken, rates, "eugene"))
-            return mark / rates[1] + vowel / rates[2]
-        }
-        assertEquals(24f, total(23f, 1f), 0.01f)
-        assertEquals(24f, total(13f, 2f), 0.01f)
-        assertEquals(29f, total(26f, 3f), 0.01f)   // уже длинное — как есть
-        assertEquals(16f, total(2f, 6f), 0.01f)    // «не я –»: до 12 кадров гласной, как и было
+        assertEquals("+я- т+о есть", s.dashGlue("+я – т+о есть"))
+        assertEquals("н+е +я- он+и.", s.dashGlue("н+е +я – он+и."))
+        assertEquals("– И- вперёд, т+ы и- +я-", s.dashGlue("– И – вперёд, т+ы и – +я –"))
+        for (same in listOf("мо+я – тво+я", "он+а – +это", "+я, – сказ+ал", "кт+о-то – +я", "«+я» – сл+ово", "5 – 2")) assertEquals(same, s.dashGlue(same))
+        fun paused(t: String) = t.indices.filter { s.gluedDash(t, it) }
+        assertEquals(listOf(2), paused("+я- т+о есть"))
+        assertEquals(listOf(4), paused("– +я- т+о есть"))
+        assertEquals(listOf(5, 9), paused("д+а и- +я-"))
+        assertEquals(emptyList<Int>(), paused("кт+о-то, +а-та-та, мо+я- тво+я, и-и"))
     }
 
     /** Последний слог перед тире посреди фразы медленнее (жалоба 21.12.2026); индексы rates — seq = sos + spoken + eos. */
@@ -478,22 +476,10 @@ class StressTest {
         fun slowed(spoken: String) = FloatArray(spoken.length + 2) { 1f }.also { s.dashHold(spoken, it, "aidar") }
             .withIndex().filter { it.value < 1f }.joinToString("") { spoken[it.index - 1].toString() }
         assertEquals("+а", slowed("д+ом +ам – д+а."))
-        assertEquals("", slowed("н+е +я – он+и."))          // одна гласная — не множителем, вторым проходом
+        assertEquals("", slowed(s.dashGlue("н+е +я – он+и.")))          // одна гласная: сюда она приходит уже с дефисом
         assertEquals("", slowed("– д+а, – сказ+ал."))      // тире реплики и тире после запятой
         assertEquals("", slowed("кт+о-то."))
         assertTrue(FloatArray(17) { 1f }.also { s.dashHold("д+ом +ам – д+а.", it, "xenia") }.all { it == 1f })
-
-        // «+я» — индексы seq 5 и 6; первый проход дал «я» 6 кадров — темп 0,5, вышло бы 12
-        val rates = FloatArray(16) { 1f }
-        val singles = s.dashHold("н+е +я – он+и.", rates, "xenia")
-        assertEquals(listOf(listOf(5, 6)), singles.map { it.toList() })
-        val durs = FloatArray(16) { 8f }.also { it[5] = 2f; it[6] = 6f }
-        assertTrue(s.dashRetime(durs, rates, singles))
-        assertEquals(listOf(0.5f, 0.5f), listOf(rates[5], rates[6]))
-        // «был я –» у kseniya и так 17 кадров — не трогаем, второго прохода нет
-        val long = FloatArray(16) { 1f }
-        assertFalse(s.dashRetime(FloatArray(16) { 17f }, long, singles))
-        assertTrue(long.all { it == 1f })
     }
 
     /** «СКС и» — тишина на пробеле между «эс» и «и» (жалоба 21.12.2026); индекс seq = индекс в spoken + 1. */
