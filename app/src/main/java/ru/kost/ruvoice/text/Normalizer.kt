@@ -1113,7 +1113,7 @@ object Normalizer {
             val rest = s.substring(m.range.last + 1)
             val y = m.groupValues[2].toInt()
             // «В 1937 в день его ареста» в начале — год, «расход в 1850 в день» — количество
-            val opens = y % 50 != 0 && (before.isBlank() || before.trimEnd().last() in ".!?…,;:—–(«\"") && rateAheadRe.containsMatchIn(rest)
+            val opens = y % 50 != 0 && (before.isBlank() || before.trimEnd().last() in ".!?…;—–(«\"") && rateAheadRe.containsMatchIn(rest)
             if ((notCountedAhead(rest) || opens) && !priceBehindRe.containsMatchIn(before) && yearBeforePrep(y, before, rest)) "${m.groupValues[1]} ${m.groupValues[2]}-ом" else m.value
         }
         s = yearAfterMonthRe.replace(s) { m ->
@@ -3183,7 +3183,7 @@ object Normalizer {
         """из|от|без|у|для|после|кроме|вместо|против|среди|помимо|старше|моложе|выше|ниже|дальше|""" +
         """дороже|дешевле|ранее|позднее|в\s+возрасте|в\s+количестве|в\s+течение|в\s+размере|в\s+сумме|в\s+составе|в\s+районе|во\s+главе|""" +
         // «главы 20 государств», «встреча с главами 11 республик»; «в конце главы 10 вопросов» — не о них
-        """глав(?:ы|ам|ами|ах)(?=\s+\d+\s+(?:\p{L}+(?:[ыи]х|ого|его)\s+){0,2}(?:государств|стран(?!иц)|республик|держав|правительств|министерств|ведомств|""" +
+        """глав(?:ы|ам|ами|ах)?(?=\s+\d+\s+(?:\p{L}+(?:[ыи]х|ого|его)\s+){0,2}(?:государств|стран(?!иц)|республик|держав|правительств|министерств|ведомств|""" +
         """делегац|регион|област|кра[её]в|район|округ|город|субъект|штат|земель|земл|провинц|губерн|княжеств|уезд|поселен|муниципалитет|""" +
         """компан|корпорац|предприят|организац|учрежден|банк|фирм|комитет|администрац|семей|кланов|родов|общин|плем|партий|фракц|церкв|епарх))|""" +
         """(?:больше|меньше)\s+или\s+равн[оаы]|из-за|""" +
@@ -4386,11 +4386,14 @@ object Normalizer {
         """(?:(?<![\p{L}])(?:дом[ауе]?|д|место|мест[ае]|кв|квартир[аеуы]|корп|корпус|рис|табл|п|пункт|выход|гейт|школ[аеуы]|класс|""" +
             """кабинет|каб|палат[аеуы]|маршрут|автобус|трамвай|троллейбус|вагон|ряд|сектор|участок|литер[аеуы]?|номер|№)\.?)\s*$""",
         RegexOption.IGNORE_CASE)
+    /** «Дома 220В, а на работе 380В» — напряжение, а не литера. */
+    private val mainsVolts = setOf("110", "127", "220", "230", "380", "400")
+    private val atHomeRe = Regex("""(?<!\p{L})дом[ауе]\s+$""", RegexOption.IGNORE_CASE)
     // Школьный класс — «ученик 5А класса» → «пятого а класса», «5А, 6В и 7Г классы» (было «пять ампер»). «Глава 5 В классе» —
     // заголовок с предлогом, «5 А класса точности», «16 А класса С», «розетка 10 А класса защиты I» — ток: классов в школе 12.
     private val classForms = mapOf("класс" to Case.NOM, "класса" to Case.GEN, "классу" to Case.DAT, "классом" to Case.INS, "классе" to Case.PRE,
         "классы" to Case.NOM, "классов" to Case.GEN, "классам" to Case.DAT, "классами" to Case.INS, "классах" to Case.PRE)
-    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:точн|защит\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?![\p{L}.]))))""")
+    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:точн|защит\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?![\p{L}.]|-\p{L}|\s+(?:четверт|полугоди|триместр|семестр)))))""")
     private fun schoolClasses(text: String) = classNumRe.replace(text) { m ->
         val case = classForms[m.groupValues[3]]
         if (case == null || headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.value
@@ -4401,7 +4404,7 @@ object Normalizer {
         val runs = codeRunRe.findAll(m.value).map { it.value }.toList()
         if (runs.size == 2 && runs[0][0].isDigit() && unitOf(runs[1]) != null &&
             // во фразе про классы и «перешёл в 7А» — класс, а не амперы
-            !(runs[1].length == 1 && text.substring(0, m.range.first).let { letterNumberBehindRe.containsMatchIn(it) ||
+            !(runs[1].length == 1 && text.substring(0, m.range.first).let { letterNumberBehindRe.containsMatchIn(it) && !(runs[1] == "В" && runs[0] in mainsVolts && atHomeRe.containsMatchIn(it)) ||
                 text != raw && runs[0].toIntOrNull() in 1..12 && classBehindRe.containsMatchIn(it) })) return@replace m.value
         val sb = StringBuilder()
         for ((i, r) in runs.withIndex()) {
