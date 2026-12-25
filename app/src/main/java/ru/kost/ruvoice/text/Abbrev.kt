@@ -133,17 +133,19 @@ object Abbrev {
         "план(?!к|е[рт])|вариант|пункт|подпункт|част(?=[ьи]|ей|ям|ях)|приложени|форм(?!и|ул|ат)|схем|рисун(?:ок|к)|таблиц|график|корпус|строени|подъезд|секци|блок|сектор|зон(?!д|т)|" +
         "терминал|платформ|вход(?!и|я)|выход(?!и|я)|трибун|палат|лини|маршрут|станци|объект|субъект|проект|агент|литер(?!а[тл])|букв(?!а[лр]|о)|кнопк|клавиш|точк|вершин|" +
         "витамин|гепатит|грипп|штамм|серии|серия|серию|тип(?!о|и|ч)|модел(?=[ьи]|ей|ям|ях)|уров(?:ень|н)|лиг"
-    private val nounLetterRe = Regex("""(?<![\p{L}\d-])($LETTER_NOUNS)(?:а|у|ы|и|е|я|ю|ь|й|ом|ем|ём|ой|ей|ов|ам|ям|ами|ями|ах|ях)?(\s+|-)(["«„“]?)([А-ЯЁX])(?![\p{L}\d+\u0301'’])""", RegexOption.IGNORE_CASE)
+    private val nounLetterRe = Regex("""(?<![\p{L}\d-])($LETTER_NOUNS)(?:а|у|ы|и|е|я|ю|ь|й|ом|ем|ём|ой|ей|ов|ам|ям|ами|ями|ах|ях)?(\s+|-)(["«„“]?)([А-ЯЁX])(?![\p{L}\d+\u0301'’`´‘])""", RegexOption.IGNORE_CASE)
     private val listLetterRe = Regex("""(\s*,\s*|\s*/\s*|\s+(?:и|или)\s+)(["«„“]?)([А-ЯЁXа-яё])(?![\p{L}\d+\u0301])""")
     private val letterEndRe = Regex("""^["»“”]?\s*(?:[.!?]+\s*$|[,;:!?)\]])""")   // «собирать команду к…» — оборванный предлог
     private val letterDotRe = Regex("""^["»“”]?\s*\.(?!\.*\s*$)""")
-    private val letterCodeRe = Regex("""^["»“”]?[-/]?[\d\p{L}]|^-\p{L}""")
+    private val letterCodeRe = Regex("""^["»“”]?(?:-?[\d\p{L}]|/(?:\d|\p{L}{2}|\p{Ll}))""")
     private val letterListRe = Regex("""^["»“”]?\s+(?:и|или)\s+["«„“]?[а-яё](?![\p{L}\d])(?=["»“”]?\s*(?:$|[.,;:!?…)]|\s(?:и|или)\s))""")
-    private val titleWordRe = Regex("""^\s+[А-ЯЁ][а-яё]+""")
+    private val titleWordRe = Regex("""^\s+(?:[А-ЯЁ][а-яё]+|контакте(?!\p{L}))""")
     private val wouldRe = Regex("""^(?:\s+[а-яё]+){0,3}\s+[а-яё]+(?:л|ла|ло|ли|лся|лась|лось|лись|ть|ться|ти|тись)(?!\p{L})""")
     // Одиночная заглавная согласная, которая не предлог, и без такого слова рядом — буква: «из А в Б», «господин Н». После числа —
     // единица, с точкой — инициал или сокращение; Х — ещё и римская десятка
-    private val loneCapRe = Regex("""(?<![\p{L}\d+.№'’-])(?<!\d\s)(?<!(?:[Кк]ласс\p{L}{0,3}|[Кк]атегори\p{L}{1,3})\s)(?![МН]\s*[?!])[БГДЖЗЛМНПРТФЦЧШЩ](?![\p{L}\d+\u0301'’.…×-]|:\S)(?!\s*\d)""")   // «М?», «Н!» — междометия, «Л:d5» — ладья
+    // Косая черта — сокращение («Ж/д», «Б/у», «60 КМ/Ч»), тире со строчной — заикание и «М–да»
+    private val loneCapRe = Regex("""(?<![\p{L}\d+.№'’`´‘/*-])(?<!\d[\s\u00A0\u202F])(?<!(?:[Кк]ласс\p{L}{0,3}|[Кк]атегори\p{L}{1,3})\s)(?![МНШ]\s*[?!])[БГДЖЗЛМНПРТФЦЧШЩ]""" +
+        """(?![\p{L}\d+\u0301'’`´‘.…×/*-]|:\S|[–—]\p{Ll})(?!\s*\d)""")   // «М?», «Н!», «Ш!» — междометия, «Л:d5» — ладья
 
     private val nounStemRe = Regex("""(?<![\p{L}\d-])(?:$LETTER_NOUNS)$""", RegexOption.IGNORE_CASE)
     fun isLetterNoun(text: String, end: Int) = nounStemRe.containsMatchIn(text.substring(maxOf(0, end - 20), end))
@@ -151,6 +153,7 @@ object Abbrev {
     // «Часть X», «в разделе X», «в первой части X века» — римская десятка
     private val romanNounRe = Regex("""^(?:част|приложени|раздел|подраздел|пункт|подпункт|таблиц|рисун|график|форм|схем|уров|класс|категори)""", RegexOption.IGNORE_CASE)
     private val classWordRe = Regex("""^(?:класс|категори)""", RegexOption.IGNORE_CASE)
+    private val ampBehindRe = Regex("""\d\s?А\s+$""")
     private val latListRe = Regex("""^["»“”]?\s*(?:,|/|и|или)\s*["«„“]?[A-Z](?!\p{L})""", RegexOption.IGNORE_CASE)
     private val centuryRe = Regex("""^\s+(?:век|столет|тысячелет|съезд|в\.)""", RegexOption.IGNORE_CASE)
 
@@ -184,9 +187,10 @@ object Abbrev {
             val c = m.groupValues[4][0]; var end = m.range.last + 1; val hyphen = m.groupValues[2] == "-"
             val quote = m.groupValues[3].isNotEmpty(); val closed = text.getOrElse(end) { ' ' } in "\"»“”"
             val roman = c in "XХ" && (romanNounRe.containsMatchIn(noun) || centuryRe.containsMatchIn(rest(end)))
-            val byClass = c.isUpperCase() && classWordRe.containsMatchIn(noun)   // [classLetters]; до него «10 А класса С» должно стать амперами
+            val byClass = c.isUpperCase() && classWordRe.containsMatchIn(noun) && (m.groupValues[3].isEmpty() || ampBehindRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 6), m.range.first)))   // [classLetters]; до него «10 А класса С» должно стать амперами
             val latList = c == 'X' && latListRe.containsMatchIn(rest(end))   // «буквы X, Y и Z» — все по-английски
-            if (roman || byClass || latList || quote && !closed ||   // «до команды "В атаку!"»
+            val please = hyphen && c == 'с'   // «вот план-с, барин»
+            if (roman || byClass || latList || please || quote && !closed ||   // «до команды "В атаку!"»
                 !isName(low(c), hyphen && !text.startsWith("!", end) || quote, short, rest(end))) {
                 out.append(text, from, end); from = end; continue
             }
@@ -196,7 +200,7 @@ object Abbrev {
                 val q = if (text.getOrElse(end) { ' ' } in "\"»“”") 1 else 0
                 val l = listLetterRe.matchAt(text, end + q) ?: break
                 val n = l.groupValues[3][0]; val to = l.range.last + 1
-                if (n.isUpperCase() != c.isUpperCase() || !isName(low(n), l.groupValues[2].isNotEmpty(), short, rest(to))) break
+                if (n.isUpperCase() != c.isUpperCase() || !isName(low(n), l.groupValues[2].isNotEmpty(), true, rest(to))) break
                 out.append(text, end, end + q).append(l.groupValues[1]).append(l.groupValues[2]).append(nameOf(n, noun)); end = to
             }
             from = end

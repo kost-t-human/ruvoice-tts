@@ -704,7 +704,7 @@ object Normalizer {
     private fun shortMonthIsDate(before: String, after: String): Boolean {
         val edge = dateEdgeAheadRe.find(after)
         val rest = after.substring(edge?.value?.length ?: 0)
-        return (edge != null || dateEdgeBehindRe.containsMatchIn(before) || timeOrDayAheadRe.containsMatchIn(after) || dayBehindRe.containsMatchIn(before) ||
+        return (edge != null || dateEdgeBehindRe.containsMatchIn(before) || timeOrDayAheadRe.containsMatchIn(after) && !measureBehindRe.containsMatchIn(before) || dayBehindRe.containsMatchIn(before) ||
             datePrepRe.containsMatchIn(before) && !changeNaBehindRe.containsMatchIn(before)) &&
             !moreAheadRe.containsMatchIn(rest) && !dateTailUnitRe.containsMatchIn(rest) && !percentAheadRe.containsMatchIn(rest) &&
             !scaleAheadRe.containsMatchIn(rest) && !countedNounAhead(rest) && !measuredNounAhead(rest)
@@ -848,7 +848,7 @@ object Normalizer {
     private val timeDotRangeRe = Regex("""(?<![\d.,:])(?<![$€₽£] ?)([01]?\d|2[0-4])\.([0-5]\d)(\s*[-–—]\s*)([01]?\d|2[0-4])\.([0-5]\d)(?!\d|[.,:]\d|\s?%)""")
     private val timeDotStartRe = Regex("""(?<=(?<!\p{L})(?:начало|окончание|открытие|закрытие|сбор)(?: в)?:? )([01]?\d|2[0-3])\.(00|1[3-9]|[2-5]\d)(?!\d|[.,:]\d|\s?%)""", RegexOption.IGNORE_CASE)
     // «Коэффициенты 1.50-2.00», «норма 4.00-5.10», «10.00-12.50 за штуку» — не часы
-    private val measureBehindRe = Regex("""(?<!\p{L})(?:(?:коэф|кэф|норм|стоимост|ставк|индекс|балл|показател|гемоглобин|размер|диаметр|диапазон|отношени)\p{L}*|цен(?:[аыеу]|ой)?|(?:курс|вес|рост)(?:а|у|ом|е)?|в пределах)(?!\p{L})[^.!?;\n\d]{0,20}$""", RegexOption.IGNORE_CASE)
+    private val measureBehindRe = Regex("""(?<!\p{L})(?<!по\s)(?:норм(?:а|ы|е|у|ой)?|(?:коэф|кэф|стоимост|температур|давлени|ставк|индекс|балл|показател|гемоглобин|размер|диаметр|диапазон|отношени)\p{L}*|цен(?:[аыеу]|ой)?|(?:курс|вес|рост)(?:а|у|ом|е)?|в пределах)(?!\p{L})(?:\s+(?!действ|работ)\p{L}+)?[\s:]*$""", RegexOption.IGNORE_CASE)
     private val perPieceRe = Regex("""^\s+(?:за|на)\s+(?:шт|кило|кг|литр|метр|един|пачк|упаков|победу)""", RegexOption.IGNORE_CASE)
     private fun numberUnitAhead(rest: String) = moneyOrUnitAheadRe.containsMatchIn(rest) && !prepNotUnitAheadRe.containsMatchIn(rest) ||
         scaleAheadRe.containsMatchIn(rest) || countedNounAhead(rest) || measuredNounAhead(rest)
@@ -1367,10 +1367,10 @@ object Normalizer {
     private val adjEndAlt = """(?:ый|ая|ое|ые|ого|ому|ым|ом|ой|ую|ых|ыми|ий|яя|ее|ие|его|ему|им|ем|ей|юю|их|ими|аго|яго|ыя|ія|ыхъ|ымъ|омъ)ъ?"""
     // Дробь не склеивается: «12.9-дюймовый» (было «двенадцать.девятидюймовый»).
     // Тире в пробелах с обеих сторон — только у них же: «20 - этажный», но «Билет 60 - разовый», «Вариант 2 - частный дом».
-    // А «на 14 - дневный срок», «3 - комнатная» — разорванное слово («с 13 до 14 - часовой перерыв» — нет)
-    private val compoundDashStems = compoundSpaceStems + setOf("дневн", "комнатн", "летн", "минутн", "месячн", "недельн")
+    // А «на 14 - дневный срок», «3 - комнатная» — разорванное слово (не «Квартира 5 – летняя веранда», «COVID-19 – недельное»; «с 13 до 14 - часовой перерыв» — нет)
+    private val compoundDashStems = listOf("дневн", "комнатн", "летн(?!яя)", "минутн", "месячн", "недельн")
     private val compoundHyphenRe = Regex(
-        """(?<![\p{L}\d]|\d[.,])(\d+)(?:-?(?:ти|ми|ух|ех|ёх|хъ|х|и))?(?:\s*[-–]|[-–]\s+|\s+[-–]\s+(?=${compoundDashStems.joinToString("|")}))(${compoundStems.joinToString("|")})($adjEndAlt)(?![а-яё])""",
+        """(?<![\p{L}\d]|\d[.,])(\d+)(?:-?(?:ти|ми|ух|ех|ёх|хъ|х|и))?(?:\s*[-–]|[-–]\s+|\s+[-–]\s+(?=${compoundSpaceStems.joinToString("|")})|\s+(?<!\p{L}-\d{1,4}\s)[-–]\s+(?=${compoundDashStems.joinToString("|")}))(${compoundStems.joinToString("|")})($adjEndAlt)(?![а-яё])""",
         RegexOption.IGNORE_CASE
     )
     private val compoundSpaceRe = Regex(
@@ -3841,7 +3841,7 @@ object Normalizer {
     private val kThousandRe = Regex("""(?<=\d)(?<!(?<!\p{L})(?:р|руб)\.?\s?\d{1,2})[kкК](?![\p{L}\d])""")   // «1 р. 92к.» - копейки, «гонорар 50к» - нет
     // «5 - й этаж», «20 - этажный» — суффикс/основа через дефис в пробелах (корпус ru-normalizr).
     // Местоимения («Мне 25 - я еще молодая», «Ему 40 - ей 25») — слово после тире, не суффикс.
-    private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?!(?:я(?!\s+(?:школ|бригад|дивизи|глав|част|сери|групп|рот|арми|улиц|лини|больниц|поликлиник))|ей|его|ему|им|их|ем)(?![а-яё]))(?:$ordSuffixAlt)(?![а-яё\d]))""")
+    private val spacedOrdSuffixRe = Regex("""(\d)\s+[-–]\s+(?=(?!(?:я(?!\s+(?:школа|бригада|дивизия|часть|серия|группа|рота|армия|улица|линия|больница|поликлиника)(?!\p{L}))|ей|его|ему|им|их|ем)(?![а-яё]))(?:$ordSuffixAlt)(?![а-яё\d]))""")
 
     // Ссылка читается по частям, как у ru-normalizr: буквы словами (транслит ниже), цифры по одной,
     // разделители названиями; схема «https://» и хвостовая пунктуация не читаются. Правила
