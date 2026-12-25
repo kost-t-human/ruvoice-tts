@@ -300,10 +300,14 @@ object BelNormalizer {
 
     /** Миллиарды разрядами («3 500 000 000 руб.»): первая группа — словом «мільярд», остальное числом; слитные 10+ цифр — номер. */
     private fun billions(t: String) = BILLIONS_RE.replace(t) { m ->
-        val n = m.groupValues[1].toLong(); val rest = m.groupValues.drop(2).joinToString("").toLong()
-        "$n " + BelNumbers.plural(n, "мільярд", "мільярды", "мільярдаў") + if (rest > 0) " $rest" else ""
+        val (prep, cur, first) = m.destructured
+        val n = first.toLong(); val rest = m.groupValues.drop(4).joinToString("").toLong()
+        // «каля 3 500 000 000» — родовий сразу словами: [BelNumbers.cases] склонил бы только первое число; валюта — за числом
+        prep + (if (prep.isEmpty()) "$n " + BelNumbers.plural(n, "мільярд", "мільярды", "мільярдаў") + if (rest > 0) " $rest" else ""
+            else BelNumbers.cardinal(n, Case.GEN) + " " + BelNumbers.plural(n, "мільярда", "мільярдаў", "мільярдаў") + if (rest > 0) " " + BelNumbers.cardinal(rest, Case.GEN) else "") +
+            if (cur.isEmpty()) "" else " " + cur.trim()
     }
-    private val BILLIONS_RE = Regex("""(?<![\d.,+-]|\d[ \u00A0\u202F])([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""")
+    private val BILLIONS_RE = Regex("""(?<![\p{L}\d.,+-]|\d[ \u00A0\u202F])(?<!(?:тел|телефон|факс|моб|№)[\s.:]{0,4})((?:каля|да|ад|звыш|больш|менш)\s+)?([$€£₴₽]\s?)?([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""")
 
     /** Лыжкі (правило spoons, как у русского): «1 ч. л.» → «адна чайная лыжка», «2 ст. л.» → «дзве сталовыя лыжкі»; дробь —
      * родны адз.: «1/2 ч. л.» → «1/2 чайнай лыжкі». Точка после «л» — точка предложения перед заглавной. */
@@ -356,8 +360,8 @@ object BelNormalizer {
         "mm" to "мм", "ml" to "мл", "mg" to "мг", "kg" to "кг", "KB" to "кб", "kB" to "кб", "MB" to "мб", "GB" to "гб", "TB" to "тб",
         "Kb" to "кбіт", "Mb" to "мбіт", "Gb" to "гбіт", "kW" to "квт", "MW" to "мвт", "GW" to "гвт", "mV" to "мв", "W" to "вт", "V" to "в",
         "rpm" to "аб/мін", "dB" to "дб")
-    private val AMPERE_RE = Regex("""(?:(?<=\d\s?)(?!А\s[А-ЯЁІЎ]{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-]|\s+клас)""")
-    /** «вучань 5А класа» → «пятага-а класа»: порядковое в падеже слова «клас», буква — именем, как у украинского. Не проверено
+    private val AMPERE_RE = Regex("""(?:(?<=\d\s?)(?!А\s[А-ЯЁІЎ]{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-])""")
+    /** «вучань 5А класа» → «пятага-а класа»: порядковое в падеже слова «клас», буква — именем, как у украинского; «16 А класа С» — ток. Не проверено
      * носителем. */
     private fun classes(t: String) = CLASS_RE.replace(t) { m ->
         val (c, pl) = CLASS_FORMS.getValue(m.groupValues[4])
@@ -366,7 +370,7 @@ object BelNormalizer {
     private val CLASS_FORMS = mapOf("клас" to (Case.NOM to false), "класа" to (Case.GEN to false), "класу" to (Case.DAT to false),
         "класам" to (Case.INS to false), "класе" to (Case.PRE to false), "класы" to (Case.NOM to true), "класаў" to (Case.GEN to true),
         "класамі" to (Case.INS to true), "класах" to (Case.PRE to true))
-    private val CLASS_RE = Regex("""(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]аздзел|[Чч]астка)\s)(\d{1,2})(?:-?([А-ЯЁІЎ])| ([АБВГД]))(?:\s+|(?=(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ]))(?=(?:(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ]){0,9}\s*(клас(?:амі|ам|ах|аў|а|у|е|ы)?)(?!\p{L}))""")
+    private val CLASS_RE = Regex("""(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]аздзел|[Чч]астка)\s)([1-9]|1[0-2])(?:-?([А-ЯЁІЎ])| ([АБВГД]))(?:\s+|(?=(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ]))(?=(?:(?:,| і| ды| або) \d{1,2}[ -]?[А-ЯЁІЎ]){0,9}\s*(клас(?:амі|ам|ах|аў|а|у|е|ы)?)(?!\p{L}|\s+(?:дакладн|абарон\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЁІЎ])(?![\p{L}.]))))""")
     /** «10k» — тысячи, как у русского kThousandRe; до латиницы, иначе «ка». Заглавная — код или разрешение («4К», «8K»). */
     private val K_THOUSAND_RE = Regex("(?<=\\d)[kк](?![\\p{L}\\d])")
     /** «~5 км» — «прыблізна»; «≈», «±», «&» — словами (у русского symbols), иначе фильтр молча их выкидывал. */

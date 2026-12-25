@@ -90,14 +90,14 @@ object UkNormalizer {
         "rpm" to "об/хв", "dB" to "дб")
     /** Заглавная «А» и «В» за числом — ампер и вольт: строчные после опускания регистра — союз «а» и прийменник «в». Не «ЗИМА 2024 В
      * УКРАЇНІ» (год и слово капсом) и не «7 В класі» ([classes]). */
-    private val AMPERE_RE = Regex("""(?-i:(?:(?<=\d\s?)(?!А\s\p{Lu}{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-]|\s+клас))""", RegexOption.IGNORE_CASE)
+    private val AMPERE_RE = Regex("""(?-i:(?:(?<=\d\s?)(?!А\s\p{Lu}{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))А(?![\p{L}\d-]))""", RegexOption.IGNORE_CASE)
     private val VOLT_RE = Regex("""(?-i:(?:(?<=\d\s?)(?!В\s\p{Lu}{2})|(?<=\d\s?)(?<!(?<!\d)(?:1\d|20)\d{2}\s))В(?![\p{L}\d-]|\s+клас))""", RegexOption.IGNORE_CASE)
     /** «10k» — тисячі, как у русского kThousandRe. Заглавная — код или разрешение («4К», «8K»). */
     private val K_THOUSAND_RE = Regex("(?-i:(?<=\\d)[kк](?![\\p{L}\\d]))", RegexOption.IGNORE_CASE)
     /** Буква класу за числом заглавной: «у 5-А класі» — не нарощення порядкового («5-а» прочлось бы «п'ята»); перед словом
      * капсом («5-Й КЛАС») — заголовок, не трогаем. Перед «клас» — [classes], здесь остаток: «у п'ять а». */
     private val CLASS_LETTER_RE = Regex("""(?-i:(?<=\d)-([А-ЯЄІЇҐ])(?=\s+\p{Ll}|\s*[.,;:!?)»]|\s*$))""", RegexOption.IGNORE_CASE)
-    /** «у 5-А класі» → «у п'ятому-а класі»: порядковое в падеже и числе слова «клас», буква — именем. Не проверено носителем. */
+    /** «у 5-А класі» → «у п'ятому-а класі»: порядковое в падеже и числе слова «клас», буква — именем. «16 А класу С», «10 А класу захисту I» — ток. Не проверено носителем. */
     private fun classes(t: String) = CLASS_RE.replace(t) { m ->
         val (c, pl) = CLASS_FORMS.getValue(m.groupValues[4])
         UkNumbers.ordinal(m.groupValues[1].toLong(), c, Gender.M, pl) + "-" + letter((m.groupValues[2] + m.groupValues[3])[0]) + (if (m.value.last().isWhitespace()) " " else "")
@@ -106,7 +106,7 @@ object UkNormalizer {
         "класом" to (Case.INS to false), "класи" to (Case.NOM to true), "класів" to (Case.GEN to true), "класам" to (Case.DAT to true),
         "класами" to (Case.INS to true), "класах" to (Case.PRE to true))
     /** Буква вплотную, через дефис или пробел («5А», «5-А», «7 В»); «Розділ 5 В класі» — заголовок с прийменником. */
-    private val CLASS_RE = Regex("""(?-i:(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]озділ|[Чч]астина)\s)(\d{1,2})(?:-?([А-ЯЄІЇҐ])| ([АБВГД]))(?:\s+|(?=(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ]))(?=(?:(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ]){0,9}\s*(клас(?:у|і|ом|и|ів|ам|ами|ах)?)(?!\p{L})))""",
+    private val CLASS_RE = Regex("""(?-i:(?<![\d.,-])(?<!(?:[Гг]лава|[Рр]озділ|[Чч]астина)\s)([1-9]|1[0-2])(?:-?([А-ЯЄІЇҐ])| ([АБВГД]))(?:\s+|(?=(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ]))(?=(?:(?:,| та| і| й| або) \d{1,2}[ -]?[А-ЯЄІЇҐ]){0,9}\s*(клас(?:у|і|ом|и|ів|ам|ами|ах)?)(?!\p{L}|\s+(?:точн|захист\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЄІЇҐ])(?![\p{L}.])))))""",
         RegexOption.IGNORE_CASE)
     /** Слитный украинский номер: «0441234567» → «044 123-45-67», «+380441234567» → «+380 44 123 45 67» — дальше его делит на
      * группы [Normalizer.phones]; иначе «нуль чотириста сорок один мільйон…». */
@@ -206,10 +206,14 @@ object UkNormalizer {
 
     /** Миллиарды разрядами («3 500 000 000 грн»): первая группа — словом «мільярд», остальное числом; слитные 10+ цифр — номер, по цифрам. */
     private fun billions(t: String) = BILLIONS_RE.replace(t) { m ->
-        val n = m.groupValues[1].toLong(); val rest = m.groupValues.drop(2).joinToString("").toLong()
-        "$n " + UkNumbers.plural(n, "мільярд", "мільярди", "мільярдів") + if (rest > 0) " $rest" else ""
+        val (prep, cur, first) = m.destructured
+        val n = first.toLong(); val rest = m.groupValues.drop(4).joinToString("").toLong()
+        // «близько 3 500 000 000» — родовий сразу словами: [UkNumbers.cases] склонил бы только первое число; валюта — за числом
+        prep + (if (prep.isEmpty()) "$n " + UkNumbers.plural(n, "мільярд", "мільярди", "мільярдів") + if (rest > 0) " $rest" else ""
+            else UkNumbers.cardinal(n, Case.GEN) + " " + UkNumbers.plural(n, "мільярда", "мільярдів", "мільярдів") + if (rest > 0) " " + UkNumbers.cardinal(rest, Case.GEN) else "") +
+            if (cur.isEmpty()) "" else " " + cur.trim()
     }
-    private val BILLIONS_RE = Regex("""(?<![\d.,+-]|\d[ \u00A0\u202F])([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""")
+    private val BILLIONS_RE = Regex("""(?<![\p{L}\d.,+-]|\d[ \u00A0\u202F])(?<!(?:тел|телефон|факс|моб|№)[\s.:]{0,4})((?:близько|біля|до|від|більше|менше)\s+)?([$€£₴₽]\s?)?([1-9]\d{0,2})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})[ \u00A0\u202F](\d{3})(?![ \u00A0\u202F]?\d|[.,-]\d)""", RegexOption.IGNORE_CASE)
 
     // ---- сокращения ----
 

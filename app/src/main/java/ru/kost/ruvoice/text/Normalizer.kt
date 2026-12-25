@@ -1046,12 +1046,14 @@ object Normalizer {
     // «В 2014 в Сочи», «в 2014 а потом», «в мае 2020 в Москве» — строчная буква перед словом предлог или союз, не вольты и не
     // амперы; «в 1500 с лишним рублей», «в 2000 и более» — счёт
     // «с доставкой», «с человека» — счёт; капсом — предлог, если капсом и слово за ним («ЗИМА 2024 В РОССИИ»)
-    private val yearPrepAheadRe = Regex("""^ (?:(?!с (?:лишн|небольш|половин|чем|копе|хвост|достав|установ|человека|носа)|""" +
+    private val yearPrepAheadRe = Regex("""^ (?:(?!с (?:лишн|небольш|половин|чем|копе|хвост|достав|установк|человека|носа)|""" +
         """и (?:более|больше|менее|меньше|выше|даже))[вскоуиа] [«"(]?\p{L}|[ВСКОУИА] [А-ЯЁ]{2})""")
-    // «2000 в месяц», «1500 в день» — на единицу времени: счёт, а не год; «в 1941 в день начала войны» — год
-    private val rateAheadRe = Regex("""^ в (?:секунду|минуту|час|день|сутки|неделю|месяц|квартал|сезон|год|смену|среднем)(?![\p{L}-])""")
+    // «2000 в месяц», «1500 в день» — на единицу времени: счёт, а не год; «в 1941 в день начала войны», «в 1945 в день великой
+    // Победы», «в 1945 в день, когда …» — год
+    private val rateAheadRe = Regex("""^ в (?:секунду|минуту|час|день|сутки|неделю|месяц|квартал|сезон|год|смену)(?![\p{L}-]|,? (?:когда|котор))""")
+    private val genAdjAheadRe = Regex("""^\s+\p{L}+(?:ого|его|ой|ей)(?=\s)""")
     private fun yearPrepAhead(rest: String) = yearPrepAheadRe.containsMatchIn(rest) && rateAheadRe.find(rest)?.let { r ->
-        val next = tailNoun(rest.substring(r.range.last + 1))
+        val next = tailNoun(genAdjAheadRe.replaceFirst(rest.substring(r.range.last + 1), ""))
         next == null || next == 0 || Case.GEN !in listOf(false, true).flatMap { Morph.nounCases(next, it) } } != true
     private val beforeEraRe = Regex("""^\s+(?:г\p{L}*\.?\s+)?до\s+н(?:ашей|\.)""")
     // «обошлось в 1500 с …», «оценили в 1500 в …» — цена, а не год
@@ -1059,12 +1061,15 @@ object Normalizer {
     // «штраф в 1500 и …», «долг в 2000 и …», «отряд в 1200 и …» — сумма или число людей: круглое, и слово вплотную в единственном
     // числе. «Штрафы в 2025 и …», «долг в 2020 и …», «цена в 1998 в …» — год
     private val amountBehindRe = Regex("""(?<!\p{L})(?:(?:штраф|долг|аванс|взнос|залог|кредит|оклад|выигрыш|отряд|гарнизон)(?:[ауе]|ом)?|(?:сумм|преми)(?:[аыеуяию]|ой|ей)|цен(?:[аеу]|ой)|скидк(?:[аиеу]|ой))\s+$""", RegexOption.IGNORE_CASE)
-    // «в 1019 в понедельник» — номер комнаты: раньше 1100 года без «г.» перед предлогом не бывает
+    // «в 1019 в понедельник», «сидел в 1019 и …» — номер комнаты; «в 1066 в битве», «умер в 1037 в Хамадане» — год;
+    // «оценивается в 1500 в среднем», «в 1000 и или 100 раз» — счёт
+    private val roomAheadRe = Regex("""^ (?:и|в (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье))(?!\p{L})""")
     private fun yearBeforePrep(y: Int, before: String, rest: String) = !yearPrepAhead(rest) ||
-        y >= 1100 && !((y < 1900 && y % 50 == 0 || y == 2000) && amountBehindRe.containsMatchIn(before))
-    // «выросла с 1200 до 1500 в декабре», «подняли с 1500 до 2000 с января» — количество; «выросло с 1979 до 1989 в два раза» — годы
+        !(y == 1000 || y < 1100 && roomAheadRe.containsMatchIn(rest) || y % 50 == 0 && rest.startsWith(" в среднем")) && !((y < 1900 && y % 50 == 0 || y == 2000) && amountBehindRe.containsMatchIn(before))
+    // «выросла с 1200 до 1500 в декабре», «подняли с 1500 до 2000 с января» — количество; «выросло с 1979 до 1989 в два раза» — годы;
+    // «платят с 1500 до 2000 в среднем» — количество
     private val growthBehindRe = Regex("""(?<!\p{L})(?:(?:вы|воз|под)рос(?!т)|рост(?:а|у|ом|е)?(?!\p{L})|увелич|повы[сш]|подн[яи]|подскоч|подорож|подешев|сни[зж](?!у)|упа[лд]|паден|сокра[тщ]|уменьш|урез)[^.!?;,]{0,60}$""", RegexOption.IGNORE_CASE)
-    private fun growthRange(y1: Int, y2: Int, before: String, rest: String) = growthBehindRe.containsMatchIn(before) &&
+    private fun growthRange(y1: Int, y2: Int, before: String, rest: String) = (growthBehindRe.containsMatchIn(before) || rest.startsWith(" в среднем")) &&
         (y1 < 1800 || y1 % 50 == 0 && y2 % 50 == 0 && yearPrepAhead(rest))
     private fun notCountedAhead(rest: String): Boolean {
         if (yearPrepAhead(rest)) return true
@@ -1108,7 +1113,11 @@ object Normalizer {
             val rest = s.substring(m.range.last + 1)
             if (notCountedAhead(rest) && !priceBehindRe.containsMatchIn(before) && yearBeforePrep(m.groupValues[2].toInt(), before, rest)) "${m.groupValues[1]} ${m.groupValues[2]}-ом" else m.value
         }
-        s = yearAfterMonthRe.replace(s) { m -> if (notCountedAhead(s.substring(m.range.last + 1))) "${m.groupValues[1]} ${m.groupValues[2]}-го" else m.value }
+        s = yearAfterMonthRe.replace(s) { m ->
+            // «в октябре 2023 в день проходило …» — год, «в мае 1500 в день» — количество
+            val rest = s.substring(m.range.last + 1)
+            if (notCountedAhead(rest) || m.groupValues[2].toInt() % 50 != 0 && rateAheadRe.containsMatchIn(rest)) "${m.groupValues[1]} ${m.groupValues[2]}-го" else m.value
+        }
         s = yearImprintRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + "-й" }
         s = yearLineRe.replace(s) { m -> m.groupValues[1] + "-й." }
         s = yearBeforeMonthRe.replace(s) { m -> if (m.groupValues[1].toInt() > 31) "${m.groupValues[1]}-го${m.groupValues[2]}${m.groupValues[3]}" else m.value }
@@ -1133,7 +1142,7 @@ object Normalizer {
             if (g1.isEmpty() && g2.isEmpty() && !eraAheadRe.containsMatchIn(rest) &&
                 (listOf(y1, y2).any { it.length != 4 || it.toInt() !in 1000..2100 } || moneyOrUnitAheadRe.containsMatchIn(rest) && !yearPrepAhead(rest) ||
                     mid.equals("до", true) && y1.toInt() > y2.toInt() && !beforeEraRe.containsMatchIn(rest) ||
-                    growthRange(y1.toInt(), y2.toInt(), s.substring(0, m.range.first), rest) ||
+                    mid.equals("до", true) && growthRange(y1.toInt(), y2.toInt(), s.substring(0, m.range.first), rest) ||
                     countedNounAhead(rest))) return@replace m.value
             if (mid.equals("по", true)) "$prep $y1-го по $y2-й год" else "$prep $y1-го до $y2-го года"
         }
@@ -3169,6 +3178,8 @@ object Normalizer {
     private val genTriggerAlt = """(?:(?<!тем )более|(?<!тем )менее|больше|меньше|свыше|около|порядка|до|""" +
         """из|от|без|у|для|после|кроме|вместо|против|среди|помимо|старше|моложе|выше|ниже|дальше|""" +
         """дороже|дешевле|ранее|позднее|в\s+возрасте|в\s+количестве|в\s+течение|в\s+размере|в\s+сумме|в\s+составе|в\s+районе|во\s+главе|""" +
+        // «главы 20 государств», «встреча с главами 11 республик»; «длина главы 20 страниц» — не главы чего-то
+        """глав(?:ы|ам|ами)(?!\s+\d+\s+(?:страниц|листов|строк|слов|знаков|символов|минут|часов|секунд|рублей|процентов))|о\s+главах|""" +
         """(?:больше|меньше)\s+или\s+равн[оаы]|из-за|""" +
         """на\s+протяжении|в\s+пределах|начиная\s+с|по\s+поводу|относительно|насчёт|касательно|ни|""" +
         // глаголы с родительным — по основе: «достигаем 5 целей», «требует 5 минут», «не хватает 5 рублей»
@@ -4367,10 +4378,10 @@ object Normalizer {
             """кабинет|каб|палат[аеуы]|маршрут|автобус|трамвай|троллейбус|вагон|ряд|сектор|участок|литер[аеуы]?|номер|№)\.?)\s*$""",
         RegexOption.IGNORE_CASE)
     // Школьный класс — «ученик 5А класса» → «пятого а класса», «5А, 6В и 7Г классы» (было «пять ампер»). «Глава 5 В классе» —
-    // заголовок с предлогом, «5 А класса точности» — ток.
+    // заголовок с предлогом, «5 А класса точности», «16 А класса С», «розетка 10 А класса защиты I» — ток: классов в школе 12.
     private val classForms = mapOf("класс" to Case.NOM, "класса" to Case.GEN, "классу" to Case.DAT, "классом" to Case.INS, "классе" to Case.PRE,
         "классы" to Case.NOM, "классов" to Case.GEN, "классам" to Case.DAT, "классами" to Case.INS, "классах" to Case.PRE)
-    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])(\d{1,2})[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+точн))""")
+    private val classNumRe = Regex("""(?<![\p{L}\d.,/-])([1-9]|1[0-2])[ -]?([А-ЯЁ])(?=(?:(?:,| и| или) \d{1,2}[ -]?[А-ЯЁ]){0,9}\s+(класс[а-яё]{0,3})(?!\p{L}|\s+(?:точн|защит\p{L}*\s+[0IVX]|(?:[IVX]{1,3}|[A-ZА-ЯЁ])(?![\p{L}.]))))""")
     private fun schoolClasses(text: String) = classNumRe.replace(text) { m ->
         val case = classForms[m.groupValues[3]]
         if (case == null || headingNumBehindRe.containsMatchIn(text.substring(0, m.range.first))) m.value
