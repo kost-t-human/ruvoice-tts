@@ -151,8 +151,14 @@ class LibraryScreenTest : BookScreen() {
         asReader { screen {
             pick("mem:Books"); waitFor("на первой строке") { focused() == listOf("Книга Books") }
             main { row("Книга Books").performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null) }
-            pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }
-            main { v<EditText>(R.id.shelfQuery).requestFocus() }; Thread.sleep(1500)
+            // курсор в поиск между двумя событиями: папку добавили (экран убирает курсор сам) и обход кончился. Маленькую папку обходят быстрее, чем тест увидит строки
+            val typed = object : Library.Watcher {
+                override fun onIndex() { if (Library.index.folders.size == 2) v<EditText>(R.id.shelfQuery).requestFocus() }
+                override fun onScanned(news: Boolean) {}
+            }
+            val off = main { Library.watch(typed) }
+            pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }; Thread.sleep(1500); main { off() }
+            assertTrue("курсор ушел из поиска", main { v<EditText>(R.id.shelfQuery).hasFocus() })
             assertEquals("печатает в поиске", emptyList<String>(), focused())
             main { v<EditText>(R.id.shelfQuery).clearFocus() }
             pick("mem:Texts"); waitFor("три папки") { titles() == listOf("Audio", "Books", "Texts") }
