@@ -70,8 +70,15 @@ class BookFilesDeviceTest {
         // обрезок с большой обложкой весит больше целой книги
         val art = String(all).replace("Книга А", "КНИГА  А").replace("</FictionBook>", "").replace("<body>", "<body><title><p>" + "\u00a0".repeat(all.size) + "</p></title>").toByteArray()
         src.writeBytes(art.copyOf(art.size - all.size / 2)); assertTrue(src.length() > all.size)
-        assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookError).reason)
-        assertArrayEquals(all, File(whole.uri.path!!).readBytes()); assertEquals(whole.doc.length, BookFiles.load(ctx, whole.uri, "Книга А").doc.length)
+        for (forgot in listOf(false, true)) {   // кэш система может и стереть
+            if (forgot) BookFiles.dropCache(ctx, whole.uri)
+            assertEquals(ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (failed { BookFiles.load(ctx, uri(), null) } as ru.kost.ruvoice.book.BookError).reason)
+            assertArrayEquals(all, File(whole.uri.path!!).readBytes())
+        }
+        // а прежний обрезок и без кэша уступает тому, что длиннее
+        BookFiles.delete(ctx, whole.uri); val cut = BookFiles.load(ctx, put(all.size / 3), null); BookFiles.dropCache(ctx, cut.uri)
+        assertTrue(BookFiles.load(ctx, put(all.size / 2), null).doc.length > cut.doc.length); BookFiles.load(ctx, put(all.size), null)
+        assertEquals(whole.doc.length, BookFiles.load(ctx, whole.uri, "Книга А").doc.length)
     }
 
     /** Провайдер на втором открытии отдает уже другой файл: хеш, разбор и копия все равно от одного содержимого. */
@@ -215,13 +222,11 @@ class BookFilesDeviceTest {
             <spine>${(1..6).joinToString("") { "<itemref idref='c$it'/>" }}</spine></package>"""
         val z = zip("META-INF/container.xml" to "<container><rootfiles><rootfile full-path='content.opf'/></rootfiles></container>".toByteArray(),
             *(1..6).map { "c$it.xhtml" to chapter(it) }.toTypedArray(), "content.opf" to opf.toByteArray())
-        fun cached() = File(ctx.cacheDir, "books").walk().filter { it.isFile }.toSet()
-        val had = cached()
         try {
             epub.writeBytes(z); val a = BookFiles.load(ctx, Uri.fromFile(epub), null); assertEquals("Тихая река", a.doc.title); assertFalse(a.damaged)
             epub.writeBytes(z.copyOf(z.size * 2 / 3))
             for (forgot in listOf(false, true)) {
-                if (forgot) (cached() - had).forEach { it.delete() }
+                if (forgot) BookFiles.dropCache(ctx, a.uri)
                 val e = failed { BookFiles.load(ctx, Uri.fromFile(epub), null) }
                 assertEquals("$e", ru.kost.ruvoice.book.BookError.Reason.DAMAGED, (e as ru.kost.ruvoice.book.BookError).reason)
                 assertArrayEquals(z, File(a.uri.path!!).readBytes())
