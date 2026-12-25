@@ -157,14 +157,12 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
         acted = null; focus(true) { minOf(at, new.size - 1) }
     }
 
-    /** Фокус чтеца на строку [at], а строк нет - на то, что можно нажать. [gently] - если чтец еще ни на чем не стоит: ни в списке, ни в поиске. */
-    fun focus(gently: Boolean, at: () -> Int) = list.postDelayed({
-        if (!gently || !busy()) (list.findViewHolderForAdapterPosition(at())?.itemView?.findViewById(R.id.book)
+    /** Фокус чтеца на строку [at], а строк нет - на то, что можно нажать. [gently] - если чтец еще ни на чем не стоит: ни в списке, ни в поиске. [idle] - и если человек не печатает в поиске. */
+    fun focus(gently: Boolean, idle: Boolean = false, at: () -> Int) = list.postDelayed({
+        if ((!gently || !busy()) && !(idle && input.hasFocus())) (list.findViewHolderForAdapterPosition(at())?.itemView?.findViewById(R.id.book)
             ?: listOf(R.id.shelfNoneAll, R.id.open).firstNotNullOfOrNull { id -> root.findViewById<View?>(id)?.takeIf { it.isShown } })
             ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }, 500)
-    /** Курсор в поиске: человек, может быть, печатает. */
-    val typing get() = input.hasFocus()
     /** Стоит ли чтец уже на чем то здесь. Обычный фокус не в счет: курсор остается в поиске, когда чтец давно в списке. */
     private fun busy() = (list.descendants + head.descendants).any { it.isAccessibilityFocused }
 

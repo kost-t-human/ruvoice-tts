@@ -147,21 +147,24 @@ class LibraryScreenTest : BookScreen() {
 
     /** Обход закончился: фокус чтеца идет на первую строку, только если человек еще ничем не занят - не в списке и не в поиске. */
     @Test fun scanEndKeepsReaderFocus() {
-        for (n in listOf("Books", "Audio", "Texts")) docs.write("$n/a.fb2", Docs.fb2("Книга $n"))
+        for (n in listOf("Books", "Audio", "Comics", "Texts")) docs.write("$n/a.fb2", Docs.fb2("Книга $n"))
         asReader { screen {
             pick("mem:Books"); waitFor("на первой строке") { focused() == listOf("Книга Books") }
             main { row("Книга Books").performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null) }
-            // курсор в поиск между двумя событиями: папку добавили (экран убирает курсор сам) и обход кончился. Маленькую папку обходят быстрее, чем тест увидит строки
-            val typed = object : Library.Watcher {
-                override fun onIndex() { if (Library.index.folders.size == 2) v<EditText>(R.id.shelfQuery).requestFocus() }
-                override fun onScanned(news: Boolean) {}
+            for ((n, late) in listOf("Audio" to false, "Comics" to true)) {
+                // курсор в поиск до конца обхода или после него, когда перенос фокуса уже назначен: 500 мс от конца обхода всегда раньше, чем 500 мс от показа строк
+                val folders = Library.index.folders.size + 1; var set = false
+                val type = { set = true; v<EditText>(R.id.shelfQuery).requestFocus() }
+                val off = main { Library.watch(object : Library.Watcher {
+                    override fun onIndex() { if (!late && !set && Library.index.folders.size == folders) type() }
+                    override fun onScanned(news: Boolean) { if (late && !set) { set = true; v<View>(R.id.shelfQuery).postDelayed({ type() }, 500) } }
+                }) }
+                try { pick("mem:$n"); waitFor("папка $n") { titles().run { size == folders && n in this } }; Thread.sleep(1500) } finally { main { off() } }
+                assertTrue("$n: курсор ушел из поиска", main { v<EditText>(R.id.shelfQuery).hasFocus() })
+                assertEquals("$n: печатает в поиске", emptyList<String>(), focused())
+                main { v<EditText>(R.id.shelfQuery).clearFocus() }
             }
-            val off = main { Library.watch(typed) }
-            pick("mem:Audio"); waitFor("две папки") { titles() == listOf("Audio", "Books") }; Thread.sleep(1500); main { off() }
-            assertTrue("курсор ушел из поиска", main { v<EditText>(R.id.shelfQuery).hasFocus() })
-            assertEquals("печатает в поиске", emptyList<String>(), focused())
-            main { v<EditText>(R.id.shelfQuery).clearFocus() }
-            pick("mem:Texts"); waitFor("три папки") { titles() == listOf("Audio", "Books", "Texts") }
+            pick("mem:Texts"); waitFor("четыре папки") { titles() == listOf("Audio", "Books", "Comics", "Texts") }
             main { row("Books").performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }; Thread.sleep(1500)
             assertEquals("читает список", listOf("Books"), focused())
         } }
