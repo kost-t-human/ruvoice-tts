@@ -62,6 +62,8 @@ class Prefs(private val context: Context) {
      * остается на случай, если движок не ответил. Как и [enEngine], в "prefs" экспорта не идут, а с профилем идут. */
     var fgOn: Boolean get() = p.getBoolean("fg_on", false); set(v) = p.edit().putBoolean("fg_on", v).apply()
     var fgEngine: String get() = p.getString("fg_engine", "")!!; set(v) = p.edit().putString("fg_engine", v).apply()
+    /** [fgEngine] звука не отдает, а играет его сам (DmitryTTS): книга дает ему по предложению и ждет, пока договорит. Всем остальным читает RuVoice. */
+    var fgAloud: Boolean get() = p.getBoolean("fg_aloud", false); set(v) = p.edit().putBoolean("fg_aloud", v).apply()
     var fgVoice: String get() = p.getString("fg_voice", "")!!; set(v) = p.edit().putString("fg_voice", v).apply()
     var fgQuoteVoice: String get() = p.getString("fg_quote_voice", "")!!; set(v) = p.edit().putString("fg_quote_voice", v).apply()
     /** Как показать ударение другому движку: [FG_PLUS], [FG_ACUTE], [FG_OWN] - свой знак [fgOwnSign], за гласной при [fgOwnAfter], или [FG_OFF]. */
@@ -83,6 +85,10 @@ class Prefs(private val context: Context) {
     var fgWaitS: Int get() = p.getInt("fg_wait", FG_WAIT_DEFAULT); set(v) = p.edit().putInt("fg_wait", v).apply()
     /** Растет, когда заглянули в настройки самого движка: голос могли сменить там, и готовый звук уже не тот. */
     var fgEpoch: Int get() = p.getInt("fg_epoch", 0); set(v) = p.edit().putInt("fg_epoch", v).apply()
+    /** Ушли в настройки движка. Записано, потому что нас за это время могут и выгрузить. */
+    var fgAway: Boolean get() = p.getBoolean("fg_away", false); set(v) = p.edit().putBoolean("fg_away", v).apply()
+    /** Вернулись из настроек движка: голос могли сменить там. */
+    fun fgBack() { if (fgAway) { fgAway = false; fgEpoch++; EnglishProxy.releaseLater() } }
     /** Сколько будить другой движок заранее. Чтец ждать не может, а его фраза встала бы за нами. */
     val fgWarm get() = if (fgSr) EnglishProxy.WARM else EnglishProxy.Timeouts(init = fgWaitS * 1000L, base = fgWaitS * 1000L, perChar = 0)
     val fgSign: ForeignText.Sign get() = when (fgStress) {
@@ -130,7 +136,7 @@ class Prefs(private val context: Context) {
     fun bookStamp(tone: Tone = this.tone): List<Any> = listOf(voice, sampleRate, tone.sentenceMs, tone.paragraphMs, tone.commaMs, tone.dashMs, tone.pitch, volume,
         rules().let { r -> listOf(r.off.filterNot { it.startsWith("sr_") || it == "en_proxy_sr" }.toSet(), r.maxLen, r.focus) + (if (r.on("caps_note")) listOf(r.caps) else emptyList()) + (if (r.on("caps_part")) listOf(r.capsPart) else emptyList()) + if (r.on("quote_note")) listOf(r.quoteOpen, r.quoteClose) else emptyList() }, quoteVoice, quoteRate, quotePitch,
         enEngine, enVoice, enRate, enPitch, enVolume, enMinWords, dictStamp(),
-        if (!fgOn) "" else listOf(fgEngine, fgVoice, fgQuoteVoice, fgSign, fgHomo, fgLatin, fgAbbr, fgHardE, fgRate, fgPitch, fgVolume, fgEpoch),
+        if (!fgOn) "" else listOf(fgEngine, fgVoice, fgQuoteVoice, fgSign, fgHomo, fgLatin, fgAbbr, fgHardE, fgRate, fgPitch, fgVolume, fgEpoch) + (if (fgAloud) listOf(true) else emptyList()),
         Packs.installed(context.filesDir).map { "${it.id}:${File(it.dir, "pack.json").lastModified()}" })
 
     /** Справка «Как включить» показана при первом запуске. */

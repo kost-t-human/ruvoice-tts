@@ -15,6 +15,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import ru.kost.ruvoice.Aloud
 import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Lists
 import ru.kost.ruvoice.Prefs
@@ -96,7 +97,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     private val models = SileroModels.player(app)
     private val sr = engine.sampleRate
     val stats = LoopStats()
-    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, signs = signs, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null, ours = ours)
+    private val book = BookSynth(app, doc, engine, sr, { prefs.footnotes }, edits, ::voice, stats, signs = signs, skips = skips, lists = lists, ahead = if (lists == null) Ahead(Ahead.root(app), doc) else null, ours = ours, aloud = true)
     private val paras get() = book.paras
     /** Он же будит вывод: всякая смена состояния, от которой зависит его сон, зовет notifyAll. */
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = Object()
@@ -350,8 +351,15 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         }, "player-tell").start()
     }
 
+    /** Движок говорит [s] сам, на нынешнем темпе; false - прервали или не вышло. */
+    private fun say(s: Aloud, begun: () -> Unit, stopped: () -> Boolean): Boolean {
+        val wait = engine.fgWaitS.coerceIn(Prefs.FG_WAIT_MIN, Prefs.FG_WAIT_MAX) * 1000L
+        return EnglishProxy.foreign(app, s.locale, true).aloud(s.text, s.pkg, s.voice, s.rate * tempo, s.pitch, EnglishProxy.Timeouts(init = wait, base = wait, perChar = 0), begun, stopped)
+    }
+
     /** Фраза своим треком, мимо ленты: книга стоит. */
     private fun sayApart(chunks: List<Chunk>, due: () -> Boolean) {
+        if (chunks.any { it.say != null }) { for (c in chunks) c.say?.let { if (due()) say(it, {}) { !due() } }; return }
         val k = tempo
         val t = trackFactory(sr)
         try {
@@ -374,12 +382,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             testBeforeLoad?.invoke()
             val name = voice() ?: Voices.currentName(app) ?: return@Thread
             // списки замен разбираются секунды, их ждет первая же фраза; вторым потоком, как SileroTtsService.warmUp
-            val other = if (ours) null else EnglishProxy.reader(app, engine); val lang = Speaker.lang(name, Voices.packs(app))
+            val other = if (ours) null else EnglishProxy.reader(app, engine, true); val lang = Speaker.lang(name, Voices.packs(app))
             Thread({ runCatching { engine.userDict(lang); if (other == null) engine.replacements(lang) else { engine.ownReplacements(lang); engine.systemReplacements(lang) } }
                 .onFailure { Log.w(SileroModels.TAG, "плеер: прогрев списков", it) } }, "player-dicts").start()
             val pack = Voices.packOf(app, name)
             // читает другой движок: от нас только ударения, а его самого будим заранее
-            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).warm(other.pkg, engine.fgVoice, engine.fgWarm) } }, "player-other").start()
+            if (other == null) models.ensureLoaded(pack) else Thread({ runCatching { EnglishProxy.foreign(app, Layers.of(lang).locale, true).run { if (engine.fgAloud) join(other.pkg, engine.fgWarm.init) else warm(other.pkg, engine.fgVoice, engine.fgWarm) } } }, "player-other").start()
             // ударениям могло не хватить памяти, а тройка книги уже загружена: выгрузка по простою нужна и ей
             try { SileroModels.shared(app).ensureStress(pack, player = true) } finally { scheduleUnload() }
         } catch (e: Throwable) {   // и нехватка памяти: рядом может быть тройка читалки, ее речь не должна пропасть с процессом
@@ -637,7 +645,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
                 if (edge && queue.bufferedMs >= START_MS) edge = false
                 if (swap) synchronized(lock) { if (alive && !interrupted()) swapTail() }
                 // под lock: взятое не с того места, куда уже ушла команда, потерялось бы
-                val q = synchronized(lock) { if (interrupted()) null else queue.take(::beforeStop) }
+                val q = synchronized(lock) { if (interrupted()) null else queue.take(::cutAt) }
                 if (q == null) {
                     tick(t)
                     if (interrupted()) continue
@@ -705,6 +713,12 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         private fun place(c: Chunk) = maxOf(c.para, c.sourceStart)
         /** Где в куске из двух предложений начинается то, перед которым встать ([stopAt]); 0 - делить нечего. */
         private fun beforeStop(c: Chunk): Int = if (c.sourceStart !in 0 until stopAt) 0 else Tape.sentence(listOf(c), stopAt, ::bare)?.at ?: 0
+        /** Где кусок разделить: перед остановкой, а тому, кто говорит сам, - по предложениям: на середине его слов места не видно. */
+        private fun cutAt(c: Chunk): Int {
+            val stop = beforeStop(c); if (c.say == null || c.sourceStart < 0) return stop
+            val next = sentenceEnd(sentenceStart(c.sourceStart)).let { s -> c.ranges.firstOrNull { it.second >= s }?.first ?: 0 }
+            return listOf(stop, next).filter { it > 0 }.minOrNull() ?: 0
+        }
 
         private fun play(t: AudioTrack, c: Played) {
             history += c
@@ -719,9 +733,65 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             return prev.c.paraEnd || next.sent > prev.sent && SystemClock.elapsedRealtime() > phraseBy
         }
 
+        /** Говорит движок, который играет звук сам: наш трек пуст, места слов - по часам. */
+        private var aside = false
+        /** Когда он договорил и сколько после этого велено молчать. */
+        private var restUntil = 0L
+        /** Во сколько раз он медленнее, чем прикинули: учится на каждой фразе. */
+        private var slower = 1f
+
+        /** Кусок, который движок говорит сам. Прерванный начнется снова с начала предложения. */
+        private fun aloud(t: AudioTrack, p: Played, s: Aloud) {
+            if (drain(t)) return
+            val c = p.c; val k = tempo; p.frame = frames; fillFrom = frames; drained = true; aside = true
+            val at = c.ranges.map { (n, a, b) -> Word(n.toLong(), a, b) }.ifEmpty { if (c.sourceStart >= 0) listOf(Word(0, c.sourceStart, c.sourceStart)) else emptyList() }
+            var from = 0L; var i = 0
+            fun follow() {
+                val now = SystemClock.elapsedRealtime(); if (from == 0L) return
+                soundAt = now; keepAwake(this)
+                while (i < at.size && (i == 0 || (now - from) * k >= at[i].frame * 1000 / sr * slower)) { val w = at[i++]; synchronized(lock) { if (alive && !interrupted()) heard(w, shown = false) } }
+            }
+            val ok = say(s, {
+                if (from == 0L) {
+                    from = SystemClock.elapsedRealtime()
+                    if (markPending) { markPending = false; if (markResume) stats.resumeAudioMs = from - markT0 else stats.firstAudioMs = from - markT0; markResume = false }
+                    synchronized(lock) { if (alive && !interrupted()) listener.onSound() }
+                    follow()
+                }
+            }) { follow(); !alive || interrupted() }
+            restUntil = SystemClock.elapsedRealtime()
+            if (ok) {
+                val ms = ((restUntil - from) * k).toLong()
+                if (s.text.length >= 20) slower = (slower + (ms.toFloat() * sr / 1000 / c.pcm.size).coerceIn(0.3f, 3f)) / 2
+                if (c.ranges.isNotEmpty()) synchronized(lock) { if (alive && !interrupted()) listener.onProgress(c.ranges.last().third - c.ranges.first().second, ms) }
+            } else if (c.sourceStart >= 0) synchronized(lock) {
+                // не ответил: это предложение и минуту после него читает голос RuVoice, как и у движка, который отдает звук
+                if (!alive || interrupted()) return
+                val stop = stopHead >= 0
+                begin(sentenceStart(c.sourceStart), false, anew = true)
+                if (stop) stopHead = 0
+            }
+        }
+
+        /** Пауза книги после его слов: она идет, пока он готовится к следующим. */
+        private fun rest(c: Chunk) {
+            restUntil += c.pcm.size * 1000L / sr; val swapping = swap
+            while (true) {
+                keepAwake(this)
+                synchronized(lock) {
+                    val left = restUntil - SystemClock.elapsedRealtime()
+                    if (left <= 0 || !alive || interrupted() || stopHead >= 0 || swap && !swapping) return
+                    lock.wait(minOf(left, 1000L))
+                }
+            }
+        }
+
         /** Пишет кусок; прерванный паузой, переходом или закрытием - не до конца. */
         private fun write(t: AudioTrack, p: Played) {
             val c = p.c
+            c.say?.let { aloud(t, p, it); return }
+            if (aside && !c.speech && c.pcm.isNotEmpty() && c.pcm.all { it == 0.toShort() }) { p.frame = frames; rest(c); return }
+            if (c.speech) aside = false
             var pcm = c.pcm; var ranges = c.ranges
             if (c.speech) {
                 val k = tempo
@@ -832,10 +902,11 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
             true
         }
 
-        private fun heard(w: Word) {
+        /** [shown] - слово можно подсветить: место точное. */
+        private fun heard(w: Word, shown: Boolean = true) {
             if (w.end < 0) { listener.onSkip(w.start); return }
             heardOffset = w.start; heardEnd = w.end
-            listener.onWord(w.start, w.end)
+            listener.onWord(w.start, if (shown) w.end else w.start)
             if (!alive || interrupted()) return   // из onWord позвали stop/seek/pause
             val s = sentenceStart(w.start)
             if (s != heardSent) {

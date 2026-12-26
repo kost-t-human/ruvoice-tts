@@ -2265,9 +2265,11 @@
     <string name="fe_pick">更改</string>
     <string name="fe_engine">引擎</string>
     <string name="fe_engine_gone">未找到，点按选择</string>
+    <string name="fe_aloud">引擎自行播放声音</string>
+    <string name="fe_aloud_hint">适用于 DmitryTTS 以及其他不交出声音、自行播放的引擎。RuVoice 每次给这样的引擎一句话，等它读完再给下一句。仅在 RuVoice 图书播放器中有效。其他应用和屏幕阅读器仍由 RuVoice 语音朗读，录制图书文件也用 RuVoice 语音。图书音量、均衡器、渐弱和逐词高亮对引擎的声音不起作用。</string>
     <string name="fe_voice">引擎语音</string>
     <string name="fe_voice_default">引擎的默认语音</string>
-    <string name="fe_voices_none">引擎 %1$s 没有列出该语言的语音。可以在它自己的设置中下载或选择。</string>
+    <string name="fe_voices_none">引擎 %1$s 没有说明它有哪些语音，因此无法在这里选择。请在该引擎自己的设置中选择或下载语音，书籍将使用该语音朗读。</string>
     <string name="fe_more">重音及其他</string>
     <string name="fe_spare">备用语音：其他引擎没有响应时朗读</string>
     <string name="fe_section_stress">重音</string>
@@ -2285,8 +2287,8 @@
     <string name="fe_check">检查重音</string>
     <string name="fe_checking">引擎正在朗读…</string>
     <string name="fe_check_failed">引擎 %1$s 没有响应。请检查它是否已下载该语言的语音。</string>
-    <string name="fe_silent">该引擎自行播放声音，不会把声音交给其他应用。用它朗读时，它会和 RuVoice 的声音同时响起，暂停对它也不起作用，因此已关闭用该引擎朗读。请选择其他引擎。</string>
-    <string name="fe_silent_hint">所选引擎自行播放声音，不交给其他应用，因此由 RuVoice 的声音朗读。请选择其他引擎。</string>
+    <string name="fe_silent">该引擎自行播放声音，不会把声音交给其他应用。RuVoice 可以在自己的播放器中用它读书：每次给它一句话，等它读完再给下一句。为此有一个开关“引擎自行播放声音”。要开启吗？</string>
+    <string name="fe_silent_hint">所选引擎自行播放声音，不交给其他应用，因此由 RuVoice 的声音朗读。请开启“引擎自行播放声音”，或选择其他引擎。</string>
     <string name="fe_check_acute">重音符号：%1$s</string>
     <string name="fe_check_plus">加号：%1$s</string>
     <string name="fe_check_works">引擎能识别</string>

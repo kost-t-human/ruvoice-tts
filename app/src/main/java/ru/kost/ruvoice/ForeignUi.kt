@@ -18,6 +18,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import org.xmlpull.v1.XmlPullParser
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.ReaderSheets
 import ru.kost.ruvoice.reader.SoundTrial
 import ru.kost.ruvoice.text.Layers
@@ -28,6 +29,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     private val ctx = f.requireContext()
     private val ui = LayoutInflater.from(ctx)
     private val toggle: MaterialSwitch
+    private val aloud: MaterialSwitch
     private val hint: TextView
     private val more = ArrayList<Pair<View, () -> String>>()
     private var asking = false
@@ -41,7 +43,15 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         toggle.isChecked = prefs.fgOn
         toggle.setOnCheckedChangeListener { _, on -> if (asking || on == prefs.fgOn) return@setOnCheckedChangeListener; if (on) confirm() else { prefs.fgOn = false; refresh() } }
         row(R.string.fe_engine, { engineText() }) { engines() }
-        row(R.string.fe_voice, { voiceText(ctx, prefs.fgVoice, R.string.fe_voice_default) }) { f.foreignVoices(prefs, R.string.fe_voice, prefs.fgVoice, R.string.fe_voice_default) { prefs.fgVoice = it; refresh() } }
+        val own = ui.inflate(R.layout.item_rule, box, false).also(box::addView)
+        own.findViewById<TextView>(R.id.title).setText(R.string.fe_aloud); aloud = own.findViewById(R.id.toggle); own.asSwitchRow(aloud)
+        more += own to { ctx.getString(R.string.fe_aloud_hint) }
+        aloud.setOnCheckedChangeListener { _, on ->
+            if (asking || on == prefs.fgAloud) return@setOnCheckedChangeListener
+            prefs.fgAloud = on; EnglishProxy.unmute(prefs.fgEngine); EnglishProxy.releaseLater(); refresh()
+            if (!on) EnglishProxy.chosen(ctx, prefs.fgEngine)?.let(::probe)
+        }
+        row(R.string.fe_voice, { voiceText(ctx, prefs.fgVoice, R.string.fe_voice_default) }) { f.foreignVoices(prefs, R.string.fe_voice, prefs.fgVoice, R.string.fe_voice_default, { f.ownSettings(prefs, box) }) { prefs.fgVoice = it; refresh() } }
         row(R.string.fe_more, { f.stressText(prefs) }) { f.startActivity(Intent(ctx, RulesActivity::class.java).putExtra(RulesActivity.EXTRA_FOREIGN, true)) }
         refresh()
     }
@@ -53,8 +63,8 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
 
     fun refresh() {
         val on = prefs.fgOn
-        asking = true; toggle.isChecked = on; asking = false
-        hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs) == null) R.string.fe_gone else if (EnglishProxy.silent(prefs.fgEngine)) R.string.fe_silent_hint else R.string.fe_hint_on)
+        asking = true; toggle.isChecked = on; aloud.isChecked = prefs.fgAloud; asking = false
+        hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs, true) == null) R.string.fe_gone else if (!prefs.fgAloud && EnglishProxy.silent(prefs.fgEngine)) R.string.fe_silent_hint else R.string.fe_hint_on)
         for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).put(value()) }
         onState(on)
     }
@@ -92,20 +102,31 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     /** Голоса прежнего движка новому не подходят, и знак ударения у него свой: узнаем сами. */
     private fun choose(e: EnglishProxy.Engine) {
         val silent = EnglishProxy.silent(e.pkg); EnglishProxy.unmute(e.pkg)
-        if (e.pkg == prefs.fgEngine && !silent) return
-        prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
+        if (e.pkg == prefs.fgEngine && (!silent || prefs.fgAloud)) return
+        prefs.fgAloud = false; prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
+        probe(e)
+    }
+
+    /** Отдает ли движок звук и какой знак ударения понимает. */
+    private fun probe(e: EnglishProxy.Engine) {
         val app = ctx.applicationContext; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
             // звук играет сам, книгу он читал бы вместе с голосом RuVoice
-            if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg) {
+            if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg && !prefs.fgAloud) {
                 prefs.fgOn = false
-                box.post { if (f.isAdded && !f.isStateSaved) { refresh(); MaterialAlertDialogBuilder(ctx).setTitle(e.label).setMessage(R.string.fe_silent).setPositiveButton(R.string.close, null).show() } }
+                box.post { if (f.isAdded && !f.isStateSaved) { refresh(); offerAloud(ctx, prefs, e) { refresh() } } }
             }
             // пишем отсюда: экран могли уже закрыть
             if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; box.post { if (f.isAdded) refresh() } }
         }, "stress-probe").start()
     }
+}
+
+/** Движок играет звук сам: предложить читать им книги так, одним нажатием. */
+private fun offerAloud(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, then: () -> Unit) {
+    MaterialAlertDialogBuilder(ctx).setTitle(e.label).setMessage(R.string.fe_silent).setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.fe_enable) { _, _ -> if (prefs.fgEngine == e.pkg) { EnglishProxy.unmute(e.pkg); prefs.fgAloud = true; prefs.fgOn = true }; then() }.show()
 }
 
 /** Подпись - живая область: тот же текст чтец объявил бы заново. */
@@ -141,7 +162,7 @@ class ForeignFragment : Fragment() {
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also(list::addView)
         fun button(text: Int, run: (MaterialButton) -> Unit) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { setText(text); setOnClickListener { run(this) } }
             .also { buttons.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() }) }
-        button(R.string.fe_check) { check(it) }
+        button(R.string.fe_check) { check(it) }.also { b -> values += { b.visibility = if (prefs.fgAloud) View.GONE else View.VISIBLE } }   // слышит его только человек
         button(R.string.preview) { listen() }
         buttons.stackIfTight()
 
@@ -167,26 +188,22 @@ class ForeignFragment : Fragment() {
         slider(R.id.fgPitch, R.id.fgPitchValue, prefs.fgPitch, R.string.quote_pitch, 2f) { prefs.fgPitch = it }
         slider(R.id.fgVolume, R.id.fgVolumeValue, prefs.fgVolume, R.string.volume, 3f) { prefs.fgVolume = it }
         pick(R.string.fe_quote_voice, { voiceText(requireContext(), prefs.fgQuoteVoice, R.string.fe_quote_same) }) {
-            foreignVoices(prefs, R.string.fe_quote_voice, prefs.fgQuoteVoice, R.string.fe_quote_same) { prefs.fgQuoteVoice = it; refresh() }
+            foreignVoices(prefs, R.string.fe_quote_voice, prefs.fgQuoteVoice, R.string.fe_quote_same, { ownSettings(prefs, list) }) { prefs.fgQuoteVoice = it; refresh() }
         }
 
         section(R.string.fe_section_other)
-        toggle(R.string.fe_sr, R.string.fe_sr_hint, { prefs.fgSr }) { prefs.fgSr = it }
+        toggle(R.string.fe_sr, R.string.fe_sr_hint, { prefs.fgSr }, { !prefs.fgAloud }) { prefs.fgSr = it }
         pick(R.string.fe_wait, { resources.getQuantityString(R.plurals.fe_wait_value, prefs.fgWaitS, prefs.fgWaitS) }) {
             ReaderSheets.number(requireContext(), R.string.fe_wait, R.string.fe_wait_unit, Prefs.FG_WAIT_MIN.toFloat(), Prefs.FG_WAIT_MAX.toFloat(), true, prefs.fgWaitS.toFloat(), Prefs.FG_WAIT_DEFAULT.toFloat()) { prefs.fgWaitS = it.toInt(); refresh() }
         }
-        pick(R.string.fe_own_settings, { getString(R.string.fe_own_settings_hint) }) { ownSettings(list) }
+        pick(R.string.fe_own_settings, { getString(R.string.fe_own_settings_hint) }) { ownSettings(prefs, list) }
         refresh()
         return NestedScrollView(ctx).apply { addView(list); layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT) }
     }
 
-    /** Ушли в настройки движка. Экран за это время могут пересоздать (поворот, нехватка памяти). */
-    private var away = false
-    override fun onCreate(state: Bundle?) { super.onCreate(state); away = state?.getBoolean("away") == true }
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("away", away) }
-    /** Вернулись из настроек движка: голос могли сменить там. */
-    override fun onStart() { super.onStart(); if (away) { away = false; prefs.fgEpoch++; EnglishProxy.releaseLater() } }
-    override fun onStop() { sample?.shutdown(); sample = null; super.onStop() }
+    override fun onStart() { super.onStart(); prefs.fgBack() }
+    override fun onStop() { sample?.shutdown(); sample = null; if (prefs.fgAloud) trial.leave(); super.onStop() }
+    private val trial: SoundTrial by lazy { SoundTrial(requireContext(), PlayerService::giveWay, PlayerService::goOn) { trial.close(); trial.goOn() } }
     private fun refresh() = values.forEach { it() }
 
     private fun signDialog() {
@@ -219,7 +236,7 @@ class ForeignFragment : Fragment() {
             b.post {
                 probing = false; b.setText(R.string.fe_check)
                 if (!isAdded || isStateSaved) return@post
-                if (r == null) return@post say(if (EnglishProxy.silent(e.pkg)) getString(R.string.fe_silent) else getString(R.string.fe_check_failed, e.label))
+                if (r == null) return@post if (EnglishProxy.silent(e.pkg)) offerAloud(requireContext(), prefs, e, ::refresh) else say(getString(R.string.fe_check_failed, e.label))
                 prefs.fgStress = r.best; refresh()
                 fun line(works: Boolean, aloud: Boolean) = getString(if (aloud) R.string.fe_check_aloud else if (works && r.sure) R.string.fe_check_works else if (works) R.string.fe_check_maybe else R.string.fe_check_ignored)
                 say(listOfNotNull(getString(R.string.fe_check_acute, line(r.acute, r.acuteAloud)), getString(R.string.fe_check_plus, line(r.plus, r.plusAloud)), "",
@@ -233,27 +250,11 @@ class ForeignFragment : Fragment() {
     /** Пример с омографами нашим движком: весь путь текста, как у книги. */
     private fun listen() {
         val app = requireContext().applicationContext; val text = getString(R.string.fe_sample)
+        // сам он читает только нашему плееру
+        if (prefs.fgAloud) { if (trial.loop == null && trial.take()) trial.play(trial.reader(SoundTrial.one(text, foreignLocale(app).language))) else trial.stop(); return }   // второе нажатие обрывает
         sample?.shutdown(); var t: TextToSpeech? = null
         t = TextToSpeech(app, { if (it == TextToSpeech.SUCCESS) view?.post { if (sample === t) t?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fe") } }, app.packageName).apply { setAudioAttributes(SoundTrial.SAMPLE) }
         sample = t
-    }
-
-    /** Настройки самого движка: голоса он часто выбирает и качает только там. */
-    private fun ownSettings(anchor: View) {
-        val ctx = requireContext(); val pkg = prefs.fgEngine
-        val own = runCatching { settingsOf(ctx, pkg) }.getOrNull()?.let { Intent().setClassName(pkg, it) }
-        for (i in listOfNotNull(own, ctx.packageManager.getLaunchIntentForPackage(pkg))) if (runCatching { startActivity(i) }.isSuccess) { away = true; return }
-        away = true; ctx.openSysTtsSettings(anchor)   // оттуда тоже попадают в настройки движка
-    }
-
-    /** Экран настроек, который движок назвал системе. */
-    private fun settingsOf(ctx: Context, pkg: String): String? {
-        val pm = ctx.packageManager
-        val s = pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(pkg), android.content.pm.PackageManager.GET_META_DATA).firstOrNull()?.serviceInfo ?: return null
-        val x = s.loadXmlMetaData(pm, TextToSpeech.Engine.SERVICE_META_DATA) ?: return null
-        x.use { while (it.next() != XmlPullParser.END_DOCUMENT) if (it.eventType == XmlPullParser.START_TAG)
-            it.getAttributeValue("http://schemas.android.com/apk/res/android", "settingsActivity")?.let { n -> return if (n.startsWith(".")) pkg + n else n } }
-        return null
     }
 }
 
@@ -268,18 +269,23 @@ internal fun Fragment.stressText(prefs: Prefs): String = when (prefs.fgStress) {
 private fun voiceText(ctx: Context, name: String, usual: Int) = if (name.isEmpty()) ctx.getString(usual) else EnglishProxy.voiceTitle(name, null, ctx.uiLocale, ctx.getString(R.string.en_voice_word))
 
 /** Окно с голосами чужого движка на языке нашего голоса, выбранный сразу слышно. [usual] - первый пункт, пустой голос. */
-private fun Fragment.foreignVoices(prefs: Prefs, title: Int, now: String, usual: Int, set: (String) -> Unit) {
+private fun Fragment.foreignVoices(prefs: Prefs, title: Int, now: String, usual: Int, settings: () -> Unit, set: (String) -> Unit) {
     val ctx = requireContext(); val app = ctx.applicationContext
     val engine = EnglishProxy.chosen(app, prefs.fgEngine) ?: run { MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.fe_gone).setPositiveButton(R.string.close, null).show(); return }
     val locale = foreignLocale(app)
     val wait = MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.en_voice_loading).setNegativeButton(R.string.cancel, null).show()
     Thread {
         // свой клиент: общий может быть занят чтением книги
-        val voices = EnglishProxy.create(app, locale).let { p -> try { p.voices(engine.pkg) } finally { p.release() } }
+        val voices = EnglishProxy.create(app, locale).let { p -> try { p.voices(engine.pkg) } finally { p.release() } }?.filterNot { it.made }
         activity?.runOnUiThread {
             if (!isAdded || !wait.isShowing) return@runOnUiThread
             wait.dismiss()
-            if (voices.isNullOrEmpty()) { MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(getString(R.string.fe_voices_none, engine.label)).setPositiveButton(R.string.close, null).show(); return@runOnUiThread }
+            if (voices.isNullOrEmpty()) {
+                if (voices != null && now.isNotEmpty()) set("")   // выбранный прежде "ru-RU" ничего не менял
+                MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(getString(R.string.fe_voices_none, engine.label))
+                    .setPositiveButton(R.string.fe_own_settings) { _, _ -> settings() }.setNegativeButton(R.string.close, null).show()
+                return@runOnUiThread
+            }
             var picked = voices.indexOfFirst { it.name == now } + 1
             val sample = EnglishSample(app, engine.pkg, voices, prefs.fgRate, prefs.fgPitch, prefs.fgVolume, locale, foreignSample(locale))
             val auto = !ScreenReaders.anyActive(app)   // чтеца образец перебил бы
@@ -296,4 +302,22 @@ private fun Fragment.foreignVoices(prefs: Prefs, title: Int, now: String, usual:
 /** Образец на языке голоса, а не окна: русский голос английскую фразу не покажет. */
 private fun foreignSample(l: Locale) = when (l.language) {
     "be" -> "Добры дзень! Так гэты голас будзе чытаць вашы кнігі."; "uk" -> "Добрий день! Так цей голос читатиме ваші книжки."; else -> "Добрый день! Так этот голос будет читать ваши книги."
+}
+
+/** Настройки самого движка: голоса он часто выбирает и качает только там. */
+private fun Fragment.ownSettings(prefs: Prefs, anchor: View) {
+    val ctx = requireContext(); val pkg = prefs.fgEngine; prefs.fgAway = true
+    val own = runCatching { settingsOf(ctx, pkg) }.getOrNull()?.let { Intent().setClassName(pkg, it) }
+    for (i in listOfNotNull(own, ctx.packageManager.getLaunchIntentForPackage(pkg))) if (runCatching { startActivity(i) }.isSuccess) return
+    ctx.openSysTtsSettings(anchor)   // оттуда тоже попадают в настройки движка
+}
+
+/** Экран настроек, который движок назвал системе. */
+private fun settingsOf(ctx: Context, pkg: String): String? {
+    val pm = ctx.packageManager
+    val s = pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(pkg), android.content.pm.PackageManager.GET_META_DATA).firstOrNull()?.serviceInfo ?: return null
+    val x = s.loadXmlMetaData(pm, TextToSpeech.Engine.SERVICE_META_DATA) ?: return null
+    x.use { while (it.next() != XmlPullParser.END_DOCUMENT) if (it.eventType == XmlPullParser.START_TAG)
+        it.getAttributeValue("http://schemas.android.com/apk/res/android", "settingsActivity")?.let { n -> return if (n.startsWith(".")) pkg + n else n } }
+    return null
 }

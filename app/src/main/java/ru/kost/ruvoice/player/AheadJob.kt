@@ -93,6 +93,7 @@ class AheadMaker(private val app: Context, private val open: Pair<String, BookDo
         val prefs = PlayerPrefs(app); val root = Ahead.root(app)
         if (prefs.aheadMinutes == 0) { synchronized(Ahead) { Ahead.clear(root) }; return false }
         if (off) return !PlayerService.reading
+        if (Prefs(app).let { it.fgAloud && EnglishProxy.reader(app, it, true) != null }) return false   // книгу читает движок, который играет сам: впрок нечего
         val e = PlayerService.store(app).last() ?: return false
         if ((left(e, prefs) ?: 1) <= 0) { synchronized(Ahead) { Ahead.clear(root) }; return false }   // забыта
         val models = SileroModels.player(app); val engine = Prefs(app); val pool = Executors.newSingleThreadExecutor { Thread(it, "ahead-pool").apply { isDaemon = true } }

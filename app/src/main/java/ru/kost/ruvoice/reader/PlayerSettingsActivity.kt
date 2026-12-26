@@ -567,7 +567,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val p = player
         pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
         // включен - голос выше только запасной; настройка общая с RuVoice, поэтому ведет туда
-        pick(R.string.fe_title, { EnglishProxy.reader(this, Prefs(this))?.label ?: getString(if (Prefs(this).fgOn) R.string.fe_gone else R.string.fe_off) }, back = null, note = { getString(R.string.ps_fe_hint) }) {
+        pick(R.string.fe_title, { EnglishProxy.reader(this, Prefs(this), true)?.label ?: getString(if (Prefs(this).fgOn) R.string.fe_gone else R.string.fe_off) }, back = null, note = { getString(R.string.ps_fe_hint) }) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE))
         }
         if (ScreenReaders.anyActive(this)) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_voice_tip) })

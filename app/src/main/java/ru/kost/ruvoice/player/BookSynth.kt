@@ -31,11 +31,12 @@ import java.util.concurrent.Executors
 
 /** Книга голосом, без вывода: предложения и цикл синтеза по абзацам ([Run]), один у чтения ([SpeechLoop]) и записи ([BookRecorder]).
  * [footnotes], [edits], [skips], [voice] и [signs] (выбор книги для "10:10", математики и ходов) читаются на каждый абзац. [ahead] - откуда брать абзацы, посчитанные заранее.
- * [lists] - читать по этим спискам, а не по включенным. [ours] - голосом RuVoice, хоть бы и включен другой движок. */
+ * [lists] - читать по этим спискам, а не по включенным. [ours] - голосом RuVoice, хоть бы и включен другой движок. [aloud] - слушают в динамик:
+ * годится и движок, который играет звук сам. */
 class BookSynth(private val app: Context, private val doc: BookDoc, private val engine: Prefs, private val sr: Int,
                 private val footnotes: () -> Boolean, private val edits: () -> List<ParaEdit>, private val voice: () -> String?,
                 private val stats: LoopStats, private val pool: ExecutorService = playerPool,
-                private val ahead: Ahead? = null, private val lists: Lists? = null, private val signs: () -> Signs = { Signs() }, private val ours: Boolean = false, private val skips: () -> List<SkipRule> = { emptyList() }) {
+                private val ahead: Ahead? = null, private val lists: Lists? = null, private val signs: () -> Signs = { Signs() }, private val ours: Boolean = false, private val aloud: Boolean = false, private val skips: () -> List<SkipRule> = { emptyList() }) {
     private val models = SileroModels.player(app)
     val paras = doc.chapters.flatMap { it.paras }
     private val layer = Layers.of(doc.lang)
@@ -86,9 +87,11 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         val note = player.noteWords; val pic = player.imageWords
         return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic < 2) image else "", afterNote, skips(), tidy, caption = pic == 0)
     }
+    /** Движок, который читает вместо голоса RuVoice. */
+    private val other get() = if (ours) null else EnglishProxy.reader(app, engine, aloud)
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */
     fun sound(): List<Any?> = chosen.let { c ->
-        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (ours) "" else EnglishProxy.reader(app, engine)?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
+        listOf(voice(), engine.bookStamp(player.tone), sr, Prefs.installTime(app), EnglishProxy.chosen(app, engine.enEngine)?.pkg, if (ours) "" else other?.pkg, if (c.chess == 0) null else c.chess == Signs.CHESS_ON) +
             if (c.pair > 0 || c.math > 0) listOf(c.pair, c.math) else emptyList()   // без выбора ключ прежний: готовый звук остается
     }
     /** Свой звук сносок абзаца [t]: абзацам без сносок и тем, чьи сноски звучат как книга, прежний ключ. */
@@ -105,10 +108,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
         val tone = player.tone.let { it.copy(sentenceMs = minOf(it.sentenceMs, PlayerPrefs.MAX_PAUSE), paragraphMs = minOf(it.paragraphMs, PlayerPrefs.MAX_PAUSE)) }
         try {
             SynthJob(app, null, pool, AudioClock().apply { lastAudioAt = System.currentTimeMillis() }).run(SynthRequest(text, null, null,
-                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr, tone = tone), sink, who = voice() to null)
+                100, 100, Process.myUid(), null, player = true, rateOverride = 1f, sampleRate = sr, tone = tone, aloud = aloud), sink, who = voice() to null)
         } catch (e: Throwable) { Log.e(SileroModels.TAG, failure("своя фраза", e)); return null }   // и нехватка памяти: из-за фразы процесс не падает
         if (sink.failed) return null
-        return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1) }.toList() +
+        return generateSequence { q.take() }.map { Chunk(it.pcm, it.speech, emptyList(), -1, say = it.say) }.toList() +
             Chunk(ShortArray(sr * tone.paragraphMs / 1000), false, emptyList(), -1)
     }
 
@@ -146,8 +149,9 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                     } else if (tts.text.isNotBlank()) {
                         // начало абзаца так, как оно звучало бы: дальше может идти середина реплики
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
-                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast, if (fast) player.pace else 1f)
-                        val e = speak(tts, before, voice(), first, sink)   // голос на каждый абзац: пак могли удалить посреди книги
+                        val say = aloud && engine.fgAloud && other != null   // сам он скажет сразу все, резать начало ему незачем
+                        val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast && !say, if (fast) player.pace else 1f)
+                        val e = speak(tts, before, voice(), first && !say, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return
                         if (sink.spoke) row = 0
@@ -203,7 +207,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
             clock.lastAudioAt = System.currentTimeMillis()   // задачи плеера lead_in не делают
             val e = try {
                 val st = j.run(SynthRequest(t.text, null, null, 100, 100, Process.myUid(), null,
-                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen, aside = aside(t), ours = ours, fg = fg), sink, who = voice to null)
+                    player = true, fastStart = fast, rateOverride = 1f, sampleRate = sr, before = before, strictVoice = strict, names = names, lists = lists, tone = player.tone, signs = chosen, aside = aside(t), ours = ours, fg = fg, aloud = aloud), sink, who = voice to null)
                 if (st != null) { stats.synthMs += st.synthMs; stats.audioMs += st.audioMs; if (st.enMissed) stats.enMissed++ }
                 if (!sink.failed) return null
                 when (sink.errorCode) {
@@ -213,7 +217,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                 }
             } catch (e: Throwable) { ((e as? ExecutionException)?.cause ?: e).also { Log.e(SileroModels.TAG, failure("задача синтеза", it)) } }
             // читает другой движок - модели голоса в памяти и нет
-            return if (e is Exception && !models.loaded && (ours || EnglishProxy.reader(app, engine) == null)) NoVoiceException(e) else e
+            return if (e is Exception && !models.loaded && other == null) NoVoiceException(e) else e
         }
 
         /** Дальше абзаца [para] не читаем: посчитанное доигрывается, [aloud] - и фраза об этом голосом, потом ошибка. */

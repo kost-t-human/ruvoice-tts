@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import android.util.Log
+import ru.kost.ruvoice.Aloud
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.Sink
 import java.util.concurrent.TimeUnit
@@ -11,9 +12,9 @@ import kotlin.concurrent.withLock
  * без слов (число: подсветки нет, а место известно), -1 у тишины. [paraEnd]: пауза после абзаца, [last]: конец книги
  * (пустой кусок), с [error] - обрыв: звук до него доигрывается. [skip]: пустой кусок на месте предложения, которое не вышло
  * прочитать. [para]: начало абзаца в книге; -1 не из книги. [part]: продолжение куска, отданного
- * частями. */
+ * частями. [say]: вместо звука здесь скажет сам движок, [pcm] - пустое место примерной длины. */
 class Chunk(val pcm: ShortArray, val speech: Boolean, val ranges: List<Triple<Int, Int, Int>>, val sourceStart: Int,
-            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null, val part: Boolean = false)
+            val paraEnd: Boolean = false, val last: Boolean = false, val para: Int = -1, val skip: Boolean = false, val error: Throwable? = null, val part: Boolean = false, val say: Aloud? = null)
 
 /** Место на ленте: кусок [i], в нем сэмпл [at]. */
 class Spot(val i: Int, val at: Int = 0)
@@ -155,9 +156,9 @@ object Tape {
         val a = c.pcm.copyOfRange(0, at); val b = c.pcm.copyOfRange(at, c.pcm.size)
         val n = minOf(sampleRate * FADE_MS / 1000, a.size, b.size)
         for (k in 0 until n) { b[k] = (b[k] * k / n).toShort(); a[a.size - 1 - k] = (a[a.size - 1 - k] * k / n).toShort() }
-        val (x, y) = c.ranges.partition { it.first < at }
-        return Chunk(a, c.speech, x, c.sourceStart, para = c.para) to
-            Chunk(b, c.speech, y.map { (t, s, e) -> Triple(t - at, s, e) }, y.firstOrNull()?.second ?: -1, para = c.para)
+        val (x, y) = c.ranges.partition { it.first < at }; val said = c.say?.split(at, c.pcm.size)
+        return Chunk(a, c.speech, x, c.sourceStart, para = c.para, say = said?.first) to
+            Chunk(b, c.speech, y.map { (t, s, e) -> Triple(t - at, s, e) }, y.firstOrNull()?.second ?: -1, para = c.para, say = said?.second)
     }
 }
 
@@ -195,13 +196,15 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
     override fun range(sample: Long, start: Int, end: Int) {
         words += Triple((sample - written).coerceAtLeast(0).toInt(), toBook(start), toBook(end))
     }
-    override fun audio(pcm: ShortArray): Boolean {
+    override fun aloud(say: Aloud, samples: Int): Boolean = put(ShortArray(samples), say)
+    override fun audio(pcm: ShortArray): Boolean = put(pcm, null)
+    private fun put(pcm: ShortArray, say: Aloud?): Boolean {
         if (delayFactor > 0f) Thread.sleep((pcm.size * 1000L / queue.sampleRate * delayFactor).toLong())
         val r = words.toList(); words.clear()
         written += pcm.size
         val start = if (at >= 0 && !part) at else r.firstOrNull()?.second ?: -1
         spoke = true; if (start >= 0) sounded = start
-        return queue.put(Chunk(pcm, true, r, start, para = para, part = part), by).also { part = true }
+        return queue.put(Chunk(pcm, true, r, start, para = para, part = part, say = say), by).also { part = true }
     }
     override fun silence(samples: Int): Boolean {
         written += samples

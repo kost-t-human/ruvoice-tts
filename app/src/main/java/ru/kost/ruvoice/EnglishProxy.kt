@@ -42,6 +42,9 @@ class EnglishProxy private constructor(private val context: Context, private val
     /** Английский голос движка; network — движку нужен интернет, installed — голос скачан. */
     data class VoiceInfo(val name: String, val locale: Locale, val network: Boolean, val installed: Boolean) {
         val offline get() = !network && installed
+        /** Движок своих голосов не перечислил, и система назвала "голосом" сам язык ("ru", "ru-RU"): на любой из них отвечает тот,
+         * что выбран в настройках движка. */
+        val made get() = name == locale.toLanguageTag() && locale in Locale.getAvailableLocales()
     }
 
     /** Сколько ждать движок: [init] — подключения клиента, [base] + [perChar] × длина — звука. [total] — звук
@@ -283,6 +286,60 @@ class EnglishProxy private constructor(private val context: Context, private val
         }
     }
 
+    /** Подключиться заранее, ничего не говоря. */
+    fun join(pkg: String, ms: Long) { held { client(pkg, ms, penalize = false) } }
+
+    /** Не раньше этого времени (elapsedRealtime) говорить снова: DmitryTTS доводит остановку до своего звука через четверть секунды, и она
+     * оборвала бы уже следующую фразу. */
+    private var hushedUntil = 0L
+
+    /** Движок [pkg] говорит [text] в динамик сам ([Prefs.fgAloud]); возвращаемся, когда договорил. [begun] - начал. false - прервал [stopped] или не
+     * вышло: тогда минуту его не просим ([failed]). */
+    fun aloud(text: String, pkg: String, voice: String, rate: Float, pitch: Float, limits: Timeouts, begun: () -> Unit, stopped: () -> Boolean): Boolean {
+        waiting.incrementAndGet()
+        try { while (!lock.tryLock(20, TimeUnit.MILLISECONDS)) if (stopped()) return false } finally { waiting.decrementAndGet() }
+        try {
+            val parts = Aloud.parts(text, rate); var i = 0
+            var told = false; val tell = { if (!told) { told = true; begun() } }
+            repeat(2) {   // связь оборвалась - с той же части еще раз
+                val t = client(pkg, limits.init, stopped) ?: return false
+                runCatching { applyVoice(t, voice) }; t.setSpeechRate(rate); t.setPitch(pitch)
+                while (i < parts.size) { if (tell(t, parts[i], rate, limits, tell, stopped) ?: break) i++ else return false }
+                if (i == parts.size) { brokenAt = 0; return true }
+                broke(pkg, false, true)
+            }
+            fail(pkg); return false
+        } catch (e: InterruptedException) { runCatching { tts?.stop() }; Thread.currentThread().interrupt(); return false
+        } catch (e: Exception) { Log.e(SileroModels.TAG, "$tag: сбой", e); shutdown(); fail(pkg); return false
+        } finally { pending = null; lock.unlock() }
+    }
+
+    /** Одна часть; null - связь оборвалась. */
+    private fun tell(t: TextToSpeech, text: String, rate: Float, limits: Timeouts, begun: () -> Unit, stopped: () -> Boolean): Boolean? {
+        fun now() = SystemClock.elapsedRealtime()
+        fun hush(): Boolean { runCatching { t.stop() }; hushedUntil = now() + HUSH_MS; return false }
+        while (now() < hushedUntil) { if (stopped()) return false; Thread.sleep(20) }
+        val req = Ask("ruvoice-${SystemClock.elapsedRealtimeNanos()}", null); pending = req
+        val from = now(); val limit = limits.base + (text.length * Aloud.SLOW_MS / rate).toLong()
+        // не FLUSH: свое прежнее уже договорил, а лишняя остановка дошла бы до него посреди этой фразы
+        if (t.speak(text, TextToSpeech.QUEUE_ADD, Bundle().apply { putString(MARK, "1") }, req.id) != TextToSpeech.SUCCESS) return null
+        var ask = from + 1000; var idle = 0
+        while (!req.done.await(20, TimeUnit.MILLISECONDS)) {
+            if (req.begun) begun()
+            if (stopped()) return hush()
+            if (now() > ask) {
+                ask = now() + 1000
+                if (t.isSpeaking) { honest = true; idle = 0 } else if (honest && ++idle > 1 && req.done.count > 0) return null
+            }
+            if (now() - from > limit) { SileroTtsService.note("$tag: движок $ttsPkg не договорил за $limit мс, $instead ${FAIL_PAUSE_MS / 1000} с"); fail(ttsPkg); shutdown(); return false }
+        }
+        if (!req.ok) { SileroTtsService.note("$tag: движок $ttsPkg вернул ошибку"); fail(ttsPkg); shutdown(); return false }
+        begun()
+        // ответил быстрее, чем такое можно сказать: конца фразы он не ждет, и следующая легла бы поверх. Ждем сами
+        if (now() - from < text.length * Aloud.FAST_MS / rate) { val until = from + (text.length * Aloud.CHAR_MS / rate).toLong(); while (now() < until) { if (stopped()) { shutdown(); return false }; Thread.sleep(20) } }
+        return true
+    }
+
     /** Прогрев при запуске сервиса, в фоне: холодный движок (Google TTS после перезапуска) подключается и грузит голос
      * секунды — срок чтеца на первой английской фразе он не проходил, и минуту английский читался по-русски.
      * Пришел запрос — прогрев ему уступает, подключение остается; не ответил — паузы после сбоя не ставим, фраза попробует сама. */
@@ -301,7 +358,9 @@ class EnglishProxy private constructor(private val context: Context, private val
     }
 
     /** Движок недавно не ответил, и его пока не ждем. Без замка: спрашивают, пока он читает. [sr] - спрашивает чтец. */
-    fun down(pkg: String, sr: Boolean) = pkg in mutes || pkg == failedPkg && SystemClock.elapsedRealtime() < if (sr) failedSrUntil else failedUntil
+    fun down(pkg: String, sr: Boolean) = pkg in mutes || failed(pkg, sr)
+    /** То же без оглядки на то, отдает ли он звук. */
+    fun failed(pkg: String, sr: Boolean = false) = pkg == failedPkg && SystemClock.elapsedRealtime() < if (sr) failedSrUntil else failedUntil
 
     /** null — забыть о сбое, для тестов. */
     @androidx.annotation.VisibleForTesting internal fun fail(pkg: String?, sr: Boolean = false) {
@@ -327,13 +386,14 @@ class EnglishProxy private constructor(private val context: Context, private val
         fun screenReader(ms: Int) = Timeouts(init = ms.toLong(), base = ms.toLong(), perChar = 20, total = true)
         /** После сбоя движка (не подключился, не ответил, ошибка) столько не ждём его вовсе. */
         const val FAIL_PAUSE_MS = 60_000L
+        private const val HUSH_MS = 400L
         /** Движки, которые звука не отдают ([mute]): одни на все клиенты процесса. */
         private val mutes: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
         /** А эти хоть раз отдали: пустой ответ у них случайный. */
         private val heard: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
         fun silent(pkg: String) = pkg in mutes
-        /** Его выбрали или проверяют заново. */
-        fun unmute(pkg: String) { mutes -= pkg }
+        /** Его выбрали или проверяют заново: и минуту после сбоя не ждем. */
+        fun unmute(pkg: String) { mutes -= pkg; synchronized(whole) { whole.values.toList() }.forEach { if (it.failedPkg == pkg) it.fail(null) } }
         /** Пометка запроса к другому движку. Пришла к нам самим - круг, читать не надо. */
         const val MARK = "ruvoice.other"
         const val SR_TIMEOUT_DEFAULT = 2_500
@@ -390,8 +450,9 @@ class EnglishProxy private constructor(private val context: Context, private val
             synchronized(whole) { whole.getOrPut("${lang.language} $player") { create(context, lang) } }
         /** Книгу закрыли: клиенты плеера больше не нужны. */
         fun releasePlayer(context: Context) { player(context).release(); releaseForeign(true) }
-        /** Движок, который читает весь текст вместо голоса RuVoice; null - переключатель выключен или движка нет. */
-        fun reader(context: Context, prefs: Prefs): Engine? = if (prefs.fgOn) chosen(context, prefs.fgEngine) else null
+        /** Движок, который читает весь текст вместо голоса RuVoice; null - переключатель выключен или движка нет. Тот, что играет звук сам
+         * ([Prefs.fgAloud]), читает только книгу плеера в динамик: о нем спрашивают с [aloud]. */
+        fun reader(context: Context, prefs: Prefs, aloud: Boolean = false): Engine? = if (prefs.fgOn && (aloud || !prefs.fgAloud)) chosen(context, prefs.fgEngine) else null
         /** Закрыть клиентов чужого движка: книги плеера или сервиса. */
         fun releaseForeign(player: Boolean) = synchronized(whole) { whole.filterKeys { it.endsWith(" $player") }.values.toList() }.forEach { it.release() }
 

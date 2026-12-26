@@ -94,7 +94,7 @@ class ChangesDialog(private val ctx: Context, private val kind: Dicts.Kind, priv
         val chapter = toc[i].start until (toc.getOrNull(i + 1)?.start ?: w.doc.length)
         val name = ReaderRules.chapterName(toc, i) { ctx.getString(R.string.reader_chapter_n, it) }
         val was = BookWhy(ctx, w.doc, w.edits, w.skips, w.voice, w.signs)
-        val lists = Prefs(ctx).let { it.tried(kind, list, was.lang, split = EnglishProxy.reader(ctx, it) != null, change) } ?: return Outcome(w, name, null, emptyList())
+        val lists = Prefs(ctx).let { it.tried(kind, list, was.lang, split = EnglishProxy.reader(ctx, it, true) != null, change) } ?: return Outcome(w, name, null, emptyList())
         val all = was.changes(BookWhy(ctx, w.doc, edits(w.edits), w.skips, w.voice, w.signs, lists), chapter, { p -> main.post { if (result == null && dialog.isShowing) found.text = ctx.getString(R.string.changes_counting, p) } }) { closed }
         return Outcome(w, name, lists, all.orEmpty())
     }

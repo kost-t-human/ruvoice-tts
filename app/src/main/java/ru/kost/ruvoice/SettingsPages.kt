@@ -248,6 +248,7 @@ class VoiceFragment : PageFragment(R.layout.fragment_voice) {
     // с системного экрана (onResume).
     override fun onResume() {
         super.onResume()
+        prefs.fgBack()
         val cr = requireContext().contentResolver
         fun read(key: String) = "%.2f".format(Locale.ROOT, Settings.Secure.getInt(cr, key, 100) / 100f)
         view?.findViewById<TextView>(R.id.sysValues)?.text =

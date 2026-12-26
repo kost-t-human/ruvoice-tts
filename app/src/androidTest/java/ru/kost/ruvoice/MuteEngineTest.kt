@@ -16,7 +16,12 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import ru.kost.ruvoice.player.PlayerPrefs
+import ru.kost.ruvoice.player.SpeechListener
+import ru.kost.ruvoice.player.SpeechLoop
+import ru.kost.ruvoice.reader.SoundTrial
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Чужой движок играет звук сам и нам его не отдает ([MuteTts]): "запели оба", и пауза на него не действовала. */
 class MuteEngineTest {
@@ -50,7 +55,88 @@ class MuteEngineTest {
         assertNull(ask("Он закрыл дверь.")); assertFalse(EnglishProxy.silent(pkg)); assertTrue(p.down(pkg, false)); quiet()
     }
 
-    /** Выбрали такой движок: сказано почему нельзя, и переключатель выключен. */
+    private class Rec : SpeechListener {
+        val sentences = CopyOnWriteArrayList<Int>(); val words = CopyOnWriteArrayList<IntRange>(); @Volatile var ends = 0; @Volatile var error: Throwable? = null
+        override fun onWord(bookStart: Int, bookEnd: Int) { words += bookStart..bookEnd }
+        override fun onSentence(bookStart: Int, bookEnd: Int) { sentences += bookStart }
+        override fun onProgress(chars: Int, audioMs: Long) {}
+        override fun onEnd() { ends++ }
+        override fun onError(e: Throwable) { error = e }
+    }
+    private fun until(what: String, ms: Long = 30_000, ok: () -> Boolean) { val t = SystemClock.elapsedRealtime(); while (!ok()) { if (SystemClock.elapsedRealtime() - t > ms) fail("$what; сказано ${said()}"); SystemClock.sleep(20) } }
+    private fun said() = state("speaks").getStringArray("said")!!.drop(mark).map { it.replace("\u0301", "") }
+    private var mark = 0
+    private fun aloud(text: String, rec: Rec, run: (SpeechLoop) -> Unit) {
+        prefs.fgEngine = pkg; prefs.fgOn = true; prefs.fgAloud = true; prefs.fgStress = Prefs.FG_ACUTE; mark = state("speaks").getStringArray("said")!!.size
+        val l = SpeechLoop(ctx, SoundTrial.one(text, "ru"), PlayerPrefs(ctx), { emptyList() }, rec).apply { volume = 0f }
+        try { run(l) } finally { l.stop() }
+    }
+    private val book = "Он закрыл дверь и медленно пошёл к реке. Там его давно ждали. Никто не сказал ни слова."
+
+    /** Книга по предложению: следующее - когда договорил прежнее, место в книге идет за ним, слова не подсвечены. */
+    @Test fun readsBookAloud() {
+        val rec = Rec()
+        aloud(book, rec) { l ->
+            l.play(0); until("конец книги") { rec.ends > 0 }
+            assertEquals(listOf("Он закрыл дверь и медленно пошёл к реке.", "Там его давно ждали.", "Никто не сказал ни слова."), said())
+            assertEquals(listOf(0, book.indexOf("Там"), book.indexOf("Никто")), rec.sentences.toList()); assertNull(rec.error)
+            assertTrue("${rec.words}", rec.words.all { it.first == it.last }); assertTrue(l.stats.firstAudioMs > 0)
+        }
+    }
+
+    /** Пауза его останавливает, дальше - то же предложение с начала; таймер дает договорить. */
+    @Test fun pauseAndTimerAloud() {
+        val rec = Rec()
+        aloud(book, rec) { l ->
+            l.play(0); until("второе") { said().size == 2 }; SystemClock.sleep(100)
+            assertEquals(book.indexOf("Там"), l.pause()); until("замолчал", 1000) { !state("speaks").getBoolean("playing") }
+            SystemClock.sleep(500); assertEquals("на паузе молчит", "stop", said().last()); val n = said().size
+            assertTrue(l.resume()); until("снова второе") { said().size > n }; assertEquals("Там его давно ждали.", said()[n])
+            l.stopAtSentenceEnd(); until("таймер") { rec.ends == 1 }; SystemClock.sleep(500)
+            assertEquals("договорил и встал", n + 1, said().size); assertTrue(l.waiting)
+            assertTrue(l.resume()); until("конец") { rec.ends == 2 }; assertEquals("Никто не сказал ни слова.", said().last())
+        }
+    }
+
+    /** Переход на ходу: прежнее обрывается, новое начинается один раз. */
+    @Test fun seekAloud() {
+        val rec = Rec()
+        aloud(book, rec) { l ->
+            l.play(0); until("первое") { said().size == 1 }
+            l.seekTo(book.indexOf("Никто")); until("конец") { rec.ends > 0 }
+            assertEquals(listOf("stop", "Никто не сказал ни слова."), said().drop(1))
+        }
+    }
+
+    /** Ответил ошибкой: книга не встает, дальше читает голос RuVoice. */
+    @Test fun failingAloudFallsBack() {
+        val rec = Rec()
+        aloud("Там его ждали. Все молчали.", rec) { l ->
+            state("fails"); l.play(0)
+            val t = SystemClock.elapsedRealtime(); while (rec.ends == 0) { if (SystemClock.elapsedRealtime() - t > 60_000) fail("не дочитано ${rec.error}"); SystemClock.sleep(50) }
+            assertNull(rec.error); assertTrue(l.stats.audioMs > 0); assertTrue("слова голоса RuVoice видны", rec.words.any { it.last > it.first })
+        }
+    }
+
+    /** Знак ударения ему ставят так же, а "только в омографах" - только в них. */
+    @Test fun marksOnlyHomographs() {
+        for (only in listOf(false, true)) {
+            prefs.fgHomo = only; val rec = Rec()
+            aloud("На двери висел старый замок.", rec) { l ->
+                l.play(0); until("конец") { rec.ends > 0 }
+                val raw = state("speaks").getStringArray("said")!!.last()
+                assertTrue(raw, "замо\u0301к" in raw); assertEquals(raw, !only, "висе\u0301л" in raw)
+            }
+        }
+    }
+
+    /** Остальным - другим приложениям, экранному чтецу, записи - он не читает, голос RuVoice. */
+    @Test fun onlyBookPlayer() {
+        prefs.fgEngine = pkg; prefs.fgOn = true; prefs.fgAloud = true
+        assertNull(EnglishProxy.reader(ctx, prefs)); assertEquals(pkg, EnglishProxy.reader(ctx, prefs, aloud = true)?.pkg)
+    }
+
+    /** Выбрали такой движок: сказано, что он за птица, переключатель выключен, пока не согласились читать им так. */
     @Test fun choosingIt() {
         live.edit().apply { live.all.keys.filter { it.startsWith("fg_") }.forEach(::remove) }.commit()
         ActivityScenario.launch(SettingsActivity::class.java).use {
@@ -59,7 +145,16 @@ class MuteEngineTest {
             onView(withText(R.string.fe_enable)).inRoot(isDialog()).perform(click())
             val t = SystemClock.elapsedRealtime()
             while (runCatching { onView(withText(R.string.fe_silent)).inRoot(isDialog()).check(matches(isDisplayed())) }.isFailure) { if (SystemClock.elapsedRealtime() - t > 15_000) fail("нет объяснения"); SystemClock.sleep(100) }
-            assertFalse(prefs.fgOn); onView(withText(R.string.close)).inRoot(isDialog()).perform(click()); quiet()
+            assertFalse(prefs.fgOn); quiet()
+            onView(withText(R.string.fe_enable)).inRoot(isDialog()).perform(click())
+            assertTrue(prefs.fgOn); assertTrue(prefs.fgAloud); assertFalse(EnglishProxy.silent(pkg))
+            onView(allOf(isClickable(), hasDescendant(withText(R.string.fe_aloud)))).perform(scrollTo()).check(matches(isDisplayed()))
+            // голосов он не называет, а "Русский, голос ru" от системы ничего бы не поменял
+            prefs.fgVoice = "ru"
+            onView(allOf(isClickable(), hasDescendant(withText(R.string.fe_voice)))).perform(scrollTo(), click())
+            val v = SystemClock.elapsedRealtime()
+            while (runCatching { onView(withText(R.string.fe_own_settings)).inRoot(isDialog()).check(matches(isDisplayed())) }.isFailure) { if (SystemClock.elapsedRealtime() - v > 15_000) fail("не послали в настройки движка"); SystemClock.sleep(100) }
+            assertEquals("", prefs.fgVoice)
         }
     }
 }

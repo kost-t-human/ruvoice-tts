@@ -12,15 +12,25 @@ public class MuteTts extends TextToSpeechService {
     static public volatile boolean playing = false;
     /** Ответить ошибкой, а не "готово". */
     static public volatile boolean fails = false;
+    /** Говорит как DmitryTTS: по 20 мс на знак, "готово" в конце фразы, слушается остановки. */
+    static public volatile boolean speaks = false;
+    static public final java.util.List<String> said = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+    private volatile boolean stopped = false;
 
     @Override protected int onIsLanguageAvailable(String lang, String country, String variant) { return "rus".equals(lang) || "ru".equals(lang) ? TextToSpeech.LANG_AVAILABLE : TextToSpeech.LANG_NOT_SUPPORTED; }
     @Override protected String[] onGetLanguage() { return new String[]{"rus", "RUS", ""}; }
     @Override protected int onLoadLanguage(String lang, String country, String variant) { return onIsLanguageAvailable(lang, country, variant); }
-    @Override protected void onStop() {}
+    @Override protected void onStop() { stopped = true; }
     @Override protected void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
         asked++; playing = true;
         if (fails) { callback.error(); return; }
+        String text = request.getCharSequenceText().toString(); said.add(text); stopped = false;
         callback.start(24000, android.media.AudioFormat.ENCODING_PCM_16BIT, 1);
+        if (speaks) {
+            long until = android.os.SystemClock.elapsedRealtime() + text.length() * 20L;
+            while (!stopped && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(5);
+            playing = false; if (stopped) said.add("stop");
+        }
         callback.done();
     }
     @Override public void onDestroy() { playing = false; super.onDestroy(); }
