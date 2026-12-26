@@ -823,7 +823,7 @@ class ReaderActivityTest : BookScreen() {
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         fun check() {
             val (n, all) = main { pv.book!!.number(pv.page!!)!! }; val p = page!!.endOffset * 100 / doc.length
-            assertEquals("$p % · $n / $all", text(R.id.pageNumber).replace('\u00a0', ' '))
+            assertEquals("${str(R.string.books_percent, p)} · $n / $all".replace('\u00a0', ' '), text(R.id.pageNumber).replace('\u00a0', ' '))
             assertEquals(ctx.resources.getQuantityString(R.plurals.reader_percents, p, p) + ", " + str(R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase() }, said(R.id.pageNumber))
         }
         waitFor("точное") { '≈' !in text(R.id.pageNumber) }

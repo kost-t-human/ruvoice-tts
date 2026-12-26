@@ -445,7 +445,7 @@ class RecordDialogTest : BookScreen() {
                 ins.setInTouchMode(false)
                 main { a.record() }; Thread.sleep(1200)
                 val scroll = main { generateSequence(v<View>(R.id.what).parent) { it.parent }.first { it is ScrollView } as ScrollView }
-                main { assertEquals("$at с начала", 0, scroll.scrollY) }
+                main { assertEquals("$at с начала", 0, scroll.scrollY); assertTrue("$at фокус ${d.currentFocus}", d.currentFocus?.parent === v<View>(R.id.what)) }
                 ins.setInTouchMode(true)
                 fun place() = main { d.window!!.decorView.let { w -> IntArray(2).also(w::getLocationOnScreen).toList() + w.height } }
                 fun whole(w: View) = main { android.graphics.Rect().let { w.getGlobalVisibleRect(it) && it.height() == w.height } }

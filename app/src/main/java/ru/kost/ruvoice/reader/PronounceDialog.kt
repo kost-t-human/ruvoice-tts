@@ -46,6 +46,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.dictLabel
+import ru.kost.ruvoice.focusFirst
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.ParaEdit
 import ru.kost.ruvoice.player.PlayerService
@@ -185,7 +186,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         now()
         // первое касание должно звучать сразу: списки могли измениться, а модель - выгрузиться по простою
         trial.reader(one(p.word)).preload()
-        phrase.requestFocus()   // без касаний система отдала бы фокус "Прослушать", и низкое окно открылось бы с середины
+        phrase.focusFirst()
         keep()
     }
 

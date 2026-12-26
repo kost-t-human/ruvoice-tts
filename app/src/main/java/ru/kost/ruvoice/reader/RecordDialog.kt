@@ -18,6 +18,7 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.Voices
 import ru.kost.ruvoice.asButton
+import ru.kost.ruvoice.focusFirst
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.BookRecorder
@@ -84,7 +85,7 @@ class RecordDialog(private val ctx: Context, private val doc: BookDoc, place: In
             .setPositiveButton(R.string.rec_start) { _, _ -> go = true; keep(); record(chapter(), split(), speed()) }.setNegativeButton(R.string.cancel, null)
             .setOnDismissListener { list?.dismiss(); if (!go) onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
-        what.requestFocus()   // без касаний система отдала бы фокус кнопке, и низкое окно открылось бы не с начала
+        what.focusFirst()
     }
 
     private fun chapter(): Int? = if (what.checkedRadioButtonId == R.id.wholeBook) null else doc.toc.indexOfFirst { it === chapters[chosen] }

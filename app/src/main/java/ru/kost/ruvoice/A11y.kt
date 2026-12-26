@@ -197,6 +197,13 @@ fun Activity.ctrlF(keyCode: Int, event: KeyEvent): Boolean {
     return true
 }
 
+/** Первый фокус окна для клавиатуры: без него система отдала бы фокус кнопке, и низкое окно открылось бы с середины. На новых
+ * Android окно при показе еще считает себя в режиме касаний, просьба о фокусе не проходит, и место берется из умолчания. */
+fun View.focusFirst() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) isFocusedByDefault = true
+    requestFocus()
+}
+
 private val SEARCH_IDS = setOf(R.id.rulesFilter, R.id.filter)
 
 /** Выпадающий список (поле без ввода) с физической клавиатуры: Enter, пробел или Alt+↓ открывают, как
