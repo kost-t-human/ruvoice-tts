@@ -7,6 +7,7 @@ import android.text.Spannable
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.LeadingMarginSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
@@ -57,14 +58,20 @@ object TableRows {
 
     private fun table(rows: List<Spannable>, paint: TextPaint, avail: Float) {
         for (t in rows) t.getSpans(0, t.length, LeadingMarginSpan::class.java).forEach(t::removeSpan)   // красной строки у ряда нет, и в ширину ячейки она бы вошла
-        val em = paint.textSize; val seps = rows.map { sepRe.findAll(it).toList() }
-        val cells = rows.mapIndexed { i, t ->
+        val seps = rows.map { sepRe.findAll(it).toList() }
+        fun measure() = rows.mapIndexed { i, t ->
             var col = 0; var from = 0; val out = ArrayList<Cell>()
             for (m in seps[i]) { if (m.range.first > from) out += Cell(col, ceil(Layout.getDesiredWidth(t, from, m.range.first, paint))); col += m.value.count { it == '\t' }; from = m.range.last + 1 }
             if (from < t.length) out += Cell(col, ceil(Layout.getDesiredWidth(t, from, t.length, paint)))
             out.ifEmpty { listOf(Cell(0, 0f)) }
         }
-        val c = columns(cells, avail, 0.5f * em, 3 * em, 0.3f * avail)
+        fun fit(cells: List<List<Cell>>, em: Float) = columns(cells, avail, 0.5f * em, 3 * em, 0.3f * avail)
+        // чуть не влезла - таблица мельче, но не больше чем на пятую часть и только если столбцами встанет больше рядов
+        val full = measure()
+        val small = SIZES.maxBy { k -> fit(full.map { r -> r.map { Cell(it.col, it.w * k) } }, paint.textSize * k).fits.count { it } }   // поровну - крупнее
+        val em = paint.textSize * small; var cells = full
+        if (small < 1) { for (t in rows) t.setSpan(RelativeSizeSpan(small), 0, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); cells = measure() }
+        val c = fit(cells, em)
         for ((i, t) in rows.withIndex()) {
             val row = cells[i]; var k = 0
             for (m in seps[i]) {
@@ -75,7 +82,7 @@ object TableRows {
             t.setSpan(LeadingMarginSpan.Standard(0, if (c.fits[i]) c.x[row.last().col].toInt() else em.toInt()), 0, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
-    private const val BLOCK = 200
+    private const val BLOCK = 200; private val SIZES = listOf(1f, 0.9f, 0.8f)
 
     /** Пустое место шириной [w]; [bar] - с чертой посередине. */
     private class Gap(private val w: Float, private val bar: Boolean = false) : ReplacementSpan() {
