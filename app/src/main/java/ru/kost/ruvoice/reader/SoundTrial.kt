@@ -126,9 +126,9 @@ class SoundTrial(private val ctx: Context, private val pause: () -> Boolean, pri
         /** Сколько раз звук забирали у проб; главный поток. Окно под тем, где звучало, узнает об этом только отсюда. */
         private var taken = 0
 
-        /** Чем звучат образцы в настройках. Громкость та же, что у музыки, а плеер, который ждет на паузе, не примет их за чужую музыку и не
-         * закроется. До Android 8 такого вида звука нет, но и о чужой музыке система там не говорит. */
-        val SAMPLE: AudioAttributes = AudioAttributes.Builder().setUsage(if (Build.VERSION.SDK_INT < 26) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_ASSISTANT)
+        /** Чем звучат образцы в настройках и словарях. Вид "игра": громкость та же, что у музыки, а плеер, который ждет на паузе, не примет
+         * их за чужую музыку и не закроется. У "помощника" громкость своя, и образец было еле слышно (форум 26.12.2026). */
+        val SAMPLE: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
         /** Книга из одного абзаца [text]. */

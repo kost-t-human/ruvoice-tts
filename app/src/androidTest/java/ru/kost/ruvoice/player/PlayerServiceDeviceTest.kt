@@ -1351,6 +1351,7 @@ class PlayerServiceDeviceTest {
         PlayerPrefs(ctx).otherCloses = true
         open(); playTo(); unwatch!!()
         onMain { controller.pause() }; Thread.sleep(3500); assertEquals("своя дорожка не в счет", Player.STATE_READY, onMain { controller.playbackState })
+        assertEquals("громкость образца - громкость музыки", AudioManager.STREAM_MUSIC, ru.kost.ruvoice.reader.SoundTrial.SAMPLE.volumeControlStream)
         val ready = java.util.concurrent.CountDownLatch(1); val done = java.util.concurrent.CountDownLatch(1); val from = SystemClock.elapsedRealtime()
         val sample = android.speech.tts.TextToSpeech(ctx, { ready.countDown() }, ctx.packageName).apply { setAudioAttributes(ru.kost.ruvoice.reader.SoundTrial.SAMPLE) }
         try {

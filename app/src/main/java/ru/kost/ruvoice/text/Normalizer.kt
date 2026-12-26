@@ -697,7 +697,7 @@ object Normalizer {
     // Точка следом — не помеха, если за ней не цифра, а месяц двумя цифрами: «Отпуск 12.05 – 26.05.», «Срок до 1.09.» —
     // точка предложения (было «двадцать шесть целых пять сотых»); «1.10.2» — по-прежнему не дата.
     // Буква через дефис следом — тоже дробь: «12.9-дюймовый».
-    private val dateNoYearRe = Regex("""(?<![\d.:])(?<![A-Za-z×*+=÷^−] ?)(\d{1,2})\.(\d{1,2})(?!\d|\.\d|-\p{L})""")
+    private val dateNoYearRe = Regex("""(?<![\d.:])(?<!\p{L}-)(?<![A-Za-z×*+=÷^−$€₽£] ?)(\d{1,2})\.(\d{1,2})(?!\d|\.\d|-\p{L})""")
     // Месяц одной цифрой — чаще дробь, версия или статья («экран 10.1 дюйма», «версия 10.2 вышла», «часть 1 статьи 20.3
     // КоАП»): дата только после предлога даты («отпуск с 12.5 по 20.5») или у края диапазона («12.5-20.5»), и если следом
     // не то, что меряют («до 10.5 раза», «степень сжатия до 10.5:1», «на 12.5 больше»).
@@ -840,6 +840,7 @@ object Normalizer {
         Case.NOM to listOf(Triple("час", "часа", "часов"), Triple("минута", "минуты", "минут"), Triple("секунда", "секунды", "секунд")),
         Case.GEN to listOf(Triple("часа", "часов", "часов"), Triple("минуты", "минут", "минут"), Triple("секунды", "секунд", "секунд")),
         Case.DAT to listOf(Triple("часу", "часам", "часам"), Triple("минуте", "минутам", "минутам"), Triple("секунде", "секундам", "секундам")),
+        Case.INS to listOf(Triple("часом", "часами", "часами"), Triple("минутой", "минутами", "минутами"), Triple("секундой", "секундами", "секундами")),
     )
     private fun timeUnit(n: Int, case: Case, idx: Int) =
         Declension.cardinal(n.toLong(), case, feminine = idx > 0) + " " + plural(n.toLong(), timeNouns.getValue(case)[idx])
@@ -873,7 +874,40 @@ object Normalizer {
             if (m1 != "00" && m2 != "00" || numberUnitAhead(text.substring(m.range.last + 1)) || perPieceRe.containsMatchIn(text.substring(m.range.last + 1)) ||
                 measureBehindRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 50), m.range.first))) m.value else "$h1:$m1$dash$h2:$m2"
         }
-        return timeDotStartRe.replace(s) { m -> if (numberUnitAhead(s.substring(m.range.last + 1))) m.value else m.value.replace('.', ':') }
+        return clockDots(timeDotStartRe.replace(s) { m -> if (numberUnitAhead(s.substring(m.range.last + 1))) m.value else m.value.replace('.', ':') })
+    }
+
+    // «Часы показывали 7.30», «время 18.30», «10.02 утра», «16.00 по московскому времени»: часы через точку только там, где о
+    // времени прямо сказано рядом. По виду числа не судим: «7.30» в книге скорее дробь, «10.05» - дата (решение
+    // пользователя 26.12.2026). До dates().
+    private val clockDotRe by lazy { Regex("""(?<![\d.,:\p{L}])(?<![$€₽£×*=+−^<>] ?)(?<!\p{L}-)(?<!\d\s?[-–—]\s?)([01]?\d|2[0-4])\.([0-5]\d)(?!\d|[.,:]\d|\s?[%‰°×]|\s?[хx]\s?\d|-\p{L}|\s?[-–—]\s?\d)""") }
+    // часы, циферблат, будильник или время прямо перед числом: «на часах было», «взглянул на часы: почти», «время: »
+    private val clockWordRe by lazy { Regex("""(?<!\p{L})(?:(?:час(?:ы|ах)|циферблат[еа]?|будильник[еа]?|стрелки)(?!\p{L})[^.!?…;\n\d]{0,25}?(?:(?<!\p{L})(?:показыва(?:ли?|ют|ет)|показал[аи]?|был[оа]|на|ровно|почти|около|уже|пробили)|:)|(?:московское |местное |точное )?время(?: был[оа]| уже| ровно)?:?)\s$""", RegexOption.IGNORE_CASE) }
+    // «совещание назначено на 11.45», «встречу на 20.30», «не позже 10.00»: без часов рядом это может быть и дата, ее не трогаем
+    private val clockSetRe by lazy { Regex("""(?<!\p{L})(?:(?:назначен|намечен|встреч|совещани|заседани)\p{L}*\s(?:[а-яё]+\s){0,2}на|не (?:позже|позднее|раньше|ранее))\s$""", RegexOption.IGNORE_CASE) }
+    private val clockAheadRe by lazy { Regex("""^\s+(?:(?:(?:сегодняшн|вчерашн|завтрашн)его\s+)?(?:утра|вечера|ночи|дня(?=\s*(?:[.,;:!?…)»"]|$)))|часов|(?:местного|московского)\s+времени|по\s+(?:\p{L}+скому|местному)\s+времени|по\s+гринвичу)(?!\p{L})""", RegexOption.IGNORE_CASE) }
+    // «19 июня, Вьетнам, Ханой, 6.00» - вся строка из даты, места и времени
+    private val dateLineRe by lazy { Regex("""(?<=^|\n)(\d{1,2}\s+(?:$monthGenAlt)(?:\s+\d{4}(?:\s+года|\s?г\.)?)?(?:,[^.!?…\n\d]{1,45})?,\s)([01]?\d|2[0-3])\.(00|1[3-9]|[2-5]\d)(?=\.?\s*(?:\n|$)|,\s\p{Lu})""", RegexOption.IGNORE_CASE) }
+    private val clockSpanRe by lazy { Regex("""((?<!\p{L})(?:с|от)\s+)([01]?\d|2[0-3])\.([0-5]\d)(\s+до\s+)([01]?\d|2[0-4])\.([0-5]\d)(?!\d|[.,:]\d|\s?%)""", RegexOption.IGNORE_CASE) }
+    private val raceRe by lazy { Regex("""(?<!\p{L})(?:лучш|рекорд|результат|показал\p{L}? врем|финиш|забег|заплыв|дистанци)""", RegexOption.IGNORE_CASE) }   // «лучшее время 9.58» - секунды
+    private fun clockDots(text: String): String {
+        if (!text.contains('.')) return text
+        fun unit(rest: String) = moneyOrUnitAheadRe.containsMatchIn(rest) && !prepNotUnitAheadRe.containsMatchIn(rest) || scaleAheadRe.containsMatchIn(rest)
+        var s = dateLineRe.replace(text) { m -> m.groupValues[1] + m.groupValues[2] + ":" + m.groupValues[3] }
+        // «с 23.00 до 24.00»: оба края с нулем минут, остальное решают прежние правила
+        s = clockSpanRe.replace(s) { m -> val g = m.groupValues
+            if (g[3] == "00" && g[6] == "00" && !numberUnitAhead(s.substring(m.range.last + 1))) "${g[1]}${g[2]}:00${g[4]}${g[5]}:00" else m.value }
+        return clockDotRe.replace(s) { m ->
+            val (h, mm) = m.destructured
+            val before = s.substring(maxOf(0, m.range.first - 70), m.range.first); val after = s.substring(m.range.last + 1)
+            val clock = when {
+                clockAheadRe.containsMatchIn(after) -> true
+                unit(after) || countedNounAhead(after) && mm != "00" -> false
+                clockWordRe.containsMatchIn(before) -> !raceRe.containsMatchIn(before)
+                else -> mm.toInt() !in 1..12 && clockSetRe.containsMatchIn(before)
+            }
+            if (clock) "$h:$mm" else m.value
+        }
     }
     private fun timeDots(text: String) = timeDotPrepRe.replace(timeDotRe.replace(text, "$1:$2")) { m ->
         val rest = text.substring(m.range.last + 1)
@@ -883,15 +917,20 @@ object Normalizer {
     }
     private val timeGenRe = Regex("""(?<!\p{L})(?:от|раньше|ранее|позже|позднее)\s+$""", RegexOption.IGNORE_CASE)
     // always — «чч:мм» всегда время (правило pair_time), и без слова рядом
-    private fun times(text: String, always: Boolean): String { val t = timeDots(text); return timeRe.replace(t) { m ->
+    private val clockHoursRe by lazy { Regex("""(?<=(?<![\d:])\d{1,2}:[0-5]\d)\s+час(?:ов|а)(?!\p{L})""", RegexOption.IGNORE_CASE) }   // «в 23.00 часов»
+    private val betweenRe = Regex("""(?<!\p{L})между\s+(?:\d{1,2}:\d{2}\s+и\s+)?$""", RegexOption.IGNORE_CASE)
+    private fun times(text: String, always: Boolean): String { val t = clockHoursRe.replace(timeDots(text), ""); return timeRe.replace(t) { m ->
         val (prep, h, mi, sec, frac, after) = m.destructured
         val hour = h.toInt(); val minute = mi.toInt()
         // «24:00» — полночь, «24:15» — уже не время
         if (hour !in 0..23 && !(hour == 24 && minute == 0) || minute !in 0..59) return@replace m.value
         val second = sec.toIntOrNull()
         if (sec.isNotEmpty() && (second == null || second !in 0..59)) return@replace m.value
-        val hasTrigger = always || prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty()
-        val case = timePrepCase[prep.lowercase()] ?: if (always && timeGenRe.containsMatchIn(t.substring(maxOf(0, m.range.first - 10), m.range.first))) Case.GEN else Case.NOM
+        val behind = t.substring(maxOf(0, m.range.first - 20), m.range.first)
+        // «между 11:00 и 11:30» - творительный, «не позже 10:00» - родительный
+        val behindCase = if (prep.isNotEmpty()) null else if (betweenRe.containsMatchIn(behind)) Case.INS else if (timeGenRe.containsMatchIn(behind)) Case.GEN else null
+        val hasTrigger = always || prep.isNotEmpty() || after.isNotEmpty() || sec.isNotEmpty() || behindCase != null
+        val case = timePrepCase[prep.lowercase()] ?: behindCase ?: Case.NOM
         val sb = StringBuilder()
         if (prep.isNotEmpty()) sb.append(prep).append(' ')
         if (hasTrigger) {
@@ -2021,6 +2060,12 @@ object Normalizer {
         // разряд следом — количество, не номер: «в обеих частях 1.5 тыс. страниц», «1.5 тысячи страниц» — «полторы тысячи»
         """(?<=(?<![\p{L}\d])$sectionLabel\.?\s{0,2})(\d+)((?:\.\d+)+)(?!\.?\d|[.,]\d|\s*$SCALE_AHEAD)([А-ЯЁA-Z](?![\p{L}\d]))?""", RegexOption.IGNORE_CASE)
     private val sectionLineRe = Regex("""(?<=^|\n|[.!?…]\s)(\d{1,2})\.(\d{1,2})\.(?=\s+[А-ЯЁ])""")
+    // Оглавление без точки или без пробела: «2.1 Заяц бежит из капкана», «1.8.Как он отреагирует»
+    private val titleLineRe by lazy { Regex("""(?<=^|\n)([1-9]\d?)\.(\d{1,2})(?:(?=\s[А-ЯЁ])|\.(?=[А-ЯЁ]\p{L}))""") }
+    // «Гвен 2.0», «версии 2.0» - «два ноль»
+    private val versionZeroRe by lazy { Regex("""(?<!\p{L})([Вв]ерси\p{L}{1,2}|\p{Lu}\p{L}{1,20})([»"]?\s)([1-9]\d?)\.0(?!\d|\p{L}|[.,]\d|\s?%)""") }
+    // «калибра 7.62», «патрон 7,62х39» - «семь шестьдесят два»
+    private val calibreRe by lazy { Regex("""(?<=(?<!\p{L})(?:калибр|патрон|ствол|пул)\p{L}{0,3}[\s:]{1,2})([5-7])[.,](45|56|62|65|92|35)(?!\d|[.,]\d)|(?<![\d.,])([5-7])[.,](45|56|62|65|92|35)(?=\s?[хx×]\s?\d)""", RegexOption.IGNORE_CASE) }
     // Точка номера — меткой SEC_DOT, словом её делает sectionNumbers() (после «п.» → «пункт», «№» → «номер»: им нужна
     // цифра следом). Буква на конце («1.5А») — сразу названием, иначе units() прочтёт амперы.
     // «100 т. чел.» — тысяч человек (не тонн); «20 н.с.» — по новому стилю; «было —2° Ц» — тире у числа перед градусом —
@@ -2055,7 +2100,16 @@ object Normalizer {
         // цепочка «1.2 – 1.4 и 1.6»: каждый проход метит следующий номер
         while (true) s = sectionCommaRe.replace(sectionNextRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3].replace('.', SEC_DOT) }) { m -> m.groupValues[1] + m.groupValues[2] + ", " + m.groupValues[1] + SEC_DOT + m.groupValues[3] }
             .takeIf { it != s } ?: break
-        return sectionLineRe.replace(s) { m -> "${m.groupValues[1]}$SEC_DOT${m.groupValues[2]}." }
+        // раздела с номером «9.00» не бывает: «9.00. Завтрак»
+        s = sectionLineRe.replace(s) { m -> val (h, mm) = m.destructured; if (mm == "00" && h.toInt() <= 24) "$h:$mm." else "$h$SEC_DOT$mm." }
+        s = titleLineRe.replace(s) { m -> val (a, b) = m.destructured; val after = s.substring(m.range.last + 1)
+            // «12.10 Приезжает миссис» - дата, «12.45 Кооператив» - может быть и время, «1.5 Тонны» - дробь
+            if (b.length > 1 || numberUnitAhead(after)) m.value else "$a$SEC_DOT$b" + if (m.value.endsWith('.')) ". " else "" }
+        s = versionZeroRe.replace(s) { m ->
+            // слово с заглавной - имя, если стоит посреди фразы: «Коэффициент 2.0» - дробь
+            val w = m.groupValues[1]; val from = m.range.first; val name = w.startsWith("верси", true) || from > 1 && s[from - 1] == ' ' && (s[from - 2].isLowerCase() || s[from - 2] == ',') || w.lowercase().let { morph?.tags(it) == null && morph != null }
+            if (!name || numberUnitAhead(s.substring(m.range.last + 1))) m.value else w + m.groupValues[2] + cardinal(m.groupValues[3].toLong()) + " ноль" }
+        return calibreRe.replace(s) { m -> cardinal(m.groupValues[1].ifEmpty { m.groupValues[3] }.toLong()) + " " + m.groupValues[2].ifEmpty { m.groupValues[4] } }
     }
     private const val SEC_DOT = '\uE001'
     private val secDotRe = Regex("""\d+(?:\uE001\d+)+""")
