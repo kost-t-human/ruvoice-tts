@@ -226,7 +226,7 @@ class RulesOffTest {
         assertEquals("оо...", stress.stretchShort("о..."))
         assertEquals("– +ии…", stress.stretchShort("– +и…"))
         assertEquals("+аа?", stress.stretchShort("+а?"))
-        for (s in listOf("д+а", "н+у д+а.", "м+оя.", "н+ет.", "+я.", "стр+о.", "– д+а, к+онечно.", "– д+а. +я пойд+у.", "+я...", "+е?", "о, д+а.", "и т+ак.", "+и.", "– +а."))
+        for (s in listOf("д+а", "н+у д+а.", "м+оя.", "н+ет.", "+я.", "стр+о.", "– д+а, к+онечно.", "– д+а. +я пойд+у.", "дв+а.", "дв+е.", "тр+и.", "ст+о.", "– Дв+а!", "+я...", "+е?", "о, д+а.", "и т+ак.", "+и.", "– +а."))
             assertEquals(s, stress.stretchShort(s))
         assertEquals("– д+а.", Stress(d, firstVowel, rules = off("short_word")).stretchShort("– д+а."))
     }

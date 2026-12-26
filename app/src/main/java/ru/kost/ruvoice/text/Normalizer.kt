@@ -2217,13 +2217,14 @@ object Normalizer {
     private val moneyCentsPrefixRe = Regex("""(?:(?<![\p{L}])($moneyPrepAlt)\s+)?(?<![\d.,])([$€£])(\d+)[.,](\d{2})(?![\d.,]\d)""", RegexOption.IGNORE_CASE)
     private val rubKopRe = Regex(
         """(?:(?<![\p{L}])($moneyPrepAlt)\s+)?(?<![\d.,])(\d+)\s?(?:р\.|руб\.)\s*(\d{1,2})\s?(?:к\.|коп\.)""", RegexOption.IGNORE_CASE)
+    private const val PER_UNIT = """(?:кг|л|ч|час|шт\.?|мес\.?|мин|сут\.?|м²|м2|м|т|чел\.?|долл\.?|[$]|€|евро)(?![\p{L}\d])"""
     // «99,90 ₽/кг», «500 ₽/ч», «70 руб./долл.» — «за килограмм», «за час», «за доллар»
-    private val perUnitRe = Regex("""(?<=рубл[ьяейюём]{1,3}|рублями|рублях|копе\p{L}{2,4}|доллар\p{L}{0,3}|евро|цент\p{L}{0,3}|гривн\p{L}{0,3}|фунт\p{L}{0,3})\s*/\s*(кг|л|ч|час|шт\.?|мес\.?|мин|сут\.?|м²|м2|м|т|чел\.?|долл\.?|\$|€|евро)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
+    private val perUnitRe = Regex("""(?<=рубл[ьяейюём]{1,3}|рублями|рублях|копе\p{L}{2,4}|доллар\p{L}{0,3}|евро|цент\p{L}{0,3}|гривн\p{L}{0,3}|фунт\p{L}{0,3})\s*/\s*($PER_UNIT)""", RegexOption.IGNORE_CASE)
     private val perUnitWords = mapOf("кг" to "килограмм", "л" to "литр", "ч" to "час", "час" to "час", "шт" to "штуку", "мес" to "месяц",
         "мин" to "минуту", "сут" to "сутки", "м²" to "квадратный метр", "м2" to "квадратный метр", "м" to "метр", "т" to "тонну",
         "чел" to "человека", "долл" to "доллар", "$" to "доллар", "€" to "евро", "евро" to "евро")
     private fun moneyCents(text: String): String {
-        var s = moneyCentsRe.replace(text) { m ->
+        var s = moneyCentsRe.replace(rubPer(text)) { m ->
             val (prep, minus, major, minor, sign) = m.destructured
             val money = moneyOf(sign) ?: return@replace m.value
             val case = moneyPrepCase[prep.lowercase()] ?: Case.NOM
@@ -2253,6 +2254,13 @@ object Normalizer {
         val s = moneyScalePrefixRe.replace(text) { m -> "${m.groupValues[2]} ${word(m.groupValues[1])}" }
         return moneyScaleSuffixRe.replace(s) { m -> "${m.groupValues[1]} ${word(m.groupValues[2])}" }
     }
+
+    // «50 р/кг», «120 руб/л», «99,90 р/шт» — рубль без точки перед «/» за сокращение не шёл: «пятьдесят р кг» (26.12.2026).
+    // «50 Р/ч» — рентгены, не цена.
+    // Без числа («Цена, р/кг») — «рублей за килограмм»; «р/м» и «р/т» тогда бывают и не ценой, их не трогаем
+    private val rubPerRe = Regex("""(?<=\d|\d |(?:тыс|млн)\.?|(?:тыс|млн)\.? )(?:руб\.?\s?(?=/\s?$PER_UNIT)|р\.?\s?(?=/\s?(?!ч|мин|сут)$PER_UNIT))""", RegexOption.IGNORE_CASE)
+    private val rubPerBareRe = Regex("""(?<![\p{L}\d./])(?:руб\.?(?=/\s?$PER_UNIT)|р\.?(?=/(?:кг|л|шт\.?|м²|м2|чел\.?)(?![\p{L}\d])))""", RegexOption.IGNORE_CASE)
+    private fun rubPer(text: String) = if ('/' !in text) text else rubPerBareRe.replace(rubPerRe.replace(text, "₽"), "рублей")
 
     private fun currency(text: String): String {
         var s = moneyScale(text)
