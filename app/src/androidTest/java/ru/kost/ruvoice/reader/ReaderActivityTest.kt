@@ -733,6 +733,33 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Завели таймер, потом еще трогали и уснули: метка на поле, строка в окне "Откуда читать?" и в недавних, и она ведет туда. */
+    @Test fun timerStartShown() {
+        PlayerService.open(ctx, threeChapters, null, false)
+        waitFor("открыта") { now.uri != null }
+        val paras = doc.chapters.flatMap { it.paras }.filter { it.text.length > 40 }; val set = paras[3].start; val touch = paras[8].start; val stop = paras[14].start
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        val e = store.all().single(); val at = System.currentTimeMillis() - 120_000
+        store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 5000)), slept = touch..stop, stoppedByTimer = true, pausedAt = at, timerAt = Place(set, at - 60_000, "Слова таймера")))
+        reader(Uri.parse(e.uri)) {
+            waitFor("кнопка") { shown(R.id.asleep) }
+            fun rect() = main { pv.timerRect }
+            assertEquals("метка не на своей странице", set in page!!.run { startOffset until endOffset }, rect() != null)
+            press(R.id.contents); waitFor("недавние прочитаны") { main { a.toc?.entry } != null }
+            tapOn(withText(R.string.reader_tab_places), isDialog())
+            tapOn(withText(org.hamcrest.Matchers.containsString("Слова таймера")), isDialog())
+            waitFor("на месте таймера") { now.offset == set }
+            waitFor("метка") { rect() != null }; assertTrue("не на поле: ${rect()}", rect()!!.run { left >= 0 && height() > 0 })
+        }
+        ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        store.put(e.copy(position = stop, marks = listOf(AwakeMark(touch, at - 5000)), slept = touch..stop, stoppedByTimer = true, pausedAt = at, timerAt = Place(set, at - 60_000, "Слова таймера")))
+        reader(Uri.parse(e.uri)) {
+            waitFor("кнопка") { shown(R.id.asleep) }; press(R.id.asleep)
+            tapOn(withText(startsWith(str(R.string.reader_asleep_timer, "").trim())), isDialog())
+            playing(); assertTrue("не с места таймера: ${now.offset}, $set", now.offset in set - 500..set + 200)
+        }
+    }
+
     /** Отметка и остановка в третьем предложении, отступ 2: с отметки читают первое, и окно говорит об этом. Отступа нет - место одно, окна нет. */
     @Test fun asleepWordsFromRealStart() {
         val uri = file("s.fb2", fb2("Туман", listOf(listOf("Первым делом он встал. Потом открыл окно. Наконец долго смотрел на реку и молчал. Дальше было тихо."))))

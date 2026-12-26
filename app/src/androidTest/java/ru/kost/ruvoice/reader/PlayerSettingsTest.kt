@@ -241,7 +241,7 @@ class PlayerSettingsTest : BookScreen() {
             hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; headings = Headings.LARGER; pinchFont = true
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
-            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
+            scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; scrollWhole = true; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
         val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder, R.string.fe_title)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
@@ -428,7 +428,7 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse("без анимации, а срок виден", shown(R.string.ps_flip_ms)); for (l in TurnLook.entries) { pick(R.string.ps_flip, l.ordinal); assertEquals(l, r.turnLook) }
         assertEquals(300, r.turnMs); pick(R.string.ps_flip_ms, 2); assertEquals(500, r.turnMs); assertTrue(r.turnVoice); flip(R.string.ps_flip_voice); assertFalse(r.turnVoice)
         pick(R.string.ps_paging, 1); assertTrue(r.scroll); assertFalse("у свитка страниц нет", shown(R.string.ps_flip) || shown(R.string.ps_flip_ms)); assertFalse("свитку движение вниз не для кнопок", main { row(R.string.ps_swipe_panel).isEnabled })
-        pick(R.string.ps_follow, 1); assertEquals(ScrollFollow.CENTER, r.scrollFollow); flip(R.string.ps_smooth); assertFalse(r.scrollSmooth)
+        pick(R.string.ps_follow, 1); assertEquals(ScrollFollow.CENTER, r.scrollFollow); flip(R.string.ps_smooth); assertFalse(r.scrollSmooth); assertFalse(r.scrollWhole); flip(R.string.ps_whole); assertTrue(r.scrollWhole)
         pick(R.string.ps_paging, 0); assertFalse(r.scroll); assertTrue(main { row(R.string.ps_swipe_panel).isEnabled })
         pick(R.string.ps_tap_edge, 1); assertEquals(4, r.tapEdge)
         pick(R.string.ps_tap_sides, 2); assertEquals(TapSides.NOTHING, r.tapSides); assertFalse(shown(R.string.ps_tap_edge)); assertFalse(shown(R.string.ps_mirror))

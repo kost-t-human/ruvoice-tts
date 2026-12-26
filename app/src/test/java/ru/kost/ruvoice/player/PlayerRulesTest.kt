@@ -488,10 +488,24 @@ class PlayerRulesTest {
         }
     }
 
+    /** Таймер завели заново. Уснули по прежнему - его место остается в недавних, по времени; просто сменили срок - нет. */
+    @Test fun timerStartKeepsSleptOne() {
+        val set = Place(100, 10, "Он лег"); val stop = Place(400, 40, "Утро"); val e = book("a", 400).copy(timerAt = set, places = listOf(Place(9, 5, "Сад"), stop))
+        val now = Place(400, 90, "Утро")
+        assertEquals(e.copy(timerAt = now), PlayerRules.timed(e, now))
+        val slept = e.copy(stoppedByTimer = true)
+        assertEquals(slept.copy(timerAt = now, places = listOf(Place(9, 5, "Сад"), set, stop)), PlayerRules.timed(slept, now))
+        val woke = e.copy(slept = 200..400)   // утром нажали "играть", и только потом таймер
+        assertEquals(woke.copy(timerAt = now, places = listOf(Place(9, 5, "Сад"), set, stop)), PlayerRules.timed(woke, now))
+        assertEquals("завели на том же месте", slept.places, PlayerRules.timed(slept, set.copy(at = 90)).places)
+        val full = slept.copy(places = List(PlayerRules.PLACES) { Place(it, 20L + it, "м") })
+        assertEquals("недавних не больше, чем было", PlayerRules.PLACES, PlayerRules.timed(full, now).places.size)
+    }
+
     /** "Начать сначала": место в начале, прежнее осталось в недавних, закладки, правки и темп целы. */
     @Test fun restartForgetsPlaceOnly() {
         val mark = Place(9, 90, "Он встал")
-        val e = book("a", 700).copy(finishedAt = 5, readAt = 6, view = 710, marks = listOf(AwakeMark(5, 1)), slept = 10..20, stoppedByTimer = true, sessionStart = mark, bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark))
+        val e = book("a", 700).copy(finishedAt = 5, readAt = 6, view = 710, marks = listOf(AwakeMark(5, 1)), slept = 10..20, stoppedByTimer = true, sessionStart = mark, timerAt = mark, bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark))
         val r = PlayerRules.restart(e, 1000)
         assertEquals(book("a", 0).copy(bookmarks = listOf(mark), tempo = 1.5f, places = listOf(mark, Place(700, 1000, "")), pausedAt = 1000, readAt = 1000), r)
         assertEquals("нового места в недавних не появилось", listOf(mark), PlayerRules.restart(e.copy(position = 0), 1000).places)
@@ -584,14 +598,14 @@ class PlayerRulesTest {
     @Test fun placesFollowWordsAfterParserChange() {
         val text = listOf("Он встал.", "Над рекой туман.", "Он встал.", "Дальше пошел дождь.")   // начала: 0, 10, 27, 37
         val lost = Place(5, 1, "Таких слов нет"); val mute = Place(12, 1, "")
-        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost, mute), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"),
+        val e = book("a", 40).copy(places = listOf(Place(10, 1, "Над рекой туман."), lost, mute), bookmarks = listOf(Place(27, 1, "Он встал.")), sessionStart = Place(37, 1, "Дальше пошел"), timerAt = Place(12, 2, ""),
             marks = listOf(AwakeMark(0, 1), AwakeMark(37, 1)), slept = 27..37, parser = 14, length = 57)
         val now = ru.kost.ruvoice.book.BookParser.VERSION
         assertEquals("текст тот же", e.copy(parser = now), PlayerRules.rebase(e, chapters(text)))
         val d = chapters(listOf("Ну.") + text)   // все на 4 дальше
         val got = PlayerRules.rebase(e, d)
         assertEquals(e.copy(position = 44, places = listOf(Place(14, 1, "Над рекой туман."), lost.copy(offset = 9), mute.copy(offset = 16)), bookmarks = listOf(Place(31, 1, "Он встал.")),
-            sessionStart = Place(41, 1, "Дальше пошел"), marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
+            sessionStart = Place(41, 1, "Дальше пошел"), timerAt = Place(16, 2, ""), marks = listOf(AwakeMark(0, 1), AwakeMark(41, 1)), slept = 31..41, parser = now), got)
         assertEquals("второй раз не двигать", got, PlayerRules.rebase(got, chapters(listOf("Еще.") + text)))
         val bare = book("a", 40).copy(places = listOf(lost), parser = 14)
         assertEquals("искать нечего", bare.copy(parser = now), PlayerRules.rebase(bare, d))

@@ -816,7 +816,7 @@ class ReaderActivity : AppCompatActivity() {
         val b = pv.book ?: return   // View еще без размера, fit() придет из разметки
         if (b.playing != s.playing) b.playing = s.playing
         pv.highlight(s.sentence, if (player.highlightWord && s.wordEnd > s.offset) s.offset until s.wordEnd else null, note)
-        pv.slept(if (prefs.sleptBar) s.slept else null)
+        if (prefs.sleptBar) pv.slept(s.slept, s.timerAt) else pv.slept(null, null)
         val at = ReaderRules.place(s)
         if (s.playing) pv.entry = null else if (old.playing || old.uri == null || ReaderRules.place(old) != at) pv.entry = at
         followVoice(at)
@@ -1408,13 +1408,14 @@ class ReaderActivity : AppCompatActivity() {
         if (focused) focusPlay()
     }
 
-    /** После сна честных мест до трех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали и где
-     * чтение встало. Слова - откуда и правда пойдет чтение, от отметки это чуть раньше. Везде одно предложение - спрашивать не о чем. */
+    /** После сна честных мест до четырех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали, где
+     * завели таймер (больше не трогали - это и есть последнее касание) и где чтение встало. Слова - откуда и правда пойдет чтение, от отметки это чуть раньше. Везде одно предложение - спрашивать не о чем. */
     private fun askAsleep() {
         val doc = kept.doc ?: return; val s = now; val r = s.slept ?: return
-        val touch = s.touch?.let { R.string.reader_asleep_touch to PlayerService.readFrom(it, asleep = true) }
-        val quiet = if (s.touch == r.first) null else R.string.reader_asleep_quiet to PlayerService.readFrom(r.first, asleep = true)
-        val places = listOfNotNull(quiet, touch, R.string.reader_asleep_stop to PlayerService.readFrom(s.offset, asleep = false)).distinctBy { it.second }
+        val timer = s.timerAt?.takeIf { it < s.offset }?.let { R.string.reader_asleep_timer to PlayerService.readFrom(it, asleep = true) }
+        val touch = s.touch?.let { R.string.reader_asleep_touch to PlayerService.readFrom(it, asleep = true) }?.takeIf { it.second != timer?.second }
+        val quiet = if (s.touch == r.first) null else (R.string.reader_asleep_quiet to PlayerService.readFrom(r.first, asleep = true)).takeIf { it.second != timer?.second }
+        val places = listOfNotNull(quiet, touch, timer, R.string.reader_asleep_stop to PlayerService.readFrom(s.offset, asleep = false)).distinctBy { it.second }
         fun read(i: Int) = jump(places[i].second, play = true)
         if (places.size == 1) { read(0); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title)
@@ -2011,6 +2012,7 @@ class ReaderActivity : AppCompatActivity() {
                 word?.let { w -> menu.add(R.string.reader_was).setOnMenuItemClickListener { kept.doc?.let { doc -> SearchDialog(this@ReaderActivity, doc, p.start + w.range.first, w.word) { jump(it) }.dialog.own() }; true } }
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
+                menu.add(R.string.reader_select).setOnMenuItemClickListener { textWindow(R.string.reader_select, p.start..p.start + p.text.length, offset); true }
                 if (prefs.spellWord) SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
                 if (prefs.wordApps) lookup()

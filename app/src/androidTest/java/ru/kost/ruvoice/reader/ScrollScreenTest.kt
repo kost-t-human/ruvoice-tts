@@ -103,6 +103,26 @@ class ScrollScreenTest : BookScreen() {
         while (page!!.startOffset > 0) { was = page!!; tap(0.05f); settled(); assertTrue(page!!.endOffset >= was.startOffset && page!!.startOffset < was.startOffset); assertTrue("круг", ++n < 400) }
     }
 
+    /** Свиток стоит: у полей только целые строки, а под пальцем и на ходу текст до краев. Без настройки обрезанные видно. */
+    @Test fun wholeLinesAtRest() = reader {
+        fun empty(b: Bitmap, y: Int) = (0 until b.width).all { b.getPixel(it, y) == b.getPixel(0, y) }
+        fun cut() = shot().let { b -> main { pv.whole() }.let { w -> (0 until b.height).count { y -> !empty(b, y) && (w == null || y < w.first - drift() || y > w.second - drift()) } } }
+        drag(-pv.height / 3 - 7); settled()
+        assertNull(main { pv.whole() }); val all = shot()
+        prefs.scrollWhole = true; main { pv.invalidate() }
+        val (top, bottom) = main { pv.whole() }!!
+        assertTrue("$top $bottom", bottom - top > pv.height / 2 && bottom - top <= pv.height)
+        assertEquals("строки за краем", 0, cut()); assertFalse("нечего было прятать", all.sameAs(shot()))
+        val now = shot(); val d = drift()   // целые строки на своих местах
+        for (y in (top - d).toInt() + 1 until (bottom - d).toInt() - 1) assertEquals("строка $y", all.getPixel(pv.width / 2, y), now.getPixel(pv.width / 2, y))
+        val t = SystemClock.uptimeMillis(); val y = pv.height / 2f
+        event(MotionEvent.ACTION_DOWN, t, 0, 0.5f, y); for (i in 1..10) event(MotionEvent.ACTION_MOVE, t, i * 16L, 0.5f, y - i * 10)
+        assertNull("под пальцем", main { pv.whole() })
+        event(MotionEvent.ACTION_UP, t, 700, 0.5f, y - 100); settled(); assertNotNull("палец сняли", main { pv.whole() })
+        fling(up = true); assertTrue("не поехал", main { pv.moving }); assertNull("на ходу", main { pv.whole() }); settled(); assertNotNull("после броска", main { pv.whole() }); assertEquals("строки за краем", 0, cut())
+    }
+    private fun drift() = main { PageView::class.java.getDeclaredField("drift").run { isAccessible = true; getInt(pv) } }
+
     /** Бросок едет сам, палец его останавливает и ничего не нажимает. */
     @Test fun flingAndCatch() = reader {
         val first = page!!

@@ -45,6 +45,8 @@ data class BookEntry(
     val bookmarks: List<Place> = emptyList(),
     /** Место последнего запуска чтения человеком, до отмотки после паузы. */
     val sessionStart: Place? = null,
+    /** Где в последний раз завели таймер сна, сами или он завелся по настройке. Продление и встряхивание место не меняют. */
+    val timerAt: Place? = null,
     /** Чтение шло, когда запись сделана: осталось true - процесс умер во время чтения. */
     val playing: Boolean = false,
     /** Страница, до которой молчащую книгу дочитали глазами: место ее начала; -1 - там же, где голос. Запуск голоса стирает. */
@@ -218,7 +220,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
             .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt).put("timer", e.timer)
             .put("skips", JSONArray(e.skips.map(::text)))
-            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true)
+            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; e.timerAt?.let { put("timerAt", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true)
                 if (e.editsAt.isNotEmpty()) put("editsAt", JSONArray(e.editsAt.map { (k, t) -> JSONArray().put(k.paraStart).put(k.from).put(k.to).put(k.word).put(t) })); if (e.skipsAt.isNotEmpty()) put("skipsAt", JSONArray(e.skipsAt.map { (k, t) -> JSONArray().put(text(k)).put(t) })) }
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words).apply { if (p.note.isNotEmpty() || p.noteAt > 0) put(p.note).put(p.noteAt) }
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2), (a.opt(3) as? String).orEmpty().take(Place.MAX_NOTE), a.optLong(4).coerceIn(0, now)).takeIf { it.offset >= 0 }
@@ -245,7 +247,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             timer = o.optInt("timer").takeIf { it in -PlayerRules.MAX_CHAPTERS..24 * 60 || it == PlayerRules.TO_MARK } ?: 0,
             skips = o.optJSONArray("skips")?.let { a -> List(a.length()) { a.optString(it) }.mapNotNull(::skip) }.orEmpty(),
             removed = places(o.optJSONArray("removed"), Fixes.MAX), unfinishedAt = Fixes.time(o.optLong("unfinishedAt")),
-            anchor = o.optJSONArray("anchor")?.let { place(it, now) },
+            anchor = o.optJSONArray("anchor")?.let { place(it, now) }, timerAt = o.optJSONArray("timerAt")?.let { place(it, now) },
             // раньше знали одно: ходы шахматной книги не читать; прежние версии видят это и сейчас
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
             offered = o.optBoolean("offered"),

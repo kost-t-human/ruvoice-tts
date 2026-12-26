@@ -249,6 +249,9 @@
         <!-- "Открыть" и "Поделиться" после записи книги; своя пустая задача: из уведомления не поднимать за собой книгу -->
         <activity android:name=".reader.RecordedActivity" android:exported="false" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
             android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
+        <!-- Ярлык "Слушать в фоне": окна не видно, своя пустая задача по той же причине -->
+        <activity android:name=".reader.ListenActivity" android:exported="false" android:label="@string/books_listen" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
+            android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <activity android:name=".RulesActivity" android:exported="false" android:label="@string/rules_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TroubleshootActivity" android:exported="false" android:label="@string/troubleshoot_title" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="@string/about_title" />

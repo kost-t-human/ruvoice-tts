@@ -6,4 +6,9 @@
         <intent android:action="ru.kost.ruvoice.CONTINUE" android:targetPackage="ru.kost.ruvoice"
             android:targetClass="ru.kost.ruvoice.reader.ReaderActivity" />
     </shortcut>
+    <shortcut android:shortcutId="listen" android:icon="@mipmap/ic_books"
+        android:shortcutShortLabel="@string/books_listen" android:shortcutLongLabel="@string/books_listen">
+        <intent android:action="ru.kost.ruvoice.LISTEN" android:targetPackage="ru.kost.ruvoice"
+            android:targetClass="ru.kost.ruvoice.reader.ListenActivity" />
+    </shortcut>
 </shortcuts>

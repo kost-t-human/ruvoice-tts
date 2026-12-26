@@ -37,6 +37,35 @@ class ContinueDeviceTest : BookScreen() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
 
+    /** Второй ярлык: тем же путем, каким его откроет лаунчер. Экран закрыт наружу, намерение от своего имени. */
+    private fun listen() {
+        val s = ctx.getSystemService(ShortcutManager::class.java).manifestShortcuts.single { it.id == "listen" }
+        assertEquals(ctx.getString(R.string.books_listen), s.shortLabel.toString()); assertTrue(s.isEnabled)
+        ctx.startActivity(Intent("ru.kost.ruvoice.LISTEN").setClassName(ctx, "ru.kost.ruvoice.reader.ListenActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    /** Читает с сохраненного места, экрана книги не видно, окно ушло само; второй раз ничего не обрывает, с паузы - продолжает. */
+    @Test fun listensUnseen() {
+        val a = closed("a.fb2", "Старый мост"); val at = store.get("$a")!!.length / 2
+        store.update("$a") { it.copy(position = at) }
+        states.clear(); listen()
+        waitFor("читает", 90_000) { states.any { it.playing && it.wordEnd > it.offset } }
+        assertTrue("не с места", states.first { it.wordEnd > it.offset }.offset in at - 200..at + 200)
+        waitFor("окно ушло") { top<ListenActivity>() == null }; assertNull("экран книги", top<ReaderActivity>())
+        val n = states.size; listen(); Thread.sleep(1500)
+        assertTrue("оборвалось", states.drop(n).all { it.playing }); assertNull(top<ListenActivity>())
+        main { PlayerService.selfForTest!!.userPause() }; waitFor("пауза") { !now.playing }
+        listen(); waitFor("с паузы") { now.playing }; waitFor("окно ушло") { top<ListenActivity>() == null }; assertNull(top<ReaderActivity>())
+    }
+
+    /** Файла нет: экран книги говорит, почему тихо. Книг нет вовсе: список. */
+    @Test fun listenShowsScreenWhenSilent() {
+        File(closed("a.fb2", "Старый мост").path!!).delete()
+        listen(); waitFor("причина", 14_000) { top<ReaderActivity>()?.let { a -> main { a.findViewById<View>(R.id.toBooks).isShown } } == true }
+        close(); store.all().forEach { store.remove(it.uri) }; ctx.stopService(Intent(ctx, PlayerService::class.java)); waitFor("сервис") { !PlayerService.runningForTest }
+        listen(); waitFor("список") { top<BooksActivity>() != null }
+    }
+
     private fun closed(name: String, title: String): Uri {
         PlayerService.open(ctx, file(name, fb2(title, listOf(paras(12), paras(12, seed = 3)))), null, false)
         waitFor("открыта $title") { states.lastOrNull()?.uri != null && PlayerService.doc?.title == title }

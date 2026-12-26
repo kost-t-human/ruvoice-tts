@@ -94,11 +94,12 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         val e = entry
         lines = when (tabs.selectedTabPosition) {
             1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(it.text + "\n" + ctx.getString(R.string.reader_mark_line, p.note), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
-            2 -> (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
+            2 -> { val timerAt = e?.timerAt?.takeUnless { t -> e.sessionStart?.let { ReaderRules.sameSentence(doc, it.offset, t.offset) } == true }; (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
                 e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
+                timerAt?.let { Line(ctx.getString(R.string.reader_timer_start, time(it.at)) + "\n" + words(it), it.offset) },
                 e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
                 e?.places.orEmpty().asReversed().distinctBy { it.offset }
-                    .filter { p -> listOfNotNull(e?.sessionStart?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) }
+                    .filter { p -> listOfNotNull(e?.sessionStart?.offset, timerAt?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) } }
             else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) }
         }
         list.adapter!!.notifyDataSetChanged()

@@ -106,12 +106,13 @@ import kotlin.concurrent.thread
  * [killed]: процесс умер во время прошлого чтения; приходит подписчикам один раз. [charsPerMin]: скорость чтения,
  * время до места - [PlayerService.timeLeft]. [asleep]: таймер остановил чтение больше минуты назад, и play продолжит не отсюда,
  * а с начала [slept]. [touch]: последнее касание перед сном; место раньше начала [slept] - после него еще ворочались.
+ * [timerAt]: где завели таймер, пока он идет или проспанное еще не прочли.
  * [next]: книга кончилась, и play начнет следующую в серии или файл пачки; какую - готовой строкой. */
 data class LiveState(
     val uri: String?, val offset: Int, val wordEnd: Int, val sentence: IntRange?, val chapter: Int, val playing: Boolean, val tempo: Float,
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
     val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
-    val asleep: Boolean = false, val voice: String? = null, val touch: Int? = null, val next: String? = null,
+    val asleep: Boolean = false, val voice: String? = null, val touch: Int? = null, val next: String? = null, val timerAt: Int? = null,
 )
 /** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
 data class BackPoint(val offset: Int, val playing: Boolean)
@@ -257,6 +258,7 @@ class PlayerService : MediaLibraryService() {
     private var firing = false
     private var marks: List<AwakeMark> = emptyList()
     private var slept: IntRange? = null
+    private var timerAt: Place? = null
     private var stoppedByTimer = false
     private var motion: MotionListener? = null
     private var stir: MotionListener? = null
@@ -451,7 +453,7 @@ class PlayerService : MediaLibraryService() {
 
     private fun opened(b: LoadedBook, e: BookEntry, from: Int?) {
         book = b; bookUri = b.uri; heldUri = "${b.uri}"; entry = e.copy(playing = false); noted = e.bookmarks.map { it.offset }
-        edits = e.edits; mute = e.skips; signs = e.signs; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
+        edits = e.edits; mute = e.skips; signs = e.signs; pausedAt = e.pausedAt; readAt = e.readAt; marks = e.marks; slept = e.slept; timerAt = e.timerAt.takeIf { timerSet == 0 }; stoppedByTimer = e.stoppedByTimer; timerBack = e.timer; passEnd = false
         val asked = askedTempo; askedTempo = null
         ownTempo = e.tempo; shared = prefs.tempoShared
         if (asked != null) { prefs.tempo = asked; own(asked).let { t -> write { it.copy(tempo = t) } } }
@@ -499,7 +501,7 @@ class PlayerService : MediaLibraryService() {
         loadId++; loading?.cancel(true); loading = null; reopening = null
         bookUri = null; wanted = null; heldUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
-        edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
+        edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; timerAt = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
         back = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null; bar = ShadeBar()
         hold(false); keepLoading()
@@ -573,7 +575,7 @@ class PlayerService : MediaLibraryService() {
         l.volume = volume()
         if (jump || !l.resume()) l.play(position)
         hold(false)
-        if (set != 0) { setTimer(set); passEnd = last }
+        if (set != 0) { setTimer(set); passEnd = last; timed() }
         fade.run(); updateMotion()
         nextTick()
         getSystemService(NotificationManager::class.java).cancel(FAILED_ID)
@@ -1119,7 +1121,13 @@ class PlayerService : MediaLibraryService() {
     }
     private fun userTimer(minutes: Int) {
         if (minutes != 0 && minutes != PlayerRules.TO_MARK) prefs.timerMinutes = minutes   // выключить на сегодня не значит забыть привычный срок
-        awakeMark(); timerBack = 0; setTimer(minutes); save(); changed()
+        awakeMark(); timerBack = 0; setTimer(minutes); timed(); save(); changed()
+    }
+    /** Запомнить, где завели таймер; выключили - место ни к чему. */
+    private fun timed() {
+        if (book == null) return
+        val p = if (timerSet == 0) null else placeAt(position, wall())
+        timerAt = p; write { if (p == null) it.copy(timerAt = null) else PlayerRules.timed(it, p) }
     }
     /** К остатку, а не заново: кнопка обещает минуты или главу. */
     private fun userTimerMore(minutes: Int) {
@@ -1516,7 +1524,8 @@ class PlayerService : MediaLibraryService() {
                 if (timerSet == PlayerRules.TO_MARK) timerSet.toLong() else if (timerSet < 0) -chaptersLeft.toLong() else if (timerSet == 0) 0 else leftMs(), slept, image,
                 back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin,
                 asleep = !playing && fromAsleep && slept != null && !just, voice = loop?.otherVoice,
-                touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first, next = offer())
+                touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first, next = offer(),
+                timerAt = timerAt?.offset?.takeIf { timerSet != 0 || slept != null || stoppedByTimer })
         val began = playing && !state.playing
         state = s
         if (began) AheadMaker.giveWay()
@@ -1703,6 +1712,9 @@ class PlayerService : MediaLibraryService() {
             try { ctx.startService(Intent(ctx, PlayerService::class.java).setAction(OPEN)) }
             catch (e: IllegalStateException) { pending = null; SileroTtsService.note("плеер: сервис из фона не поднять") }
         }
+
+        /** Слушать дальше без экрана книги: открытую, а нет ее - [last]. С экрана, хоть бы и прозрачного: из фона звук не дадут. Главный поток. */
+        fun listen(ctx: Context, last: Uri) { self?.userPlay() ?: open(ctx, last, null, play = true) }
 
         /** Открытая книга, одна на процесс. Главный поток. */
         val doc: BookDoc? get() = self?.book?.doc

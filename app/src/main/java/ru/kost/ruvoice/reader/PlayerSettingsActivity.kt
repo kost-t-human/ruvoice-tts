@@ -791,6 +791,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_swipe_up, R.string.ps_swipe_up_hint, r::swipeUp, idle = { if (r.scroll) R.string.ps_swipe_up_idle else 0 }) { r.swipeUp = it }
             choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
             toggle(R.string.ps_smooth, R.string.ps_smooth_hint, r::scrollSmooth, rolls) { r.scrollSmooth = it }
+            toggle(R.string.ps_whole, R.string.ps_whole_hint, r::scrollWhole, rolls) { r.scrollWhole = it }
             toggle(R.string.ps_pinch, R.string.ps_pinch_hint, r::pinchFont) { r.pinchFont = it }
             section(R.string.ps_group_bottom)
             val steps = listOf(R.string.ps_skip_short, R.string.ps_side_para, R.string.ps_skip_long, R.string.ps_shade_chapter).map { getString(it) }   // как HeadsetAct.SIDES

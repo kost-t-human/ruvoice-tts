@@ -190,6 +190,9 @@ object PlayerRules {
     fun addPlace(places: List<Place>, p: Place, always: Boolean = false): List<Place> =
         if (!always && places.lastOrNull()?.let { p.at - it.at in 0 until MIN } == true) places else (places + p).takeLast(PLACES)
     const val PLACES = 10
+    /** Таймер завели на месте [p]. По прежнему уснули - утром могут искать и его: оно остается в недавних, хоть бы чтение уже и продолжили. */
+    fun timed(e: BookEntry, p: Place): BookEntry = e.copy(timerAt = p,
+        places = e.timerAt?.takeIf { (e.stoppedByTimer || e.slept != null) && it.offset != p.offset }?.let { old -> (e.places + old).sortedBy { it.at }.takeLast(PLACES) } ?: e.places)
 
     /** Первые слова [text] с [from], целиком и не длиннее [max]. */
     fun words(text: String, from: Int, max: Int = 60): String {
@@ -337,7 +340,7 @@ object PlayerRules {
     /** "Начать сначала": места и сна будто не было, отметка "дочитана" снята, прежнее место ждет в недавних (слова список возьмет из
      * книги). */
     fun restart(e: BookEntry, now: Long): BookEntry = e.copy(position = 0, view = -1, pausedAt = now, readAt = again(e, now), finishedAt = 0, marks = emptyList(), slept = null,
-        stoppedByTimer = false, timer = 0, sessionStart = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
+        stoppedByTimer = false, timer = 0, sessionStart = null, timerAt = null, places = if (e.position > 0) addPlace(e.places, Place(e.position, now, ""), always = true) else e.places)
 
     // --- несколько файлов подряд ---
 
@@ -547,7 +550,7 @@ object PlayerRules {
         // дальше, чем изменилась длина книги, текст не уезжает; запас - на строку, которую разбор переставил
         val room = if (e.length > 0) abs(doc.length - e.length) + 1000 else Int.MAX_VALUE
         // ponytail: каждое место ищется по всей книге: мест десятки, а нужно это, только когда сменился файл или разбор
-        return (e.places + e.bookmarks + listOfNotNull(e.sessionStart, e.anchor)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
+        return (e.places + e.bookmarks + listOfNotNull(e.sessionStart, e.anchor, e.timerAt)).filter { it.words.isNotEmpty() }.distinct().mapNotNull { p ->
             paras.asSequence().flatMap { q -> generateSequence(q.text.indexOf(p.words)) { q.text.indexOf(p.words, it + 1) }.takeWhile { it >= 0 }.map { q.start + it } }
                 .filter { abs(it - p.offset) <= room }.take(2).toList().singleOrNull()?.let { p to it }
         }.toMap()
@@ -572,7 +575,7 @@ object PlayerRules {
             .firstOrNull { s -> starts[s]?.let { x.fits(it.text) } == true }?.let { x.copy(paraStart = it) } ?: x
         val got = now.copy(position = by(e.position), view = by(e.view), marks = e.marks.map { it.copy(offset = by(it.offset)) },
             slept = e.slept?.let { val d = maxOf(shift(it.first), -it.first); it.first + d..it.last + d }, edits = now.edits.map(::edit), editsAt = now.editsAt.mapKeys { edit(it.key) },
-            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at), anchor = e.anchor?.let(::at))
+            places = e.places.map(::at).asReversed().distinctBy { it.offset }.asReversed(), bookmarks = e.bookmarks.map(::at).distinct(), removed = e.removed.map(::at), sessionStart = e.sessionStart?.let(::at), anchor = e.anchor?.let(::at), timerAt = e.timerAt?.let(::at))
         return if (other && doc.length - e.length > BookRules.TAIL && !BookRules.atEnd(got.copy(length = doc.length))) got.copy(finishedAt = 0) else got
     }
 

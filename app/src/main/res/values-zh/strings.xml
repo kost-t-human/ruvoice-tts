@@ -774,6 +774,7 @@
     <string name="books_over">一次最多添加 %1$d 个文件。未添加：%2$d</string>
     <string name="books_unread">无法读取的文件：%1$d</string>
     <string name="books_continue">继续听书</string>
+    <string name="books_listen">后台听书</string>
     <string name="books_open_this">打开图书</string>
     <string name="books_no_picker">手机上没有选择文件的应用</string>
     <string name="books_reopen">无法访问文件。请重新打开，阅读位置已保留</string>
@@ -992,6 +993,7 @@
     <string name="reader_asleep_title">从哪里开始朗读？</string>
     <string name="reader_asleep_quiet">安静下来时：%s</string>
     <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
+    <string name="reader_asleep_timer">设置定时的位置：%s</string>
     <string name="reader_asleep_stop">停止处：%s</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
@@ -1077,6 +1079,7 @@
     <string name="reader_mark_ask">删除书签及其备注？</string>
     <string name="reader_not_saved">无法保存：%s</string>
     <string name="reader_session_start">上次开始之前，%s</string>
+    <string name="reader_timer_start">设置定时的位置，%s</string>
     <plurals name="reader_skipped">
         <item quantity="other">跳过了 %1$d 句</item>
     </plurals>
@@ -1141,6 +1144,7 @@
     </plurals>
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
+    <string name="reader_select">选择文本</string>
     <string name="reader_signs">逐字符朗读</string>
     <string name="reader_copied">句子已复制</string>
     <string name="reader_marks_send">以文本发送</string>
@@ -1404,6 +1408,8 @@
     <string name="ps_follow_center">让朗读位置保持在中间</string>
     <string name="ps_smooth">平滑滚动</string>
     <string name="ps_smooth_hint">文本平滑移动到位。关闭后直接跳到位置</string>
+    <string name="ps_whole">隐藏不完整的行</string>
+    <string name="ps_whole_hint">滚动停止后，顶部和底部只显示完整的行</string>
     <string name="ps_flip">翻页动画</string>
     <string name="ps_flip_none">无</string>
     <string name="ps_flip_slide">平移</string>
@@ -2196,7 +2202,7 @@
     <string name="help_pinch">双指张开或捏合</string>
     <string name="help_pinch_text">字号</string>
     <string name="help_slept">左侧页边的竖条</string>
-    <string name="help_slept_text">从您最后一次触摸到睡眠定时停止之间朗读的内容，那时您可能已经睡着。听完这一段后，竖条会自动消失</string>
+    <string name="help_slept_text">从您最后一次触摸到睡眠定时停止之间朗读的内容，那时您可能已经睡着。听完这一段后，竖条会自动消失。较短的亮色竖条表示设置定时的位置</string>
     <string name="help_image">点按图片中间</string>
     <string name="help_image_text">全屏打开图片，可用双指或双击放大</string>
     <string name="help_volume">音量键</string>

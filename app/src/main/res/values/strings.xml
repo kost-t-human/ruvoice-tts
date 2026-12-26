@@ -785,6 +785,7 @@
     <string name="books_over">За раз добавляется не больше %1$d файлов. Не вошло: %2$d</string>
     <string name="books_unread">Не удалось прочитать файлов: %1$d</string>
     <string name="books_continue">Продолжить книгу</string>
+    <string name="books_listen">Слушать в фоне</string>
     <string name="books_open_this">открыть книгу</string>
     <string name="books_no_picker">На телефоне нет приложения для выбора файлов</string>
     <string name="books_reopen">Нет доступа к файлу. Откройте заново, место сохранено</string>
@@ -1021,6 +1022,7 @@
     <string name="reader_asleep_title">Откуда читать?</string>
     <string name="reader_asleep_quiet">Когда затихли: %s</string>
     <string name="reader_asleep_touch">После последнего касания: %s</string>
+    <string name="reader_asleep_timer">Когда завели таймер: %s</string>
     <string name="reader_asleep_stop">У остановки: %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
@@ -1109,6 +1111,7 @@
     <string name="reader_mark_ask">Удалить закладку вместе с заметкой?</string>
     <string name="reader_not_saved">Не удалось сохранить: %s</string>
     <string name="reader_session_start">До последнего запуска, %s</string>
+    <string name="reader_timer_start">Когда завели таймер, %s</string>
     <plurals name="reader_skipped">
         <item quantity="one">Пропущена %1$d фраза</item>
         <item quantity="few">Пропущены %1$d фразы</item>
@@ -1197,6 +1200,7 @@
     </plurals>
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
+    <string name="reader_select">Выделить текст</string>
     <string name="reader_signs">Прочитать по буквам</string>
     <string name="reader_copied">Фраза скопирована</string>
     <string name="reader_marks_send">Отправить текстом</string>
@@ -1485,6 +1489,8 @@
     <string name="ps_follow_center">Держать голос посередине</string>
     <string name="ps_smooth">Плавная прокрутка</string>
     <string name="ps_smooth_hint">Свиток доезжает до места. Если выключить, встаёт сразу</string>
+    <string name="ps_whole">Скрывать обрезанные строки</string>
+    <string name="ps_whole_hint">Когда свиток стоит, вверху и внизу видны только целые строки</string>
     <string name="ps_flip">Анимация листания</string>
     <string name="ps_flip_none">Нет</string>
     <string name="ps_flip_slide">Сдвиг</string>
@@ -2317,7 +2323,7 @@
     <string name="help_pinch">Развести или свести два пальца</string>
     <string name="help_pinch_text">Размер шрифта</string>
     <string name="help_slept">Полоса на левом поле</string>
-    <string name="help_slept_text">Это прозвучало, пока вы, может быть, уже спали: от последнего касания до остановки таймером сна. Дочитаете до её конца, и она исчезнет</string>
+    <string name="help_slept_text">Это прозвучало, пока вы, может быть, уже спали: от последнего касания до остановки таймером сна. Дочитаете до её конца, и она исчезнет. Короткая яркая полоса: место, где завели таймер</string>
     <string name="help_image">Коснуться середины картинки</string>
     <string name="help_image_text">Открыть её на весь экран. Там её увеличивают двумя пальцами или двойным касанием</string>
     <string name="help_volume">Кнопки громкости</string>

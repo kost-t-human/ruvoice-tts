@@ -774,6 +774,7 @@
     <string name="books_over">No more than %1$d files can be added at once. Left out: %2$d</string>
     <string name="books_unread">Files that could not be read: %1$d</string>
     <string name="books_continue">Continue the book</string>
+    <string name="books_listen">Listen in background</string>
     <string name="books_open_this">open the book</string>
     <string name="books_no_picker">There is no app to pick files on this phone</string>
     <string name="books_reopen">No access to the file. Open it again, your place is kept</string>
@@ -998,6 +999,7 @@
     <string name="reader_asleep_title">Where to read from?</string>
     <string name="reader_asleep_quiet">When you went still: %s</string>
     <string name="reader_asleep_touch">After the last touch: %s</string>
+    <string name="reader_asleep_timer">Where the timer was set: %s</string>
     <string name="reader_asleep_stop">Where it stopped: %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
@@ -1084,6 +1086,7 @@
     <string name="reader_mark_ask">Delete the bookmark together with its note?</string>
     <string name="reader_not_saved">Could not save: %s</string>
     <string name="reader_session_start">Before the last start, %s</string>
+    <string name="reader_timer_start">Where the timer was set, %s</string>
     <plurals name="reader_skipped">
         <item quantity="one">%1$d phrase skipped</item>
         <item quantity="other">%1$d phrases skipped</item>
@@ -1156,6 +1159,7 @@
     </plurals>
     <string name="reader_no_lookup">There is no app on the phone that looks up or translates words</string>
     <string name="reader_copy">Copy phrase</string>
+    <string name="reader_select">Select text</string>
     <string name="reader_signs">Spell it out</string>
     <string name="reader_copied">Phrase copied</string>
     <string name="reader_marks_send">Send as text</string>
@@ -1427,6 +1431,8 @@
     <string name="ps_follow_center">Keep the voice in the middle</string>
     <string name="ps_smooth">Smooth scrolling</string>
     <string name="ps_smooth_hint">The text glides to its place. When off, it jumps there at once</string>
+    <string name="ps_whole">Hide cut-off lines</string>
+    <string name="ps_whole_hint">When scrolling stops, only full lines show at the top and bottom</string>
     <string name="ps_flip">Page turn animation</string>
     <string name="ps_flip_none">None</string>
     <string name="ps_flip_slide">Slide</string>
@@ -2231,7 +2237,7 @@
     <string name="help_pinch">Spread or pinch two fingers</string>
     <string name="help_pinch_text">Font size</string>
     <string name="help_slept">Bar in the left margin</string>
-    <string name="help_slept_text">This was read aloud when you may have been asleep: from your last touch until the sleep timer stopped the book. It goes away once you listen past its end</string>
+    <string name="help_slept_text">This was read aloud when you may have been asleep: from your last touch until the sleep timer stopped the book. It goes away once you listen past its end. The short bright bar marks where the timer was set</string>
     <string name="help_image">Tap the middle of a picture</string>
     <string name="help_image_text">Open it full screen. Zoom in there with two fingers or a double tap</string>
     <string name="help_volume">Volume buttons</string>

@@ -221,6 +221,8 @@ class PageView(ctx: Context) : View(ctx) {
     private var note: Int? = null
     private var sleptRange: IntRange? = null
     internal var sleptRect: RectF? = null; private set
+    private var timerAt: Int? = null
+    internal var timerRect: RectF? = null; private set
 
     private val density = resources.displayMetrics.density
     /** Вырез экрана в px (слева, сверху, справа, снизу), прибавляется к полям. */
@@ -346,10 +348,11 @@ class PageView(ctx: Context) : View(ctx) {
     private var touchedAt = -2000L
     override fun dispatchTouchEvent(e: MotionEvent): Boolean { touchedAt = SystemClock.uptimeMillis(); return super.dispatchTouchEvent(e) }
 
-    /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. */
-    fun slept(range: IntRange?) {
-        if (range == sleptRange) return
-        sleptRange = range
+    /** Проспанный кусок: полоса на левом поле напротив его строк на этой странице. [timer] - где завели таймер: у этой строки метка
+     * шире и ярче. */
+    fun slept(range: IntRange?, timer: Int?) {
+        if (range == sleptRange && timer == timerAt) return
+        sleptRange = range; timerAt = timer
         sleptBar(); invalidate()
     }
 
@@ -557,8 +560,11 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private fun sleptBar() {
-        sleptRect = null
-        val r = sleptRange ?: return
+        sleptRect = sleptRange?.let { bar(it, 2 * density) }
+        timerRect = timerAt?.let { bar(it..it, 4 * density) }
+    }
+    /** Полоса шириной в две [half] напротив строк с [r]. */
+    private fun bar(r: IntRange, half: Float): RectF? {
         var top = Float.MAX_VALUE; var bottom = -1f
         for (s in segs) {
             val c = s.c; val l = c.layouts[s.para]
@@ -566,9 +572,9 @@ class PageView(ctx: Context) : View(ctx) {
             top = min(top, s.origin + c.lineTop(s.para, l.getLineForOffset(a)))
             bottom = max(bottom, s.origin + c.lineBottom(s.para, l.getLineForOffset(b - 1)))
         }
-        if (bottom < 0) return
+        if (bottom < 0) return null
         val x = textLeft / 2f
-        sleptRect = RectF(x - 2 * density, top, x + 2 * density, bottom)
+        return RectF(x - half, top, x + half, bottom)
     }
 
     /** Цвет меток сносок и контура: цвет подсветки, доведенный до контраста с фоном (у CONTRAST черный). */
@@ -737,6 +743,7 @@ class PageView(ctx: Context) : View(ctx) {
         val p = page
         if (c != null && p != null) {
             canvas.save(); canvas.translate(0f, -drift.toFloat())
+            whole()?.let { canvas.clipRect(0f, it.first, width.toFloat(), it.second) }
             fun text() { if (!scroll) canvas.drawPicture(picture(c, p, t)) else eachBlock(drift, drift + height) { s, n ->
                 val y = s.origin + s.c.layouts[s.para].getLineTop(n * BLOCK)
                 canvas.translate(0f, y); canvas.drawPicture(block(s, n, t)); canvas.translate(0f, -y)
@@ -755,6 +762,7 @@ class PageView(ctx: Context) : View(ctx) {
                 frame(1.5f * m.thick, 3f * m.thick)
                 fill.style = Paint.Style.FILL
                 sleptRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
+                timerRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
                 fill.style = Paint.Style.STROKE
             } else {
                 fill.style = Paint.Style.FILL
@@ -763,6 +771,7 @@ class PageView(ctx: Context) : View(ctx) {
                 text(); drawImages(canvas, t); pale()
                 if (m == Marking.STRONG || m == Marking.LINE) { frame(1f, 2f); fill.style = Paint.Style.FILL }
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %
+                timerRect?.let { fill.color = mark(t); canvas.drawRect(it, fill) }
             }
             if (!fixPath.isEmpty) { fixPaint.color = mark(t); canvas.drawPath(fixPath, fixPaint) }
             drawRibbons(canvas, t)
@@ -1185,6 +1194,15 @@ class PageView(ctx: Context) : View(ctx) {
         if (shown?.let { it.startOffset == start && it.endOffset == end } != true)
             shown = Page(c.chapter, if (to.first.c === c) PageSpan(from.first.para, from.second, to.first.para, to.second + 1) else PageSpan(from.first.para, from.second, c.paras.size - 1, c.layouts.last().lineCount), start, end)
     }
+    /** Верх первой и низ последней строки, видной целиком: остальное у стоящего свитка не рисуется ([ReadingPrefs.scrollWhole]). Картинка
+     * у края остается, она бывает в пол-экрана. null - рисовать все. */
+    internal fun whole(): Pair<Float, Float>? {
+        if (!scroll || !prefs.scrollWhole || moving || held && rolls == true) return null
+        val (a, i) = first ?: return null; val (z, j) = last ?: return null
+        var top = a.origin + a.c.lineTop(a.para, i); var bottom = z.origin + z.c.lineBottom(z.para, j)
+        for (s in segs) if (s.bottom > drift && s.top < drift + height && s.c.image(s.para) != null) { top = min(top, s.top); bottom = max(bottom, s.bottom) }
+        return top to bottom
+    }
     /** Первая и последняя видимые строки. */
     private var first: Pair<Seg, Int>? = null
     private var last: Pair<Seg, Int>? = null
@@ -1235,6 +1253,7 @@ class PageView(ctx: Context) : View(ctx) {
         else if (byHand) tellScrolled(scrolledAt) else magnify()
         onScroll?.invoke(byHand, true)
         this.byHand = false
+        if (prefs.scrollWhole) invalidate()
     }
 
     /** Поставить строку с местом [offset] к верхнему полю; [smooth] - близко доехать на глазах. Глава уже сверстана ([BookPages.layoutIfReady]). */

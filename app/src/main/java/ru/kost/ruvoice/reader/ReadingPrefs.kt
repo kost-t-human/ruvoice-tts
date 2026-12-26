@@ -255,7 +255,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     val notesBelow: Boolean get() = pageNotes && !scroll
     /** Их размер, % от текста. */
     var noteSize: Int get() = getI("noteSize", 70, 100); set(v) = putI("noteSize", v.coerceIn(70, 100))
-    /** Полоса на левом поле у куска, прозвучавшего, пока слушатель, может быть, спал. */
+    /** Полоса на левом поле у куска, прозвучавшего, пока слушатель, может быть, спал, и метка, где завели таймер. */
     var sleptBar: Boolean get() = getB("sleptBar"); set(v) = putB("sleptBar", v)
     /** Заметки к закладкам: видны и правятся в списке закладок, места закладок отмечены на полях страницы. Выключено - заметки лежат в файле. */
     var markNotes: Boolean get() = getB("markNotes"); set(v) = putB("markNotes", v)
@@ -300,6 +300,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var scrollFollow: ScrollFollow get() = enumOf("scrollFollow"); set(v) { sp.edit().putString("scrollFollow", v.name).apply() }
     /** Свиток доезжает до места на глазах, а не сразу. */
     var scrollSmooth: Boolean get() = getB("scrollSmooth"); set(v) = putB("scrollSmooth", v)
+    /** Свиток стоит - строк, видных не целиком, нет. */
+    var scrollWhole: Boolean get() = getB("scrollWhole"); set(v) = putB("scrollWhole", v)
     /** Движение при листании страницами, [turnMs] - сколько длится, [turnVoice] - и когда листает голос. */
     var turnLook: TurnLook get() = enumOf("turnLook"); set(v) { sp.edit().putString("turnLook", v.name).apply() }
     var turnMs: Int get() = getI("turnMs", 50, 1500); set(v) = putI("turnMs", v)

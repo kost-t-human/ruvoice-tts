@@ -49,6 +49,13 @@ class SkipAndSendTest : BookScreen() {
     private fun skips() = store.all().single().skips
     @After fun dropHook() { SynthJob.toModel = null }
 
+    /** "Выделить текст": абзац целиком, и в нем выделяется любой кусок. */
+    @Test fun selectsPartOfParagraph() = reader {
+        press(1, "Старик"); tapOn(withText(R.string.reader_select), isPlatformPopup())
+        onView(withText(paras[1].text)).inRoot(isDialog()).check { v, _ -> assertTrue((v as android.widget.TextView).isTextSelectable) }
+        tapOn(withText(R.string.close), isDialog())
+    }
+
     @Test fun mutedLineAndBrackets() = reader {
         press(0, "хороших")
         tapOn(withText(R.string.reader_skip), isPlatformPopup())

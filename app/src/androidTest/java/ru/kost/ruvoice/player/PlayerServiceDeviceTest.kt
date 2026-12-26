@@ -814,6 +814,27 @@ class PlayerServiceDeviceTest {
         assertEquals(first, entry().sessionStart)
     }
 
+    /** Место, где завели таймер: пишется при запуске, продление его не двигает, выключение снимает; уснули и завели заново - прежнее в недавних. */
+    @Test fun timerStartRemembered() {
+        open(); playTo()
+        send(PlayerService.TIMER, 30); val at = now.timerAt
+        assertNotNull(at); waitFor("записано", 5000) { entry().timerAt?.offset == at }; assertTrue(entry().timerAt!!.words.isNotEmpty())
+        val next = chapter(1); send(PlayerService.SEEK, next); playTo()
+        send(PlayerService.TIMER_MORE, 10); assertEquals("продлили", at, now.timerAt)
+        send(PlayerService.TIMER, 0); assertNull(now.timerAt); waitFor("снято", 5000) { entry().timerAt == null }
+        send(PlayerService.TIMER, 30); val set = now.timerAt!!; assertTrue("$set $next", set >= next)
+        onMain { controller.pause() }; waitFor("пауза", 5000) { entry().timerAt?.offset == set && !entry().playing }
+    }
+
+    /** Уснули по таймеру, утром перешли дальше и завели его заново: прежнее место запуска в недавних. */
+    @Test fun timerStartOfLastNight() {
+        timed(); val at = now.timerAt!!; expireAndStop()
+        waitFor("записано", 5000) { entry().stoppedByTimer }; assertEquals("проспанное еще не прочли", at, now.timerAt)
+        send(PlayerService.SEEK, chapter(1)); waitFor("отметка снята", 5000) { !entry().stoppedByTimer }; assertNotNull(entry().slept)
+        send(PlayerService.TIMER, 15)
+        waitFor("прежнее в недавних", 5000) { entry().run { timerAt!!.offset >= chapter(1) && places.any { it.offset == at } } }
+    }
+
     /** Процесс умер во время чтения: видно один раз при следующем открытии. */
     @Test fun killedReportedOnce() {
         open(); playTo()
