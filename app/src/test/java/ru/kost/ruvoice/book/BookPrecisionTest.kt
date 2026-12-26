@@ -444,6 +444,16 @@ class BookPrecisionTest {
                 <p>в 9<sup>30</sup> утра и в 12<sup>00</sup>, 10<sup>30</sup> и 2<sup>10</sup></p><p>x<sup>٢</sup></p>"""))
     }
 
+    /** Степень без <sup>: стилем, говорящим классом, в MathML; показатель буквой. Раньше выходило 53 (форум 26.12.2026). */
+    @Test fun supWithoutTag() = assertEquals(listOf("5³ и 7², слово и дело", "2ⁿ и xⁿ⁺¹, 1st", "x²+(a+b)³ дальше", "10⁻³"),
+        texts("""<p>5<span style="font-size:70%; vertical-align: super;">3</span> и 7<span class="sup">2</span>, слово<span class="sup">4</span> и дело</p>
+            <p>2<sup>n</sup> и x<sup>n+1</sup>, 1<sup>st</sup></p>
+            <p><math><msup>
+              <mi>x</mi>
+              <mn>2</mn>
+            </msup><mo>+</mo><msup><mrow><mo>(</mo><mi>a</mi><mo>+</mo><mi>b</mi><mo>)</mo></mrow><mn>3</mn></msup></math> дальше</p>
+            <p><math><msup><mn>10</mn><mrow><mo>-</mo><mn>3</mn></mrow></msup></math></p>"""))
+
     @Test fun supAfterDatesAndSmallNumbers() {
         assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет, СТАТЬЯ 105¹", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30, до 10²⁰ эВ"),
             texts("""<p>Иванов (1901-1945)<sup>15</sup> часто, украл в 25<sup>1</sup> лет, СТАТЬЯ 105<sup>1</sup></p><p>3<sup>10</sup> и 5<sup>20</sup>, но в 3<sup>10</sup> и к 9<sup>15</sup>, 7<sup>30</sup>, до 10<sup>20</sup> эВ</p>"""))

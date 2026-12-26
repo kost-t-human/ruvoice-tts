@@ -1444,11 +1444,12 @@ object Normalizer {
 
     // 7e. Арифметика (корпус ru-normalizr): знаки между числами — словами. «-» как «минус» только
     // в выражении со знаком «=», иначе это диапазон («10-15»).
+    private const val SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ"
     private val arithOps = mapOf("+" to "плюс", "×" to "умножить на", "*" to "умножить на", "÷" to "разделить на",
         "=" to "равно", "^" to "в степени", "−" to "минус")
-    private val arithRe = Regex("""(?<=[\d)])\s*([+×*÷^−])\s*(?=[-−]?[\d(])""")
+    private val arithRe = Regex("""(?<=[\d)$SUP])\s*([+×*÷−])\s*(?=[-−]?[\d(])|(?<=[\d)]|(?<!\p{L})[A-Za-z])\s*(\^)\s*(?=[-−]?[\d(]|[a-z](?!\p{L}))""")
     // «=» словом только рядом с числом: «x = y» остаётся как есть.
-    private val equalsRe = Regex("""(?<=\d)\s*=\s*(?=[-−]?[\p{L}\d(])|(?<=[\p{L}\d)])\s*=\s*(?=[-−]?[\d(])""")
+    private val equalsRe = Regex("""(?<=[\d$SUP])\s*=\s*(?=[-−]?[\p{L}\d(])|(?<=[\p{L}\d)])\s*=\s*(?=[-−]?[\d(])""")
     private val minusBeforeEqualsRe = Regex("""(?<=\d)\s*[-–]\s*(?=\d+(?:[.,]\d+)?\s*=)""")
     // Размер «5х10 м», «3x4x5» — «пять на десять»: буквой «х»/«x» пишут размер, «×» остаётся умножением (arithmetic).
     // Не трогаем «0x1F» (одиночный «0») и латиницу за числом: «5800X3D».
@@ -1458,12 +1459,27 @@ object Normalizer {
     // «x = - 5», «x = −5» — минус после «равно» (дефис с пробелом punctuation() уже сделал тире)
     private val equalsMinusRe = Regex("""\s*=\s*[-−–—]\s*(?=\d)""")
     // Степень надстрочными: «10⁻³» — «десять в минус третьей степени», «10²» — «в квадрате», «2³» — «в кубе»
-    private val supDigits = "⁰¹²³⁴⁵⁶⁷⁸⁹"
-    private val powerRe = Regex("""(?<=\d)([⁻⁺]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?![⁰-⁹])""")
-    private fun powers(text: String) = powerRe.replace(text) { m ->
-        val e = m.groupValues[2].map { supDigits.indexOf(it) }.joinToString("").toLongOrNull() ?: return@replace m.value
+    // У буквы и скобки тоже: «x³», «(a+b)²», «xⁿ⁺¹». Единицы («5 м²», «г/см³», «m²») читает units(), кириллицей
+    // бывают только «х» и «у», а «и²» - сноска
+    private val powerRe = Regex("""(?<=[\d)]|(?<![\p{L}/])(?:[A-Za-z]?[A-LN-Za-ln-z]|[хуХУ]))([⁻⁺]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+|ⁿ(?:([⁺⁻])([⁰¹²³⁴⁵⁶⁷⁸⁹]+))?)(?![⁰-⁹ⁿ])""")
+    private val wordyParenRe = Regex("""\([^()]*\p{L}{4}[^()]*\)$""")
+    /** Буква при степени: "икс в кубе", "в степени эн", а не "кс" и "н". */
+    private val powerLetterRe = Regex("""(?<!\p{L})[A-Za-z](?=\s(?:в квадрате|в кубе|в степени|в (?:минус )?\p{L}{4,20} степени))|(?<=в степени (?:минус )?)[a-z](?!\p{L})""")
+    private fun powers(text: String): String {
+        val t = raised(text)
+        val named = powerLetterRe.replace(t) { m -> (if (m.range.first > 0 && t[m.range.first - 1].isDigit()) " " else "") + Pairs.letter(m.value[0]) }
+        return if (t == text) named else Pairs.letters(named)   // это формула: и буквы без степени в ней переменные
+    }
+    private fun raised(text: String) = powerRe.replace(text) { m ->
+        // «(пояснение)²» - сноска, а не степень
+        if (m.range.first > 0 && text[m.range.first - 1] == ')' && wordyParenRe.containsMatchIn(text.substring(maxOf(0, m.range.first - 200), m.range.first))) return@replace m.value
+        fun num(t: String) = t.map { SUP.indexOf(it) }.joinToString("").toLongOrNull()
         val minus = m.groupValues[1] == "⁻"
+        if (m.groupValues[2][0] == 'ⁿ') return@replace " в степени " + (if (minus) "минус " else "") + "эн" +
+            (if (m.groupValues[3].isEmpty()) "" else (if (m.groupValues[3] == "⁻") " минус " else " плюс ") + (num(m.groupValues[4]) ?: return@replace m.value))
+        val e = num(m.groupValues[2]) ?: return@replace m.value
         when {
+            !minus && e == 0L -> " в нулевой степени"
             !minus && e == 2L -> " в квадрате"
             !minus && e == 3L -> " в кубе"
             else -> " в " + (if (minus) "минус " else "") + ordinal(e, "ой") + " степени"
@@ -1499,7 +1515,7 @@ object Normalizer {
             Declension.cardinal(a.toLong(), case) + " на " + b
         }
         s = minusBeforeEqualsRe.replace(equalsMinusRe.replace(s, " равно минус "), " минус ")
-        s = arithRe.replace(s) { m -> " ${arithOps.getValue(m.groupValues[1])} " }
+        s = arithRe.replace(s) { m -> " ${arithOps.getValue(m.groupValues[1] + m.groupValues[2])} " }
         return equalsRe.replace(s, " равно ")
     }
 
@@ -1983,6 +1999,14 @@ object Normalizer {
         """подпункт(?:а|е|у|ы|ом|ов|ам|ами|ах)?|стать(?:я|и|ю|е|ёй|ей|ям|ями|ях)|статей|част(?:ь|и|ью|ей|ям|ями|ях)|""" +
         """раздел(?:а|е|у|ом|ы|ов|ам|ами|ах)?|рисун(?:ок|ка|ке|ку|ком|ки|ков|кам|ками|ках)|таблиц(?:а|ы|е|у|ей|ой|ам|ами|ах)|""" +
         """глав(?:а|ы|е|у|ой|ам|ами|ах)|параграф(?:а|е|у|ом|ы|ов|ам|ами|ах)?|ГОСТ(?:а|у|е|ом)?(?:\s{1,2}Р)?|СНиП|СП|ОСТ|ТУ)"""
+    // У этих слов номер бывает и с единицей («задача 1.5 балла», «пример 3.5 м»), там это дробь
+    private val sectionLabelRe2 by lazy { Regex(
+        """(?<=(?<![\p{L}\d])(?:илл\.|фото|схем(?:а|ы|е|у|ой|ам|ах)?|формул(?:а|ы|е|у|ой|ам|ах)?|уравнени(?:е|я|ю|ем|и|й|ям|ях)|выражени(?:е|я|ю|ем|и|й|ям|ях)|""" +
+        """диаграмм(?:а|ы|е|у|ой|ам|ах)?|график(?:а|у|ом|е|и|ов|ам|ах)?|листинг(?:а|у|ом|е|и|ов)?|пример(?:а|у|ом|е|ы|ов|ам|ах)?|""" +
+        """упражнени(?:е|я|ю|ем|и|й|ям|ях)|задач(?:а|и|е|у|ей|ам|ах)?)\s{0,2}\(?)(\d+)((?:\.\d+)+)$NOT_MEASURE""", RegexOption.IGNORE_CASE) }
+    private val NOT_MEASURE by lazy { """(?!\.?\d|[.,]\d|\s*(?:$SCALE_AHEAD|%|°|(?:$unitAltPattern)(?![\p{L}\d])|(?:час|минут|секунд|дн[яе]|недел|месяц|год|лет|раз|балл|процент|метр|рубл)))""" }
+    // «Рис. 3,5» - номер через запятую: дроби после «рис.» и «табл.» не бывает. «Рис 3,5 кг» - крупа
+    private val figureCommaRe by lazy { Regex("""(?<=(?<![\p{L}\d])(?:(?:рис|табл|илл)\.|рисун(?:ок|ка|ке|ку|ком|ки|ков|кам|ками|ках)|таблиц(?:а|ы|е|у|ей|ой|ам|ами|ах))\s{0,2}(?:№\s?)?)(\d{1,3}),(\d{1,3})$NOT_MEASURE""", RegexOption.IGNORE_CASE) }
     private val sectionLabelRe = Regex(
         // разряд следом — количество, не номер: «в обеих частях 1.5 тыс. страниц», «1.5 тысячи страниц» — «полторы тысячи»
         """(?<=(?<![\p{L}\d])$sectionLabel\.?\s{0,2})(\d+)((?:\.\d+)+)(?!\.?\d|[.,]\d|\s*$SCALE_AHEAD)([А-ЯЁA-Z](?![\p{L}\d]))?""", RegexOption.IGNORE_CASE)
@@ -2007,14 +2031,19 @@ object Normalizer {
     }
     // Второй номер за меченым через тире или «и/или» — тот же номер раздела: «табл. 5.22 – 5.25», «главы 1.2–1.4»
     // (было «пять целых двадцать пять сотых»)
+    // Через запятую - только тот же раздел: «рис. 3.5, 3.6», а «п. 4.2, 10.05 выплатили» - дата
+    private val sectionCommaRe by lazy { Regex("""(?<![\d\uE001])(\d{1,3})(\uE001\d{1,3}(?: \p{L}+)?),\s\1\.(\d+)$NOT_MEASURE""") }
     private val sectionNextRe = Regex("""(\uE001\d+)(\s?[-–—]\s?|\s(?:и|или)\s)(\d+(?:\.\d+)+)(?!\.?\d|[.,]\d)""")
     private fun sectionLabels(text: String): String {
-        var s = sectionLabelRe.replace(text) { m ->
-            (m.groupValues[1] + m.groupValues[2]).replace('.', SEC_DOT) +
+        fun mark(m: MatchResult) = (m.groupValues[1] + m.groupValues[2]).replace('.', SEC_DOT)
+        val marked = sectionLabelRe2.replace(figureCommaRe.replace(text, "$1.$2"), ::mark)
+        var s = sectionLabelRe.replace(marked) { m ->
+            // «Рис.3.5» - слитно с точкой сокращения: оно станет словом
+            (if (m.range.first > 0 && marked[m.range.first - 1] == '.') " " else "") + (m.groupValues[1] + m.groupValues[2]).replace('.', SEC_DOT) +
                 m.groupValues[3].let { if (it.isEmpty()) "" else " " + Abbrev.codePart(it) }
         }
         // цепочка «1.2 – 1.4 и 1.6»: каждый проход метит следующий номер
-        while (true) s = sectionNextRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3].replace('.', SEC_DOT) }
+        while (true) s = sectionCommaRe.replace(sectionNextRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3].replace('.', SEC_DOT) }) { m -> m.groupValues[1] + m.groupValues[2] + ", " + m.groupValues[1] + SEC_DOT + m.groupValues[3] }
             .takeIf { it != s } ?: break
         return sectionLineRe.replace(s) { m -> "${m.groupValues[1]}$SEC_DOT${m.groupValues[2]}." }
     }

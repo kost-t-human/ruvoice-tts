@@ -167,6 +167,8 @@ internal object Pairs {
     /** Буква рядом со знаком: "икс", "игрек", а не "кс" и "й", как у буквы в обычном тексте. */
     private val nameRe = Regex("""(?<![\p{L}'])[A-Za-z](?=\)? (?:плюс|минус|равно|умножить на|разделить на) )|(?<= (?:плюс|минус|равно|умножить на|разделить на) \(?\d{0,9})[A-Za-z](?![\p{L}'])""")
     private val names = "а бэ цэ дэ е эф же аш и йот ка эль эм эн о пэ ку эр эс тэ у вэ дубль-вэ икс игрек зет".split(' ')
+    /** Имя латинской буквы в формуле. */
+    fun letter(c: Char) = names[c.lowercaseChar() - 'a']
     /** До [read]: потом "3:16-18" не узнать. */
     fun minus(text: String): String = minusRe.replace(text) { m ->
         val a = m.groupValues[1]; val b = m.groupValues[2]
@@ -174,6 +176,6 @@ internal object Pairs {
     }
     fun letters(text: String): String {
         val signed = letterRe.replace(text) { m -> when (m.groupValues[1]) { "+" -> " плюс "; "×", "*" -> " умножить на "; "÷" -> " разделить на "; "=" -> " равно "; else -> " минус " } }
-        return nameRe.replace(signed) { m -> (if (signed.getOrNull(m.range.first - 1)?.isDigit() == true) " " else "") + names[m.value[0].lowercaseChar() - 'a'] }
+        return nameRe.replace(signed) { m -> (if (signed.getOrNull(m.range.first - 1)?.isDigit() == true) " " else "") + letter(m.value[0]) }
     }
 }

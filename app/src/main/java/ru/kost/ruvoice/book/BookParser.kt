@@ -342,7 +342,7 @@ object BookParser {
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
-            checkStop(); val toks = tokenize(html)
+            checkStop(); val toks = tokenize(html); raise(toks)
             if (html.contains("glossary", true)) glossary += Glossary.find(toks)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds, pageIds)
             w.run()
@@ -682,6 +682,23 @@ object BookParser {
         }
         return out
     }
+    private val raisedRe = Regex("<span\\b[^>]*(?:vertical-align\\s*:\\s*super|class\\s*=\\s*[\"'](?:sup|super|superscript)[\"'])[^>]*>", RegexOption.IGNORE_CASE)
+    /** Надстрочное без `<sup>` -> `<sup>`: `<span>` со стилем или говорящим классом и показатель степени в MathML. Иначе "5" и "3" слипались в 53.
+     *  ponytail: класс с именем вроде "calibre5" надо искать в css, его тут нет. */
+    private fun raise(t: Tokens) {
+        for (i in t.indices) {
+            if (t[i].startsWith("<span", true) && raisedRe.matches(t[i])) { if (t.getOrNull(i + 2).equals("</span>", true) && t[i + 1][0] != '<') { t[i] = "<sup>"; t[i + 2] = "</sup>" } }
+            else if (t[i].startsWith("<msup") && !t[i].endsWith("/>")) {
+                fun next(k: Int): Int { var j = k; while (j < t.size && t[j].isBlank()) t[j++] = GAP; return j }   // отступы разметки - не пробелы в тексте
+                val base = next(i + 1); if (t.getOrNull(base)?.startsWith("</") != false) continue
+                val stop = elemEnd(t, base); if (stop < 0) continue
+                val pow = next(stop + 1); if (t.getOrNull(pow).let { it == null || it.startsWith("</") || it[0] != '<' }) continue
+                val end = elemEnd(t, pow); if (end <= pow) continue
+                next(end + 1); t[pow] = "<sup>"; t[end] = "</sup>"
+            }
+        }
+    }
+    private const val GAP = "<wbr/>"
     private fun opens(s: String, i: Int) = i + 1 < s.length && s[i + 1].let { it in 'a'..'z' || it in 'A'..'Z' || it == '!' || it == '?' || it == '/' }
     /** Конец тега с места [i]: ">" в кавычках атрибута его не кончает. Кавычка без пары или с "<" внутри - порча, тогда по первой ">". */
     private fun tagEnd(s: String, i: Int, to: Int): Int {
@@ -802,7 +819,8 @@ object BookParser {
     private val supNoteRe = Regex("[0-9]+|[*∗†‡§]+")   // не \d: на Android он ловит и арабские цифры
     private val supMinusRe = Regex("[\\-−–]\\s?[0-9]+")
     private val fracRe = Regex("\\s*[/⁄∕]\\s*[0-9].*", RegexOption.DOT_MATCHES_ALL)
-    private fun superscript(s: String) = s.filter { !it.isWhitespace() }.map { if (it.isDigit()) "⁰¹²³⁴⁵⁶⁷⁸⁹"[it - '0'] else '⁻' }.joinToString("")
+    private fun superscript(s: String) = s.filter { !it.isWhitespace() }.map { if (it.isDigit()) "⁰¹²³⁴⁵⁶⁷⁸⁹"[it - '0'] else if (it == 'n') 'ⁿ' else if (it == '+') '⁺' else '⁻' }.joinToString("")
+    private val supNRe = Regex("(?:[\\-−–]\\s?)?n(?:\\s?[+\\-−–]\\s?[0-9]+)?")   // "2<sup>n+1</sup>"
 
     private val lawRe = Regex("(?<!\\p{L})(?:[Сс]т\\.|[Чч]\\.|[Пп]\\.|(?:[Сс]тать|СТАТЬ|[Пп]ункт|ПУНКТ)\\p{L}*(?!\\p{L})|(?:[Чч]аст(?:ь|и|ью|ей|ям|ях|ями)|ЧАСТ(?:Ь|И|ЬЮ|ЕЙ))(?!\\p{L})|УК(?!\\p{L}))")
     private val units = setOf("мм", "см", "дм", "км", "mm", "cm", "dm", "km")
@@ -817,6 +835,7 @@ object BookParser {
     private fun supText(pre: String, t: String, spaced: Boolean, next: String): String? {
         val p = pre.trimEnd(); val minus = supMinusRe.matches(t)
         if (p.isNotEmpty() && t.length > 2 && t[0] in "[{" && EpubNotes.mark(t) != null) return ""   // "[2]" бывает только сноской
+        if (p.isNotEmpty() && !spaced && supNRe.matches(t) && (p.last().isDigit() || p.last() == ')' || p.takeLastWhile { it.isLetter() }.length in 1..2)) return superscript(t)
         if (p.isEmpty() || !minus && !supNoteRe.matches(t)) return null
         val num = t[0].isDigit(); val end = p.last()
         // "12<sup>1</sup>/2": дробь, а не номер
