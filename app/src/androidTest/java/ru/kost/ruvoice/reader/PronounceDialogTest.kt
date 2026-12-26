@@ -730,6 +730,25 @@ class PronounceDialogTest : BookScreen() {
         }
     }
 
+    /** Списка под строкой нет или он короткий: ни проценты, ни итог не обрезаны. Окно по содержимому система меряет и его же высотой, но
+     * остановиться может на любом проходе, поэтому такой проход повторяем сами. */
+    @Test fun fixesTextWhole() {
+        fun whole(what: String) = main {
+            val text = a.fixing!!.dialog.findViewById<TextView>(R.id.found)!!; val low = text.parent as View; val box = low.parent as View
+            repeat(3) { text.requestLayout(); box.measure(View.MeasureSpec.makeMeasureSpec(box.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(box.measuredHeight, View.MeasureSpec.AT_MOST)) }
+            assertTrue("$what: нужно ${text.measuredHeight}, видно ${low.measuredHeight}", low.measuredHeight >= text.measuredHeight)
+        }
+        reader {
+            openFixes(); found(str(R.string.fixes_none)); whole("итог")
+            main { a.fixing!!.dialog.findViewById<TextView>(R.id.found)!!.text = str(R.string.fixes_counting, 7) }; whole("проценты")   // счет короткой книги мигает
+        }
+        stress.writeText("замок зам+ок\n")
+        reader {
+            openFixes(); found(ctx.resources.getQuantityString(R.plurals.fixes_lines, 1, 1)); whole("число строк")
+            tapOn(withText(containsString(accents("зам+ок"))), isDialog()); tapOn(withText(R.string.why_off), isDialog()); found(str(R.string.fixes_done)); whole("строка выключена")
+        }
+    }
+
     /** Строку выключили: числа остальных прежние, и сказано это, пока не посчитают заново, даже после мест другой строки. */
     @Test fun fixesCountAgain() {
         stress.writeText("замок зам+ок\n"); replace.writeText("реки = речки\n")
