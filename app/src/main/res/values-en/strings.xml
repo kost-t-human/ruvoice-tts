@@ -2312,6 +2312,8 @@
     <string name="fe_check">Check stress marks</string>
     <string name="fe_checking">The engine is reading…</string>
     <string name="fe_check_failed">The engine %1$s did not answer. Check that it has a downloaded voice for this language.</string>
+    <string name="fe_silent">This engine plays the sound itself and does not hand it over to other apps. It would read the book at the same time as the RuVoice voice and would ignore pause, so reading with this engine is turned off. Choose another one.</string>
+    <string name="fe_silent_hint">The chosen engine plays the sound itself and does not hand it over, so the RuVoice voice is reading. Choose another engine.</string>
     <string name="fe_check_acute">Accent mark: %1$s</string>
     <string name="fe_check_plus">Plus: %1$s</string>
     <string name="fe_check_works">the engine understands it</string>

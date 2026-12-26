@@ -265,11 +265,13 @@ class EnglishProxy private constructor(private val context: Context, private val
                 }
             }
             take()
-            if (!req.ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg, sr); return null }
+            // движок, от которого звука еще не было, может говорить сам, мимо нас: пусть замолчит
+            if (!req.ok) { SileroTtsService.note("$tag: движок $pkg вернул ошибку"); if (penalize) fail(pkg, sr); if (!given && pkg !in heard) shutdown(); return null }
             brokenAt = 0
-            if (given) return Wav.Audio(ShortArray(0), format!!.rate)
+            if (given) { heard += pkg; return Wav.Audio(ShortArray(0), format!!.rate) }
             val a = Wav.parse(f.readBytes())
-            if (a == null || a.pcm.isEmpty() && text.any { it.isLetterOrDigit() }) { SileroTtsService.note("$tag: движок $pkg ${if (a == null) "дал звук, который не разобрать" else "не дал звука"}"); return null }
+            if (a == null || a.pcm.isEmpty() && text.any { it.isLetterOrDigit() }) { SileroTtsService.note("$tag: движок $pkg ${if (a == null) "дал звук, который не разобрать" else "не дал звука"}"); if (pkg !in heard) mute(pkg, text); return null }
+            heard += pkg
             live?.part?.invoke(a.pcm, a.sampleRate)
             return a
         } catch (e: InterruptedException) { runCatching { t.stop() }; Thread.currentThread().interrupt(); return null
@@ -290,8 +292,16 @@ class EnglishProxy private constructor(private val context: Context, private val
         try { once(if (locales === ENGLISH) "a" else "а", pkg, voice, 1f, 1f, limits, null, false, { waiting.get() > 0 }) } finally { lock.unlock() }
     }
 
+    /** Ответил "готово", а звука нет и не было: он играет его сам, и голос RuVoice звучал бы поверх него ("запели оба", 26.12.2026). Замолчит он
+     * только без клиента: свой звук остановка чужого запроса не трогает. Больше не просим, пока его не выберут заново. */
+    private fun mute(pkg: String, text: String) {
+        shutdown()
+        if (text.count { it.isLetter() } < 3) return   // прогрев одной буквой: может, ее он и не читает
+        SileroTtsService.note("$tag: движок $pkg играет звук сам и не отдает его, $instead"); mutes += pkg
+    }
+
     /** Движок недавно не ответил, и его пока не ждем. Без замка: спрашивают, пока он читает. [sr] - спрашивает чтец. */
-    fun down(pkg: String, sr: Boolean) = pkg == failedPkg && SystemClock.elapsedRealtime() < if (sr) failedSrUntil else failedUntil
+    fun down(pkg: String, sr: Boolean) = pkg in mutes || pkg == failedPkg && SystemClock.elapsedRealtime() < if (sr) failedSrUntil else failedUntil
 
     /** null — забыть о сбое, для тестов. */
     @androidx.annotation.VisibleForTesting internal fun fail(pkg: String?, sr: Boolean = false) {
@@ -317,6 +327,13 @@ class EnglishProxy private constructor(private val context: Context, private val
         fun screenReader(ms: Int) = Timeouts(init = ms.toLong(), base = ms.toLong(), perChar = 20, total = true)
         /** После сбоя движка (не подключился, не ответил, ошибка) столько не ждём его вовсе. */
         const val FAIL_PAUSE_MS = 60_000L
+        /** Движки, которые звука не отдают ([mute]): одни на все клиенты процесса. */
+        private val mutes: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+        /** А эти хоть раз отдали: пустой ответ у них случайный. */
+        private val heard: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+        fun silent(pkg: String) = pkg in mutes
+        /** Его выбрали или проверяют заново. */
+        fun unmute(pkg: String) { mutes -= pkg }
         /** Пометка запроса к другому движку. Пришла к нам самим - круг, читать не надо. */
         const val MARK = "ruvoice.other"
         const val SR_TIMEOUT_DEFAULT = 2_500

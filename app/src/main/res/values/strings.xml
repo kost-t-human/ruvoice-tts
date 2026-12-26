@@ -2401,6 +2401,8 @@
     <string name="fe_check">Проверить ударения</string>
     <string name="fe_checking">Движок читает…</string>
     <string name="fe_check_failed">Движок %1$s не ответил. Проверьте, что у него скачан голос на этом языке.</string>
+    <string name="fe_silent">Этот движок играет звук сам и не отдаёт его другим программам. Книгу он читал бы одновременно с голосом RuVoice, и пауза на него не действовала бы, поэтому чтение этим движком выключено. Выберите другой.</string>
+    <string name="fe_silent_hint">Выбранный движок играет звук сам и не отдаёт его, поэтому читает голос RuVoice. Выберите другой движок.</string>
     <string name="fe_check_acute">Знак ударения: %1$s</string>
     <string name="fe_check_plus">Плюс: %1$s</string>
     <string name="fe_check_works">движок понимает</string>

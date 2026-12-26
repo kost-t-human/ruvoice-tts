@@ -54,7 +54,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
     fun refresh() {
         val on = prefs.fgOn
         asking = true; toggle.isChecked = on; asking = false
-        hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs) == null) R.string.fe_gone else R.string.fe_hint_on)
+        hint.setText(if (!on) R.string.fe_hint else if (EnglishProxy.reader(ctx, prefs) == null) R.string.fe_gone else if (EnglishProxy.silent(prefs.fgEngine)) R.string.fe_silent_hint else R.string.fe_hint_on)
         for ((v, value) in more) { v.visibility = if (on) View.VISIBLE else View.GONE; v.findViewById<TextView>(R.id.hint).put(value()) }
         onState(on)
     }
@@ -91,11 +91,17 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
 
     /** Голоса прежнего движка новому не подходят, и знак ударения у него свой: узнаем сами. */
     private fun choose(e: EnglishProxy.Engine) {
-        if (e.pkg == prefs.fgEngine) return
+        val silent = EnglishProxy.silent(e.pkg); EnglishProxy.unmute(e.pkg)
+        if (e.pkg == prefs.fgEngine && !silent) return
         prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
         val app = ctx.applicationContext; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
+            // звук играет сам, книгу он читал бы вместе с голосом RuVoice
+            if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg) {
+                prefs.fgOn = false
+                box.post { if (f.isAdded && !f.isStateSaved) { refresh(); MaterialAlertDialogBuilder(ctx).setTitle(e.label).setMessage(R.string.fe_silent).setPositiveButton(R.string.close, null).show() } }
+            }
             // пишем отсюда: экран могли уже закрыть
             if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; box.post { if (f.isAdded) refresh() } }
         }, "stress-probe").start()
@@ -206,14 +212,14 @@ class ForeignFragment : Fragment() {
     private fun check(b: MaterialButton) {
         val e = EnglishProxy.chosen(requireContext(), prefs.fgEngine) ?: return say(getString(R.string.fe_gone))
         if (probing) return
-        probing = true; b.setText(R.string.fe_checking)
+        probing = true; b.setText(R.string.fe_checking); EnglishProxy.unmute(e.pkg)
         val app = requireContext().applicationContext; val voice = prefs.fgVoice; val locale = foreignLocale(app)
         Thread({
             val r = runCatching { StressProbe.run(app, e.pkg, voice, locale) { !isAdded } }.getOrNull()
             b.post {
                 probing = false; b.setText(R.string.fe_check)
                 if (!isAdded || isStateSaved) return@post
-                if (r == null) return@post say(getString(R.string.fe_check_failed, e.label))
+                if (r == null) return@post say(if (EnglishProxy.silent(e.pkg)) getString(R.string.fe_silent) else getString(R.string.fe_check_failed, e.label))
                 prefs.fgStress = r.best; refresh()
                 fun line(works: Boolean, aloud: Boolean) = getString(if (aloud) R.string.fe_check_aloud else if (works && r.sure) R.string.fe_check_works else if (works) R.string.fe_check_maybe else R.string.fe_check_ignored)
                 say(listOfNotNull(getString(R.string.fe_check_acute, line(r.acute, r.acuteAloud)), getString(R.string.fe_check_plus, line(r.plus, r.plusAloud)), "",

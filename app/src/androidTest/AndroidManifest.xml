@@ -7,6 +7,9 @@
             android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
             <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
         </provider>
+        <service android:name="ru.kost.ruvoice.MuteTts" android:exported="true" android:label="Mute test engine">
+            <intent-filter><action android:name="android.intent.action.TTS_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </service>
         <provider android:name="ru.kost.ruvoice.library.TestDocsControl" android:authorities="ru.kost.ruvoice.test.control" android:exported="true" />
     </application>
 </manifest>

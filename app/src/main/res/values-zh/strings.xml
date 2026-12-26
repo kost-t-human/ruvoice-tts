@@ -2276,6 +2276,8 @@
     <string name="fe_check">检查重音</string>
     <string name="fe_checking">引擎正在朗读…</string>
     <string name="fe_check_failed">引擎 %1$s 没有响应。请检查它是否已下载该语言的语音。</string>
+    <string name="fe_silent">该引擎自行播放声音，不会把声音交给其他应用。用它朗读时，它会和 RuVoice 的声音同时响起，暂停对它也不起作用，因此已关闭用该引擎朗读。请选择其他引擎。</string>
+    <string name="fe_silent_hint">所选引擎自行播放声音，不交给其他应用，因此由 RuVoice 的声音朗读。请选择其他引擎。</string>
     <string name="fe_check_acute">重音符号：%1$s</string>
     <string name="fe_check_plus">加号：%1$s</string>
     <string name="fe_check_works">引擎能识别</string>
