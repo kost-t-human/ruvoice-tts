@@ -2064,8 +2064,32 @@ object Normalizer {
     private val titleLineRe by lazy { Regex("""(?<=^|\n)([1-9]\d?)\.(\d{1,2})(?:(?=\s[А-ЯЁ])|\.(?=[А-ЯЁ]\p{L}))""") }
     // «Гвен 2.0», «версии 2.0» - «два ноль»
     private val versionZeroRe by lazy { Regex("""(?<!\p{L})([Вв]ерси\p{L}{1,2}|\p{Lu}\p{L}{1,20})([»"]?\s)([1-9]\d?)\.0(?!\d|\p{L}|[.,]\d|\s?%)""") }
-    // «калибра 7.62», «патрон 7,62х39» - «семь шестьдесят два»
-    private val calibreRe by lazy { Regex("""(?<=(?<!\p{L})(?:калибр|патрон|ствол|пул)\p{L}{0,3}[\s:]{1,2})([5-7])[.,](45|56|62|65|92|35)(?!\d|[.,]\d)|(?<![\d.,])([5-7])[.,](45|56|62|65|92|35)(?=\s?[хx×]\s?\d)""", RegexOption.IGNORE_CASE) }
+    // Калибры - только известные и только при прямом упоминании: «калибра 7.62», «патрон 7,62х39», «5.56 НАТО» - «семь
+    // шестьдесят два», «12,7» - «двенадцать и семь», «.338 Lapua», «0.45 ACP» - «триста тридцать восемь», «сорок пять».
+    // «Осадков 5,45 мм», «ствол длиной 5.6 метра» - дробь, как было
+    private const val ARMS = """(?:(?:крупно|мелко|мало)?калиб(?:е)?р|патрон|боеприпас|пул[яиьюе]|гильз|ствол|пулем[её]т|винтов[ок]|карабин|автомат|штуцер)"""
+    private val calibreRe by lazy { Regex("""(?<![\d.,:])(?<!\d\s?[-–—])(4|5|6|7|8|9|11|12|14)[.,](\d{1,2})(?=(\s?[хx×*]\s?\d{2,3}(?!\d))|(\s(?:калибр|НАТО(?!\p{L})|NATO(?!\p{L})))|\s?(?:мм|миллиметр\p{L}*)(?!\p{L})|(?![.,]?\d|\s?%|-\p{L}))""", RegexOption.IGNORE_CASE) }
+    private val CALIBRES = setOf("5.45", "5.56", "6.35", "7.62", "7.63", "7.65", "7.92", "11.43", "4.6", "5.6", "5.7", "5.8", "6.5", "6.8", "8.6", "9.3", "12.7", "14.5")
+    private val armsBehindRe by lazy { Regex("""(?<!\p{L})$ARMS\p{L}{0,6}(?:[\s:–—-]{1,3}|\s[^.!?…;,()\n\d]{0,20}\s)$""", RegexOption.IGNORE_CASE) }
+    private val mmAheadRe by lazy { Regex("""^\s?(?:мм|миллиметр\p{L}*)(?!\p{L})""") }
+    private val calibreBehindRe by lazy { Regex("""калиб(?:е)?р\p{L}{0,3}[\s:–—-]{1,3}$""", RegexOption.IGNORE_CASE) }
+    // дюймовые: точка с цифрами или «0.45»
+    private val inchCalibreRe by lazy { Regex("""(?<=(?<!\p{L})$ARMS\p{L}{0,6}\s?|под\s)(?:(?<![\d.])0?)[.,](\d{2,3})(?![\d.,]\d|\d|\s?%|\s?(?:мм|см|м|дюйм\p{L}*)(?!\p{L}))|(?<![\d.,\p{L}])0?\.(\d{2,3})(?=\s?(?:ACP|АСР|АКП|BMG|Win|Rem|Lapua|Mag|Special|LR|S&W|Blackout|калибр))""", RegexOption.IGNORE_CASE) }
+    private fun calibres(text: String): String {
+        val s = calibreRe.replace(text) { m ->
+            val (a, b, size, named) = m.destructured
+            val rest = text.substring(m.range.last + 1)
+            // «7.62 мм» - калибр и без слова рядом; сразу после слова «калибр» существительное следом не меряют: «калибром 7,62 фирмы»
+            val mm = mmAheadRe.containsMatchIn(rest)
+            val sure = size.isNotEmpty() || named.isNotEmpty() || a == "7" && b == "62" && mm
+            val before = text.substring(maxOf(0, m.range.first - 45), m.range.first)
+            val near = sure || armsBehindRe.containsMatchIn(before) && (mm || calibreBehindRe.containsMatchIn(before) && !moneyOrUnitAheadRe.containsMatchIn(rest) || !numberUnitAhead(rest))
+            // цифрами - где число дальше согласует единица или пара «62х39»
+            if ("$a.$b" !in CALIBRES || !near) m.value
+            else cardinal(a.toLong()) + (if (b.length == 1) " и " else " ") + if (mm || size.isNotEmpty()) b else cardinal(b.toLong())
+        }
+        return inchCalibreRe.replace(s) { m -> (if (m.range.first > 0 && s[m.range.first - 1].isLetter()) " " else "") + m.groupValues[1].ifEmpty { m.groupValues[2] } + if (s.startsWith(" калибра", m.range.last + 1)) "-го" else "" }
+    }
     // Точка номера — меткой SEC_DOT, словом её делает sectionNumbers() (после «п.» → «пункт», «№» → «номер»: им нужна
     // цифра следом). Буква на конце («1.5А») — сразу названием, иначе units() прочтёт амперы.
     // «100 т. чел.» — тысяч человек (не тонн); «20 н.с.» — по новому стилю; «было —2° Ц» — тире у числа перед градусом —
@@ -2109,7 +2133,7 @@ object Normalizer {
             // слово с заглавной - имя, если стоит посреди фразы: «Коэффициент 2.0» - дробь
             val w = m.groupValues[1]; val from = m.range.first; val name = w.startsWith("верси", true) || from > 1 && s[from - 1] == ' ' && (s[from - 2].isLowerCase() || s[from - 2] == ',') || w.lowercase().let { morph?.tags(it) == null && morph != null }
             if (!name || numberUnitAhead(s.substring(m.range.last + 1))) m.value else w + m.groupValues[2] + cardinal(m.groupValues[3].toLong()) + " ноль" }
-        return calibreRe.replace(s) { m -> cardinal(m.groupValues[1].ifEmpty { m.groupValues[3] }.toLong()) + " " + m.groupValues[2].ifEmpty { m.groupValues[4] } }
+        return calibres(s)
     }
     private const val SEC_DOT = '\uE001'
     private val secDotRe = Regex("""\d+(?:\uE001\d+)+""")
