@@ -40,7 +40,7 @@ object ParaStyles {
     fun sizeScale(kind: ParaKind, h: Headings) = when (kind) { ParaKind.TITLE -> h.title; ParaKind.SUBTITLE -> h.subtitle; else -> 1f }
 
     private val ONE_LETTER = Regex("(?<![\\p{L}\\p{M}\\p{N}])[авикосуяАВИКОСУЯ](?= )")
-    private val BEFORE_DASH = Regex("(?<=\\S) (?=[—–])")
+    private val BEFORE_DASH = Regex("(?<=\\S) (?=[—–])|(?<=\\d) (?=%)")
 
     /** Неразрывный пробел перед тире в середине предложения и, если [oneLetter], после однобуквенных предлогов и
      *  союзов. Замена символа на символ: длина и смещения те же, текст модели (голос, подсветка) не меняется.

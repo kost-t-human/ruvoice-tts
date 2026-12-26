@@ -33,7 +33,7 @@ class Foot(val ref: NoteRef, val at: Int, val text: String, val layout: StaticLa
 
 /** Системная верстка главы: по StaticLayout на абзац. Пустой абзац - одна пустая строка (блоков без строк нет).
  *  IMAGE с известными размерами ([images].size, на потоке верстки) - блок из одной "строки" высотой картинки плюс
- *  2 [imagePad] (место под рамку подсветки): по ширине текста, не больше натуральной, не выше [pageHeight] минус
+ *  2 [imagePad] (место под рамку подсветки): по ширине текста, не больше натуральной с поправкой на плотность экрана, не выше [pageHeight] минус
  *  строка. Без размеров - заглушка "Иллюстрация" в одну строку. */
 class ChapterLayout(
     val chapter: Int, private val doc: BookDoc, width: Int, paint: TextPaint, private val prefs: ReadingPrefs,
@@ -70,10 +70,12 @@ class ChapterLayout(
         val p = TextPaint(paint).dress(prefs, doc.lang)
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
         justify = prefs.justify && !(prefs.letterSpacingEm > 0 && losesSpacing) && Build.VERSION.SDK_INT >= 26 && (prefs.justifyShort || !short(avail, p))
-        layouts = ch.paras.map { para ->
-            val text = ParaStyles.spanned(ctx, para, prefs, avail, doc.images[para.start]?.spokenAlt().orEmpty(), justify, headings)
+        val texts = ch.paras.map { ParaStyles.spanned(ctx, it, prefs, avail, doc.images[it.start]?.spokenAlt().orEmpty(), justify, headings) }
+        TableRows.align(ch.paras, texts, p, avail)
+        layouts = ch.paras.mapIndexed { i, para ->
+            val text = texts[i]; val row = TableRows.isRow(para)
             val b = StaticLayout.Builder.obtain(text, 0, text.length, p, avail)
-                .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(breakStrategy)
+                .setLineSpacing(0f, prefs.effLineSpacing).setIncludePad(false).setBreakStrategy(if (row) Layout.BREAK_STRATEGY_SIMPLE else breakStrategy)   // разбивка покрасивее рвала бы ряд посреди столбцов
             val flowing = flowing(para)
             if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END)
             b.setHyphenationFrequency(if (flowing || para.kind == ParaKind.EPIGRAPH) prefs.hyphenation.frequency else Layout.HYPHENATION_FREQUENCY_NONE)
@@ -85,7 +87,8 @@ class ChapterLayout(
         boxes = Array(layouts.size) { i ->
             val ref = ref(i)?.takeIf { it.key.isNotEmpty() } ?: return@Array null
             val (nw, nh) = images?.size(ref) ?: return@Array null
-            var w = minOf(nw, avail - 2 * imagePad).coerceAtLeast(1)
+            // точка картинки - 1/160 дюйма, как в браузере: точка в точку графики и формулы на плотном экране не разглядеть
+            var w = minOf((nw * ctx.resources.displayMetrics.density).toInt(), avail - 2 * imagePad).coerceAtLeast(1)
             var h = (nh.toLong() * w / nw).toInt().coerceAtLeast(1)
             val maxH = pageHeight.toLong() - layouts[i].getLineBottom(0) - 2 * imagePad
             if (h > maxH) { h = maxH.toInt().coerceAtLeast(1); w = (nw.toLong() * h / nh).toInt().coerceAtLeast(1) }
@@ -210,7 +213,7 @@ class ChapterLayout(
         fun shortLines(prefs: ReadingPrefs, width: Int): Boolean = short(width, TextPaint().dress(prefs, "ru"))
     }
 
-    private fun flowing(p: Para) = p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE
+    private fun flowing(p: Para) = (p.kind == ParaKind.TEXT || p.kind == ParaKind.CITE) && !TableRows.isRow(p)
     private fun justified(para: Int) = justify && flowing(paras[para])
 
     /** На сколько px выключка по ширине раздвинула каждый пробел строки. Layout.getPrimaryHorizontal отвечает так, будто ее

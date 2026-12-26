@@ -445,7 +445,7 @@ class BookPrecisionTest {
     }
 
     /** Степень без <sup>: стилем, говорящим классом, в MathML; показатель буквой. Раньше выходило 53 (форум 26.12.2026). */
-    @Test fun supWithoutTag() = assertEquals(listOf("5³ и 7², слово и дело", "2ⁿ и xⁿ⁺¹, 1st", "x²+(a+b)³ дальше", "10⁻³"),
+    @Test fun supWithoutTag() = assertEquals(listOf("5³ и 7², слово и дело", "2ⁿ и xⁿ⁺¹, 1st", "x² + (a + b)³ дальше", "10⁻³"),
         texts("""<p>5<span style="font-size:70%; vertical-align: super;">3</span> и 7<span class="sup">2</span>, слово<span class="sup">4</span> и дело</p>
             <p>2<sup>n</sup> и x<sup>n+1</sup>, 1<sup>st</sup></p>
             <p><math><msup>
@@ -453,6 +453,18 @@ class BookPrecisionTest {
               <mn>2</mn>
             </msup><mo>+</mo><msup><mrow><mo>(</mo><mi>a</mi><mo>+</mo><mi>b</mi><mo>)</mo></mrow><mn>3</mn></msup></math> дальше</p>
             <p><math><msup><mn>10</mn><mrow><mo>-</mo><mn>3</mn></mrow></msup></math></p>"""))
+
+    /** Степень классом из файла стилей, как пишут InDesign и Calibre: "52 = 25" вместо 5² (форум 26.12.2026). */
+    @Test fun supFromCss() {
+        val high = HashSet<String>()
+        BookParser.raisedClasses("""@charset "utf-8"; /* .no { vertical-align: super } */ .calibre1 { vertical-align: baseline } p.t span.char-style-override-5, .calibre7 { font-size: 58%; vertical-align: super; }
+            .up { position: relative; top: -0.4em } .em { vertical-align: 0.35em } .low { vertical-align: -0.2em } .zero { vertical-align: 0 } .margin { margin-top: -5px } .calibre8 a { vertical-align: super }""", high)
+        assertEquals(setOf("char-style-override-5", "calibre7", "up", "em"), high)
+        val css = "span.c5 { vertical-align:super; font-size:58.3% }"; val page = """<p>Запишем так: 5<span class="c5">2</span> = 25, 5<span class="b c5">3</span> = 125 и до 5<span class="c5"><i>10</i></span> = 9 765 625, слово<span class="c5">4</span>.</p>"""
+        val z = java.io.ByteArrayOutputStream().also { b -> java.util.zip.ZipOutputStream(b).use { o -> for ((n, x) in listOf("a.opf" to """<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="s" href="s.css"/></manifest><spine><itemref idref="c"/></spine></package>""",
+            "s.css" to css, "c.xhtml" to "<html><body>$page</body></html>")) { o.putNextEntry(java.util.zip.ZipEntry(n)); o.write(x.toByteArray()); o.closeEntry() } } }.toByteArray()
+        assertEquals("Запишем так: 5² = 25, 5³ = 125 и до 5¹⁰ = 9 765 625, слово.", BookParser.parse(z, "a.epub").chapters.flatMap { it.paras }.single().text)
+    }
 
     @Test fun supAfterDatesAndSmallNumbers() {
         assertEquals(listOf("Иванов (1901-1945) часто, украл в 25 лет, СТАТЬЯ 105¹", "3¹⁰ и 5²⁰, но в 3:10 и к 9:15, 7:30, до 10²⁰ эВ"),
@@ -483,16 +495,48 @@ class BookPrecisionTest {
     }
 
     @Test fun tableCells() {
-        assertEquals(listOf("Иван, 25", "Итого: 7", "Конец."), texts("<table><tr><td>Иван</td><td> </td><td>25</td></tr><tr><th>Итого:</th><td><b>7</b></td></tr></table><p>Конец.</p>"))
-        assertEquals(listOf("До.", "Имя, Год", "Петр, 1700", "После."),
+        assertEquals(listOf("Иван,\t\t25", "Итого:\t7", "Конец."), texts("<table><tr><td>Иван</td><td> </td><td>25</td></tr><tr><th>Итого:</th><td><b>7</b></td></tr></table><p>Конец.</p>"))
+        assertEquals(listOf("До.", "Имя,\tГод", "Петр,\t\t1700", "После."),
             fb2("<section><p>До.</p><table><tr><th>Имя</th><th>Год</th></tr><tr><td>Петр</td><td/><td>1700</td></tr></table><p>После.</p></section>").chapters[0].paras.map { it.text })
+    }
+
+    /** Абзацы внутри ячеек - один ряд, а не список; верстка таблицей (глава, список, картинка в ячейке) не склеивается. */
+    @Test fun tableCellParagraphs() {
+        assertEquals(listOf("Уровень,\tОпыт", "1,\t100 очков", "2,\t200, а затем еще", "Конец."), texts("""<table><thead><tr><th><p class="h">Уровень</p></th><th><p>Опыт</p></th></tr></thead>
+            <tbody><tr><td>
+                <p>1</p>
+            </td><td><div><p>100 очков</p></div></td></tr><tr><td><p>2</p></td><td><p>200,</p><p>а затем еще</p></td></tr></tbody></table><p>Конец.</p>"""))
+        assertEquals(listOf("Слева.", "Справа первый.", "Справа второй."), texts("<table><tr><td><p>Слева.</p></td><td><p>Справа первый.</p><ul><li>Справа второй.</li></ul></td></tr></table>"))
+        val long = "Это глава, сверстанная таблицей. ".repeat(20).trim()
+        assertEquals(listOf("1", long), texts("<table><tr><td><p>1</p></td><td><p>$long</p></td></tr></table>"))
+    }
+
+    /** MathML и индексы классами InDesign - строкой, из которой голос прочтет формулу. */
+    @Test fun formulas() {
+        assertEquals(listOf("Корни x = (−b ± √(b² − 4ac))/(2a), конец."), texts("""<p>Корни <math><mi>x</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>b</mi><mo>±</mo><msqrt><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></math>, конец.</p>"""))
+        assertEquals(listOf("Раундов log₂ N, итого R_нов."), texts("""<p>Раундов log<span class="Subscript _idGenCharOverride-2">2</span> <em>N</em>, итого R<span class="Subscript">нов</span>.</p>"""))
+    }
+
+    /** Карточки таблицей: карта - абзац, а не строка списка на каждое слово; точка за формулой картинкой не строка. */
+    @Test fun tableCards() {
+        fun card(vararg p: String) = "<td>" + p.joinToString("\n") { "<p class=\"c\">$it</p>" } + "</td>"
+        assertEquals(listOf("Мощность, +1 Биология (Колода A)", "Булава с шипами, Стоимость: 2G + 2X, Вытягивание 1, Урон 2 (Колода C)", "Конец."),
+            texts("<table><tr>${card("Мощность", "+1 Биология", "(Колода A)")}${card("Булава", "с шипами", "Стоимость:", "2G + 2X", "Вытягивание 1,", "Урон 2", "(Колода C)")}</tr></table><p>Конец.</p>"))
+        assertEquals(listOf("Равно:", "", "Дальше."), texts("""<p>Равно:</p><p><img src="e.png"/>.</p><p>Дальше.</p>"""))
+    }
+
+    /** Табуляций между ячейками столько, на сколько столбцов правее следующая: пустые и объединенные ячейки столбцы не сдвигают. */
+    @Test fun tableSpans() {
+        assertEquals(listOf("Карты,\tИздержки,\t\tБаланс", "\tБиология,\tМагия,\t0", "Удар,\t–1,\t\t2", "\tкамень,\tножницы", "Конец."), texts("""<table>
+            <tr><td rowspan="2"><p>Карты</p></td><td colspan="2"><p>Издержки</p></td><td><p>Баланс</p></td></tr><tr><td><p>Биология</p></td><td><p>Магия</p></td><td>0</td></tr>
+            <tr><td>Удар</td><td>–1</td><td/><td>2</td></tr></table><table><tr><td></td><td>камень</td><td>ножницы</td></tr></table><p>Конец.</p>"""))
     }
 
     /** Незакрытая строка таблицы не уносит остаток книги. */
     @Test fun fb2RowWithoutEndTag() {
         fun t(b: String) = fb2(b).chapters.flatMap { it.paras }.map { it.text }
         assertEquals(listOf("A", "Дальше.", "Глава", "Б."), t("<section><table><tr><td>A</td></table><p>Дальше.</p></section><section><title><p>Глава</p></title><p>Б.</p></section>"))
-        assertEquals(listOf("A, B", "C", "Б."), t("<section><table><tr><td>A</td><td>B</td><tr><td>C</td></section><section><p>Б.</p></section>"))
+        assertEquals(listOf("A,\tB", "C", "Б."), t("<section><table><tr><td>A</td><td>B</td><tr><td>C</td></section><section><p>Б.</p></section>"))
         assertEquals(listOf("А.", "Хвост"), t("<section><p>А.</p><p>Хвост"))
     }
 

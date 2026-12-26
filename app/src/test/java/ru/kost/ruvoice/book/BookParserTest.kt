@@ -346,7 +346,7 @@ class BookParserTest {
 
     @Test fun fb2Table() {
         val doc = parse(fb2("<body><section><p>До.</p><table><tr><th>Имя</th><th>Год</th></tr><tr><td>Петр</td><td>1700</td></tr></table><p>После.</p></section></body>"))
-        assertEquals(listOf("До.", "Имя, Год", "Петр, 1700", "После."), doc.chapters.single().paras.map { it.text })
+        assertEquals(listOf("До.", "Имя,\tГод", "Петр,\t1700", "После."), doc.chapters.single().paras.map { it.text })
     }
 
     @Test fun epubInDesignFootnotes() {

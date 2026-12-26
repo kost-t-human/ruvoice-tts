@@ -70,6 +70,13 @@ class OfficeTest {
         assertEquals("Парус", b.title); assertEquals("М. Ю. Лермонтов", b.author); assertEquals("ru", b.lang); assertFalse(b.damaged)
     }
 
+    /** Формулы Word: дробь, степень, индекс. */
+    @Test fun docxFormula() {
+        fun r(t: String) = "<m:r><m:t>$t</m:t></m:r>"
+        val f = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">${r("y=")}<m:f><m:num>${r("a+b")}</m:num><m:den>${r("2")}</m:den></m:f>${r("+")}<m:sSup><m:e>${r("x")}</m:e><m:sup>${r("3")}</m:sup></m:sSup>${r("+")}<m:sSub><m:e>${r("c")}</m:e><m:sub>${r("i")}</m:sub></m:sSub></m:oMath>"
+        assertTrue(docx("<w:p><w:r><w:t>Имеем </w:t></w:r>$f<w:r><w:t>.</w:t></w:r></w:p>").toString(), "Имеем y=(a+b)/2+x³+cᵢ." in docx("<w:p><w:r><w:t>Имеем </w:t></w:r>$f<w:r><w:t>.</w:t></w:r></w:p>").toString().replace(" = ", "=").replace(" + ", "+"))
+    }
+
     @Test fun docxHeadingsByLocalizedStyles() {
         val styles = """<w:styles $w><w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/></w:style>
             <w:style w:type="paragraph" w:styleId="a5"><w:name w:val="Мой"/><w:basedOn w:val="1"/><w:rPr><w:b/></w:rPr></w:style>

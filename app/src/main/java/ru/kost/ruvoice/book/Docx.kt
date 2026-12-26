@@ -176,7 +176,7 @@ internal class Docx(private val file: File) : HtmlConverter {
     private inner class Body(private val rels: Map<String, Rel>) : XmlWalker() {
         private val paras = ArrayList<Pa>(); private val runs = ArrayList<Run>(); private val pics = ArrayList<Pic>()
         private val fields = Fields(budget)
-        private var inPPr = false; private var inText = false; private var ownMark = false
+        private var inPPr = false; private var inText = false; private var ownMark = false; private var math: MathMl? = null
         private val skipped = setOf("del", "moveFrom", "instrText", "delText", "delInstrText", "Fallback", "sectPr", "pPrChange", "rPrChange", "tblPrChange", "tblPrExChange",
             "numberingChange", "rt", "tblPr", "tblGrid", "tcPr", "trPr", "tblPrEx", "rubyPr")
 
@@ -197,6 +197,8 @@ internal class Docx(private val file: File) : HtmlConverter {
                 return true
             }
             if (name in skipped) return false
+            math?.let { if (word && name != "ins") return false; it.open(name, v ?: ""); return true }
+            if (name == "oMath") { math = MathMl(); return true }
             when (name) {
                 "p" -> if (word) { out.startPara(); paras += Pa() }
                 "pPr" -> if (word) inPPr = true
@@ -206,7 +208,7 @@ internal class Docx(private val file: File) : HtmlConverter {
                 "i" -> runs.lastOrNull()?.italic = on(a)
                 "vanish" -> runs.lastOrNull()?.hidden = on(a)
                 "vertAlign" -> runs.lastOrNull()?.vert = when (v) { "superscript" -> HtmlWriter.SUP; "subscript" -> HtmlWriter.SUB; else -> 0 }
-                "t" -> inText = word || "/math" in uri
+                "t" -> inText = word
                 "tab", "ptab" -> if (word) say(" ")
                 "br", "cr" -> if (word && visible()) { if (a.v("type").let { it == "page" || it == "column" }) out.text(" ") else out.br() }
                 "noBreakHyphen" -> say("-")
@@ -239,6 +241,7 @@ internal class Docx(private val file: File) : HtmlConverter {
 
         override fun close(uri: String, name: String) {
             val word = "wordprocessingml" in uri
+            math?.let { if (name != "oMath") it.close() else { math = null; say(it.line()) }; return }
             when (name) {
                 "p" -> if (word) paras.removeLastOrNull()?.let { p ->
                     fields.paraEnd(); ownMark = false
@@ -280,6 +283,6 @@ internal class Docx(private val file: File) : HtmlConverter {
             }
             out.text(s, st)
         }
-        override fun text(s: String) { if (inText) say(s) }
+        override fun text(s: String) { val m = math; if (m != null) m.text(s, keep = true) else if (inText) say(s) }
     }
 }

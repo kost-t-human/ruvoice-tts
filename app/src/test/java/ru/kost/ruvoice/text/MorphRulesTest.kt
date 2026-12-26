@@ -332,8 +332,8 @@ class MorphRulesTest {
     }
     @Test fun lonelyRomanLetterAfterThingIsLetter() {
         val p = { t: String -> Normalizer.prepare(t, TestData.data().allowed) }
-        assertEquals("буквы экс, уай и зэдд.", p("Буквы X, Y и Z."))
-        assertEquals("ось экс и ось уай.", p("Ось X и ось Y."))
+        assertEquals("буквы икс, игрек и зет.", p("Буквы X, Y и Z."))
+        assertEquals("ось икс и ось игрек.", p("Ось X и ось Y."))
         assertEquals("нажмите экс.", p("Нажмите X."))
         assertEquals("карл пятый отрёкся.", p("Карл V отрёкся."))
         assertEquals("при людовике десятом было тихо.", p("При Людовике X было тихо."))

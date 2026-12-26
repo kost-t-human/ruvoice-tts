@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 21
+    const val VERSION = 22
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -294,12 +294,17 @@ object BookParser {
         val spine = Book.spine(files); val pageExt = if (spine != null) htmlExt + "xml" else htmlExt
         val names = (spine ?: files.keys.toList()).distinct().filter { it.lowercase().substringAfterLast('.') in pageExt && Book.normalize(it) !in navs }
         names.count { it !in files && zip.find(it) == null }.let { if (it > 0) gap(it, names.size) }
-        val htmls = names.mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { n to noJunk(Book.decode(it)) } }
+        val high = HashSet<String>()
+        for (e in zip.entries) if (e.name.endsWith(".css", true)) (try { zip.head(e, 1 shl 20) } catch (x: BookError) { null })?.let { raisedClasses(Book.decode(it), high) }
+        val htmls = names.mapNotNull { n -> (files[n] ?: zip.find(n)?.let(zip::read))?.let { b ->
+            val s = Book.decode(b); for (m in styleRe.findAll(s.substringBefore("<body"))) raisedClasses(m.groupValues[1], high)
+            n to noJunk(s)
+        } }
         val pics = Pics(pictures(zip), { k -> if (k.startsWith("data:")) dataBytes(k, ImageHead.LIMIT)?.let(ImageHead::size) else zipSize(zip, k) },
             { k -> if (!k.startsWith("data:")) zipBytes(zip, k) else if (k.length > MAX_COVER / 3 * 4) null else dataBytes(k, k.length) }, epubCover(items, opf, dirOf(opfName), zip))
         val (title, author) = epubNames(opf)
         val (tocs, lists) = tocs(zip, files, items, dirOf(opfName), navs)
-        return pages(htmls, tocs, title, author, dc(opf, "language"), pics, isWord, lists)
+        return pages(htmls, tocs, title, author, dc(opf, "language"), pics, isWord, lists, high)
     }
     private fun dc(opf: String, n: String) = tag(opf, "dc:$n")?.let(::plain) ?: ""
     /** Название, автор и серия из opf, пусто - нет. */
@@ -330,7 +335,7 @@ object BookParser {
     }
 
     /** [htmls] - страницы книги по порядку, имя и html; [tocs] - оглавления, [lists] - списки страниц бумажного издания, по порядку доверия. */
-    private fun pages(htmls: List<Pair<String, String>>, tocs: List<List<TocPoint>>, title: String, author: String, lang: String, pics: Pics, isWord: (String) -> Boolean, lists: List<List<TocPoint>> = emptyList()): BookDoc {
+    private fun pages(htmls: List<Pair<String, String>>, tocs: List<List<TocPoint>>, title: String, author: String, lang: String, pics: Pics, isWord: (String) -> Boolean, lists: List<List<TocPoint>> = emptyList(), high: Set<String> = emptySet()): BookDoc {
         // Цели всех noteref книги: у InDesign сноска - <div id="footnote-069"> без epub:type, ее узнаем только по ссылке.
         val targets = HashSet<String>()
         for ((name, html) in htmls) for (m in aOpenRe.findAll(html))
@@ -342,7 +347,7 @@ object BookParser {
         val byFile = ArrayList<Chapter>(); val notes = LinkedHashMap<String, List<Para>>(); val refs = ArrayList<ImageRef>()
         val starts = HashMap<String, Int>(); val anchors = HashMap<String, Int?>(); val heads = ArrayList<Int>(); val levels = ArrayList<Int>(); var count = 0   // файл и "файл#id" -> номер абзаца книги
         for ((name, html) in htmls) {
-            checkStop(); val toks = tokenize(html); raise(toks)
+            checkStop(); val toks = tokenize(html); raise(toks, high)
             if (html.contains("glossary", true)) glossary += Glossary.find(toks)
             var w = EpubWalker(name, targets, toks, marks[name], tocIds, pageIds)
             w.run()
@@ -465,7 +470,9 @@ object BookParser {
                 for (m in pages) if (m.para > paras.size) m.para = paras.size
             }
             val first = paras.size
-            if (text.isNotEmpty()) add(text, b, id)
+            // точка после формулы картинкой: строка из одной точки не нужна
+            val lone = id == null && text.length == 1 && text[0] in ".,;:" && (pics.isNotEmpty() || paras.lastOrNull()?.kind == ParaKind.IMAGE)
+            if (text.isNotEmpty() && !lone) add(text, b, id)
             // якорь в хвосте абзаца стоит перед следующим, а в хвосте заголовка - у самого заголовка
             if (id == null) for ((a, at) in inPara) anchors[a] = if (at >= text.length && kind != ParaKind.TITLE) paras.size else first
             if (inPages.isNotEmpty()) {
@@ -615,8 +622,9 @@ object BookParser {
                 }
                 if (i <= hidden && noteId == null) continue
                 when (name) {
-                    "td", "th" -> if (!closing) pb?.cell()
+                    "td", "th" -> if (!closing) pb?.cell(Book.attr(t, TABS)?.toIntOrNull() ?: 1)
                     "sup" -> if (closing) pb?.supClose(peek(tokens, i)) else if (!selfClosing) pb?.supOpen()
+                    "sub" -> if (closing) pb?.supClose(peek(tokens, i), sub = true) else if (!selfClosing) pb?.supOpen()
                     "hr" -> if (noteId == null && !closing) { flush(); anchor(t, name); if (paras.lastOrNull()?.kind.let { it != null && it != ParaKind.TITLE && it != ParaKind.SCENE }) { scene(); hr = true } }
                     "p", "div", "li", "dt", "dd", "tr", "figure", "figcaption" -> if (closing) flush() else if (!selfClosing) textStart()
                     "h1", "h2", "h3", "h4", "h5", "h6" -> if (closing) flush() else { if (noteId != null && curIdOnly) headInIdNote = true; start(ParaKind.TITLE, name[1] - '0') }
@@ -682,23 +690,86 @@ object BookParser {
         }
         return out
     }
-    private val raisedRe = Regex("<span\\b[^>]*(?:vertical-align\\s*:\\s*super|class\\s*=\\s*[\"'](?:sup|super|superscript)[\"'])[^>]*>", RegexOption.IGNORE_CASE)
-    /** Надстрочное без `<sup>` -> `<sup>`: `<span>` со стилем или говорящим классом и показатель степени в MathML. Иначе "5" и "3" слипались в 53.
-     *  ponytail: класс с именем вроде "calibre5" надо искать в css, его тут нет. */
-    private fun raise(t: Tokens) {
+    private val styleRe = Regex("<style\\b[^>]*>(.*?)</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val cssCommentRe = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
+    private val cssRuleRe = Regex("([^{}]+)\\{([^{}]*)\\}")
+    /** Поднято над строкой: словом, на положительную долю или смещением вверх. */
+    private const val HIGH = "vertical-align\\s*:\\s*(?:super|\\+?0*[1-9.][\\d.]*\\s*(?:em|ex|rem|%|px|pt))|font-variant-position\\s*:\\s*super|(?<![-\\w])top\\s*:\\s*-\\s*[\\d.]*[1-9]"
+    private val highRe = Regex(HIGH, RegexOption.IGNORE_CASE)
+    private val lastClassRe = Regex("^[^\\s>+~]*\\.([\\w-]+)$")
+    /** Классы, которым стили книги велят стоять над строкой: InDesign и Calibre пишут степень `<span class="char-style-override-5">`. */
+    internal fun raisedClasses(css: String, to: MutableSet<String>) {
+        if (!highRe.containsMatchIn(css)) return
+        for (m in cssRuleRe.findAll(css.replace(cssCommentRe, ""))) if (highRe.containsMatchIn(m.groupValues[2]))
+            for (x in m.groupValues[1].split(',')) lastClassRe.find(x.trim().substringAfterLast(' '))?.let { to += it.groupValues[1] }
+    }
+    private val plainInline = setOf("span", "em", "i", "b", "strong", "small", "font")
+    private val highNames = setOf("sup", "super", "superscript"); private val lowNames = setOf("sub", "subscript")
+    /** Приводит разметку к той, что знает обход: надстрочное без `<sup>` (стиль, класс из [high], MathML) - в `<sup>`, иначе "5" и "3" слипались
+     *  в 53, а абзацы в ячейках таблицы - в одну строку на ряд, иначе таблица рассыпалась списком. */
+    private fun raise(t: Tokens, high: Set<String>) {
+        var down = IntArray(COLUMNS)
         for (i in t.indices) {
-            if (t[i].startsWith("<span", true) && raisedRe.matches(t[i])) { if (t.getOrNull(i + 2).equals("</span>", true) && t[i + 1][0] != '<') { t[i] = "<sup>"; t[i + 2] = "</sup>" } }
-            else if (t[i].startsWith("<msup") && !t[i].endsWith("/>")) {
-                fun next(k: Int): Int { var j = k; while (j < t.size && t[j].isBlank()) t[j++] = GAP; return j }   // отступы разметки - не пробелы в тексте
-                val base = next(i + 1); if (t.getOrNull(base)?.startsWith("</") != false) continue
-                val stop = elemEnd(t, base); if (stop < 0) continue
-                val pow = next(stop + 1); if (t.getOrNull(pow).let { it == null || it.startsWith("</") || it[0] != '<' }) continue
-                val end = elemEnd(t, pow); if (end <= pow) continue
-                next(end + 1); t[pow] = "<sup>"; t[end] = "</sup>"
+            val s = t[i]; if (s.length < 4 || s[0] != '<' || s[1] == '/' || s.endsWith("/>")) continue
+            when (val name = nameOf(s)) {
+                in plainInline -> {
+                    val names = Book.attr(s, "class")?.split(' ').orEmpty(); fun named(set: Set<String>) = names.any { it.lowercase().substringBefore('-') in set }
+                    val up = Book.attr(s, "style")?.let(highRe::containsMatchIn) == true || names.any { it in high } || named(highNames)
+                    // показатель и номер сноски короткие; больше - это просто поднятая строка
+                    if (up || named(lowNames)) { val end = elemEnd(t, i); if (end > i && end - i < 12 && (i + 1 until end).sumOf { if (t[it][0] == '<') 0 else t[it].trim().length } in 1..16) { t[i] = if (up) "<sup>" else "<sub>"; t[end] = if (up) "</sup>" else "</sub>" } }
+                }
+                "math", "m:math", "mml:math" -> {
+                    val end = elemEnd(t, i); if (end <= i) continue
+                    val line = MathMl.line(t.subList(i, end + 1), ::nameOf, ::unent)
+                    for (k in i..end) t[k] = GAP
+                    if (line.isNotEmpty()) t[i] = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                }
+                "table" -> down = IntArray(COLUMNS)
+                "tr" -> row(t, i, elemEnd(t, i), down)
+                else -> if (name == null) continue
             }
         }
     }
-    private const val GAP = "<wbr/>"
+    /** Ряд таблицы с данными: ячеек несколько, все короткие. Верстка таблицей (глава в ячейке, картинки, списки) остается как есть.
+     *  [down] - сколько рядов еще занимает столбец ячейка сверху (rowspan). */
+    private fun row(t: Tokens, from: Int, to: Int, down: IntArray) {
+        if (to < 0) return
+        var cells = 0; var chars = 0; var texts = 0; var cards = 0; var most = 0; var here = 0   // ячейки из нескольких абзацев: карточки, а не данные
+        for (k in from + 1 until to) if (t[k][0] != '<') { val n = t[k].trim().length; chars += n; here += n; most = maxOf(most, here); if (n > 0 && texts == 0) texts = 1 } else if (!t[k].startsWith("</")) when (nameOf(t[k])) {
+            "td", "th" -> { cells++; texts = 0; here = 0 }
+            "p", "div" -> if (texts == 1) { texts = 2; cards++ }
+            "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "img", "image", "svg", "li", "blockquote", "hr" -> return
+        }
+        if (cards > 1) { if (cells > 1 && most <= 150) cards(t, from, to); return }
+        if (cells < 2 || chars > 600) return
+        var col = 0; var was = -1
+        fun over() { while (col < COLUMNS && down[col] > 0) down[col++]-- }
+        for (k in from + 1 until to) if (nameOf(t[k]).let { it == "td" || it == "th" } && !t[k].startsWith("</")) {
+            over(); val s = t[k]; fun of(a: String) = Book.attr(s, a)?.trim()?.toIntOrNull()?.coerceIn(1, COLUMNS) ?: 1
+            t[k] = "<td $TABS=\"${col - was}\"" + (if (s.endsWith("/>")) "/>" else ">"); was = col
+            val rows = of("rowspan"); repeat(of("colspan")) { if (col < COLUMNS) down[col] = rows - 1; col++ }
+        }
+        while (col < COLUMNS) { if (down[col] > 0) down[col]--; col++ }
+        for (k in from + 1 until to) if (t[k][0] == '<') { val n = nameOf(t[k]); if (n == "p" || n == "div") t[k] = if (t[k].startsWith("</")) "<br/>" else "<span" + t[k].substring(1 + n.length) }
+    }
+    /** Ряд карточек: каждая - один абзац, ее строки через запятую ("Мощность, +1 Биология (Колода А)"). Построчно они сыпались списком. */
+    private fun cards(t: Tokens, from: Int, to: Int) {
+        var first = -1; var last = -1; var said = -1; var cut = false
+        for (k in from + 1 until to) {
+            val s = t[k]
+            if (s[0] != '<') {
+                val x = s.trim(); if (x.isEmpty()) continue
+                if (cut && said >= 0) { t[k] = " " + s.trimStart(); if (x[0] !in "(," && !x[0].isLowerCase()) t[said] = t[said].trimEnd().let { if (it.last() in ".,;:!?…-") it else "$it," } }
+                said = k; cut = false; continue
+            }
+            when (nameOf(s)) {
+                "td", "th" -> { first = -1; last = -1; said = -1; cut = false }
+                // от абзацев ячейки остаются первый открывающий тег и последний закрывающий
+                "p", "div" -> { cut = true; if (s.startsWith("</")) { if (last >= 0) t[last] = GAP; last = k } else if (first < 0) first = k else t[k] = GAP }
+            }
+        }
+    }
+    private const val GAP = "<wbr/>"; private const val TABS = "data-tabs"; private const val COLUMNS = 64
     private fun opens(s: String, i: Int) = i + 1 < s.length && s[i + 1].let { it in 'a'..'z' || it in 'A'..'Z' || it == '!' || it == '?' || it == '/' }
     /** Конец тега с места [i]: ">" в кавычках атрибута его не кончает. Кавычка без пары или с "<" внутри - порча, тогда по первой ">". */
     private fun tagEnd(s: String, i: Int, to: Int): Int {
@@ -832,6 +903,24 @@ object BookParser {
     /** Чем заменить `<sup>` с числом или знаком сноски после текста [pre]: "" - номер сноски, его не читаем; "²" - степень;
      *  null - оставить как есть. Правила сверены с надстрочными библиотеки (376 книг): после слова от четырех букв, года и
      *  знака конца фразы это сноска, после 1-3 букв ("м", "км") и короткого числа - степень. */
+    private val scriptRe = Regex("(?=.*[a-zA-Zα-ω])[a-zA-Zα-ω0-9+\\-−–()/·*., ]{1,16}"); private val lonerRe = Regex("(?:^|[^\\p{L}'’])(?:[a-zA-Z]?[a-zα-ω]|[A-Z])$")
+    private val bigRe = Regex("(?:^|[^\\p{L}])(?:log|lim|max|min|sup|inf)$|[∑∏∫⋃⋂]$")
+    /** Индекс и показатель русским словом: "m<sub>в</sub>", "2<sup>уровень</sup>". */
+    private val cyrScriptRe = Regex("[а-яё]{1,12}(?:\\s?[+−–-]\\s?[0-9]+)?")
+    private val productRe = Regex("(?:^|[^\\p{L}'’])[a-zA-Zα-ω]{1,3}$")
+    private val notPowerRe = Regex("th|st|nd|rd|TM|SM|R|C|[a-e*]", RegexOption.IGNORE_CASE)
+    /** Показатель и индекс буквами: "e<sup>ix</sup>" - "e^(ix)", "x<sub>i</sub>" - "xᵢ". Только у буквы или их произведения ("Ae"), показатель - еще у числа и скобки. */
+    private fun letterScript(pre: String, t: String, spaced: Boolean, sub: Boolean, next: String): String? {
+        // "P<sub>2</sub>" - "P₂", а "H<sub>2</sub>O" и "CO<sub>2</sub>" читаются как были
+        if (sub && !spaced && t.length < 4 && t.all { it in '0'..'9' } && (bigRe.containsMatchIn(pre) || lonerRe.containsMatchIn(pre) && next.firstOrNull()?.isLetter() != true)) return MathMl.low(t)
+        if (!spaced && cyrScriptRe.matches(t) && (if (sub) pre.last().let { it in 'a'..'z' || it in 'A'..'Z' } && lonerRe.containsMatchIn(pre) else t.length > 3 && pre.last().isDigit() && pre.takeLast(24).any { it in "=×·*+" }))
+            return if (sub) MathMl.low(t) else MathMl.up(t)
+        if (spaced || pre.isEmpty() || !scriptRe.matches(t)) return null
+        val letter = lonerRe.containsMatchIn(pre) || sub && bigRe.containsMatchIn(pre)
+        if (!letter && (sub || !(pre.last().isDigit() || productRe.containsMatchIn(pre) || pre.last() == ')' && formula(pre)) || notPowerRe.matches(t))) return null
+        if (!sub && (t == "TM" || t == "R" || t == "th")) return null
+        return if (sub) MathMl.low(t) else if (supNRe.matches(t)) superscript(t) else MathMl.up(t)
+    }
     private fun supText(pre: String, t: String, spaced: Boolean, next: String): String? {
         val p = pre.trimEnd(); val minus = supMinusRe.matches(t)
         if (p.isNotEmpty() && t.length > 2 && t[0] in "[{" && EpubNotes.mark(t) != null) return ""   // "[2]" бывает только сноской
@@ -845,7 +934,7 @@ object BookParser {
         val w = bare.takeLastWhile { it.isLetter() }; val word = w.length
         val d = bare.takeLastWhile { it in '0'..'9' }; val digits = d.length; val n = d.toIntOrNull() ?: 0
         val power = t == "2" || t == "3"
-        val clock = digits in 1..2 && n <= 24 && t.length == 2 && bare.dropLast(digits).lastOrNull().let { it == null || it !in ",.·×" && !it.isLetter() } &&
+        val clock = next.trimStart().firstOrNull().let { it == null || it !in "=×+" } && digits in 1..2 && n <= 24 && t.length == 2 && bare.dropLast(digits).lastOrNull().let { it == null || it !in ",.·×" && !it.isLetter() } &&
             (t == "00" || t[1] in "05" && t < "60" && n != 2 && n != 10 && (t == "30" || clockPreRe.containsMatchIn(bare.dropLast(digits).trimEnd())))   // "3<sup>10</sup>" - степень, "в 3<sup>10</sup>" - время
         return when {
             minus -> if (!spaced && end != ')' && (word in 1..3 || digits in 1..3)) superscript(t) else null
@@ -863,7 +952,7 @@ object BookParser {
     private class ParaBuilder {
         val sb = StringBuilder(); var sp = false
         val spans = ArrayList<StyleSpan>(); val notes = ArrayList<NoteRef>(); val open = ArrayList<Open>()
-        private var cell = false; private var sup = -1; private var supSp = false; private var glue = false
+        private var cells = 0; private val sups = ArrayList<Pair<Int, Boolean>>(); private var glue = false
         fun text(s: String) {
             var i = 0
             while (i < s.length) {
@@ -872,21 +961,23 @@ object BookParser {
                 var j = i + 1; while (j < s.length && !isSpace(s[j])) j++   // слово целиком: книга - миллион символов
                 if (glue && c in ".,!?…;:)»") sp = false
                 glue = false
-                if (cell && sb.isNotEmpty()) sb.append(if (sb.last() in ".,;:!?…") " " else ", ") else if (sp && sb.isNotEmpty()) sb.append(' ')
+                if (cells > 0) { if (sb.isEmpty()) cells-- else if (sb.last() !in ".,;:!?…") sb.append(','); repeat(cells) { sb.append('\t') } } else if (sp && sb.isNotEmpty()) sb.append(' ')
                 for (o in open) if (o.start < 0) o.start = sb.length
-                cell = false; sp = false; sb.append(s, i, j); i = j
+                cells = 0; sp = false; sb.append(s, i, j); i = j
             }
         }
         private fun isSpace(c: Char) = c == ' ' || c !in 'а'..'я' && c.isWhitespace()
-        /** Началась ячейка таблицы: перед ее текстом будет запятая, если в строке уже что-то есть. */
-        fun cell() { cell = true }
+        /** Началась ячейка таблицы, на [n] столбцов правее прошлой: перед ее текстом будет запятая, если в строке уже что-то есть, и по
+         *  табуляции на столбец. Голосу табуляция - пробел, на странице по ней равняются столбцы (reader/TableRows). */
+        fun cell(n: Int = 1) { cells += n }
 
-        fun supOpen() { sup = sb.length; supSp = sp }
+        fun supOpen() { sups += sb.length to sp }
         /** [next] - текст сразу за </sup>. Надстрочное внутри ссылки на сноску остается меткой. */
-        fun supClose(next: String) {
-            val a = sup; sup = -1
-            if (a < 0 || a >= sb.length || open.any { it.href != null } || notes.any { it.at > a }) return
-            val r = supText(sb.substring(0, a), sb.substring(a).trim(), supSp, next) ?: return
+        fun supClose(next: String, sub: Boolean = false) {
+            val (a, supSp) = sups.removeLastOrNull() ?: return
+            if ( a >= sb.length || open.any { it.href != null } || notes.any { it.at > a }) return
+            val pre = sb.substring(maxOf(0, a - 80), a); val t = sb.substring(a).trim()
+            val r = letterScript(pre, t, supSp, sub, next)?.let { if (!it.endsWith(MathMl.END)) it else it.dropLast(1) + if (next.firstOrNull()?.isLetterOrDigit() == true) " " else "" } ?: (if (sub) null else supText(sb.substring(0, a), t, supSp, next)) ?: return
             sb.setLength(a)
             // номер выпал: пробелы вокруг него не должны оторвать следующий знак ("своими» 22 ." -> "своими».")
             if (r.isEmpty()) { sp = sp || supSp; glue = true }
@@ -990,6 +1081,7 @@ object BookParser {
                     }
                     "br" -> pb?.text(" ")
                     "sup" -> if (closing) pb?.supClose(peek(tokens, i)) else if (!selfClosing) pb?.supOpen()
+                    "sub" -> if (closing) pb?.supClose(peek(tokens, i), sub = true) else if (!selfClosing) pb?.supOpen()
                     "emphasis", "em", "i", "strong", "b" -> pb?.let { b ->
                         if (closing) b.close(name) else if (!selfClosing) b.open += Open(name, if (name in setOf("strong", "b")) Style.BOLD else Style.ITALIC, null)
                     }

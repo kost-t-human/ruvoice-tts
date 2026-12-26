@@ -698,7 +698,7 @@ class PageViewDeviceTest {
                 val cl = main { pv.chapterLayout }!!
                 assertEquals(listOf("Герб рода и девиз.", "Иллюстрация: Лев", "Иллюстрация", "Иллюстрация: Схема дома", "Конец.").map { it.replace("Иллюстрация", ctx.getString(R.string.book_illustration)) }, cl.layouts.map { it.text.toString() })
                 assertEquals(listOf(false, true, true, false, false), cl.paras.indices.map { cl.image(it) != null })
-                assertEquals(40 to 40, cl.image(2)!!.let { it.w to it.h })
+                (40 * ctx.resources.displayMetrics.density).toInt().let { assertEquals(it to it, cl.image(2)!!.let { b -> b.w to b.h }) }
                 assertTrue("картинка не под текстом", bounds(pv, 1).top >= bounds(pv, 0).bottom)
                 val texts = (0 until 4).map { node(pv, it).text.toString() }
                 assertEquals(listOf("Герб рода и девиз.", ctx.getString(R.string.reader_image_alt, "Лев"), ctx.getString(R.string.reader_image_alt, "Схема дома"), "Конец."), texts)

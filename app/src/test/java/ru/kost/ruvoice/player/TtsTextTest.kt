@@ -21,6 +21,9 @@ class TtsTextTest {
         assertEquals(9, t.toSource(4))
     }
 
+    /** Ряд таблицы голосу - те же ячейки через запятую, места знаков на месте. */
+    @Test fun tableRow() { val t = build(para("Меч,\t5,\t\t10")); assertEquals("Меч, 5,  10", t.text); assertEquals(9, t.toSource(9)) }
+
     /** Предложения, которые и не собирались читать, непрочитанными не считаются. */
     @Test fun saysOnlySpoken() {
         val p = para("Раз. (Смех.) «Три». Метка."); val all = listOf(0..4, 5..12, 13..19, 20..25)

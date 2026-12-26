@@ -48,7 +48,7 @@ class BookPicturesTest {
         val d = fb2("""<title><p>Имя <image l:href="#a"/></p></title><section><title><p><image l:href="#b"/></p></title><poem><stanza><v>Стих<image l:href="#c"/></v></stanza></poem>
             <table><tr><td>1</td><td><image l:href="#d"/></td><td>2</td></tr></table><p><strong><image l:href="#e"/></strong></p><subtitle><image l:href="#f"/>Под</subtitle><p>${"Слово. ".repeat(600)}<image l:href="#g"/></p><p>Хвост<image l:href="#h"/></section>""",
             ('a'..'h').associate { "$it" to big })
-        assertEquals(listOf("Имя", "[a|]", "[b|]", "Стих", "[c|]", "1, 2", "[d|]", "[e|]", "[f|]", "Под", "[g|]", "Хвост", "[h|]"), d.flow().filter { !it.startsWith("Слово.") })
+        assertEquals(listOf("Имя", "[a|]", "[b|]", "Стих", "[c|]", "1,\t\t2", "[d|]", "[e|]", "[f|]", "Под", "[g|]", "Хвост", "[h|]"), d.flow().filter { !it.startsWith("Слово.") })
         assertEquals("Имя", d.chapters[0].title)
     }
 

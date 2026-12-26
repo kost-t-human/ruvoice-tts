@@ -83,7 +83,7 @@ class CorpusRulesTest {
         assertEquals("два умножить на три равно шесть", n("2×3=6"))
         assertEquals("десять минус пять равно пять", n("10-5 = 5"))
         assertEquals("пять минус два", n("5−2"))
-        assertEquals("x = y", n("x = y"))
+        assertEquals("икс равно игрек", n("x = y"))
         assertEquals("два в степени три", n("2^3"))
     }
 
@@ -277,7 +277,7 @@ class CorpusRulesTest {
         assertEquals(full("170 > 370"), full("170>370"))
         assertEquals("а не равно б.", full("А ≠ Б."))
         assertEquals("коллектив не равно команда.", full("Коллектив ≠ команда."))
-        assertEquals("a больше или равно b", n("a ≥ b"))
+        assertEquals("а больше или равно бэ", n("a ≥ b"))
         assertEquals("сем менш за пяць. а не роўна б.", full("7<5. А ≠ Б.", layer = BeLayer).replace(" |", ""))
         assertEquals("сім менше за пъять.", full("7<5.", layer = UkLayer))
         // сердце, стрелки, теги и вставки издателя в угловых скобках: "<18>70-х годов"

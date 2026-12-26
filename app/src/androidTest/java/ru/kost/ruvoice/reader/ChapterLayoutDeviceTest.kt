@@ -504,7 +504,7 @@ class ChapterLayoutDeviceTest {
         val big = cl.image(1)!!; val small = cl.image(2)!!
         assertTrue("ширина ${big.w}", big.w in 560..600)
         assertEquals(big.w / 2f, big.h.toFloat(), 1f)
-        assertEquals(100, small.w); assertEquals(50, small.h)  // не больше натуральной
+        (100 * ctx.resources.displayMetrics.density).toInt().let { assertEquals(it, small.w); assertEquals(it / 2f, small.h.toFloat(), 1f) }  // не больше натуральной с плотностью экрана
         assertEquals(big.h + 2 * cl.imagePad, cl.lineBottom(1, 0))
         assertNull(cl.image(0))
     }

@@ -78,7 +78,7 @@ object TtsTexts {
                 continue
             }
             val l = labels.firstOrNull { i >= it.at - it.label.length && i < it.at }
-            if (l == null) { if (src[i] != '\u00AD' && seen[i] != Spaces.HIDDEN) put(src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
+            if (l == null) { if (src[i] != '\u00AD' && seen[i] != Spaces.HIDDEN) put(if (src[i] == '\t') " " else src[i].toString(), i); i++; continue }   // мягкий перенос прятал бы слово от замен
             i = l.at; close(i)
         }
         note(src.length)

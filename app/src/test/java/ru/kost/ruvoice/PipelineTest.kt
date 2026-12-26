@@ -455,7 +455,7 @@ class PipelineTest {
             "$pad https://example.com/list?ids=1,2,3,4,5&sort=asc,desc там всё есть",
             "https://example.com/" + "a".repeat(260) + " вот",
             "$pad www.ya.ru/page,part,two и ещё https://github.com/x/y,z потом",
-            "a,b,c https://t.me/c/123,456/789 и " + "очень длинное сообщение без точек ".repeat(10),
+            "раз,два,три https://t.me/c/123,456/789 и " + "очень длинное сообщение без точек ".repeat(10),
         )
         for (srMax in listOf(100, 200)) for (msg in cases) {
             val r = Rules(off = setOf("sr_link_word"), srMaxLen = srMax).screenReader()

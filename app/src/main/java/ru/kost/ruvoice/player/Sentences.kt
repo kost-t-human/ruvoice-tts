@@ -22,7 +22,7 @@ object Sentences {
             val s = Spaces.hide(paraText); val at = s.indices.filter { s[it] != Spaces.HIDDEN }
             if (at.size < s.length) return starts(paraText.slice(at), rules, layer).map { at[it] }.toIntArray()
         }
-        val t = paraText
+        val t = paraText.replace('\t', ' ')   // ячейки таблицы, как в TtsText
         val parts = Splitter.sentences(t, rules, null, layer)
         val out = IntArray(parts.size)
         var cur = 0 // позиция сразу после последней учтенной буквы или цифры

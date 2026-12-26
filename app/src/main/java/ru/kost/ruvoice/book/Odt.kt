@@ -54,7 +54,7 @@ internal class Odt(file: File) : HtmlConverter {
     private class Pa(val style: String?, val level: Int, val plain: Boolean, val restart: Boolean, val start: Int?) { var hidden = false }
     /** depth - сколько абзацев было открыто снаружи: абзацы надписей и сносок внутри пункта номера не получают. */
     private class Lst(val style: String?, val counter: ListCounter, val depth: Int) { var item = false; var start: Int? = null }
-    private class Frame { val images = ArrayList<String>(); var title = ""; var desc = "" }
+    private class Frame { val images = ArrayList<String>(); var title = ""; var desc = ""; var math: String? = null }
 
     /** content.xml и styles.xml: в обоих нужны стили, текст только из office:text. */
     private inner class Content : XmlWalker() {
@@ -97,6 +97,8 @@ internal class Odt(file: File) : HtmlConverter {
                 }
                 "list-item" -> open.lastOrNull()?.let { it.item = true; it.start = a.v("start-value")?.toIntOrNull() }
                 "frame" -> frames += Frame()
+                "object" -> frames.lastOrNull()?.let { f -> a.v("href")?.removePrefix("./")?.trimEnd('/')?.takeIf { it.isNotEmpty() && "://" !in it }?.let { h ->
+                    val r = MathMl.Reader(); walk("$h/content.xml", r); if (r.found) f.math = r.line() } }
                 "image" -> frames.lastOrNull()?.let { f -> val href = a.v("href") ?: ""; budget.mem(30 + href.length); f.images += if ("://" in href) "" else href.removePrefix("./") }
                 "title", "desc" -> if (uri.contains(":svg-")) { if (frames.isEmpty()) return false; desc = StringBuilder() }
             }
@@ -166,7 +168,8 @@ internal class Odt(file: File) : HtmlConverter {
                 "desc" -> { desc?.let { frames.lastOrNull()?.desc = "$it" }; desc = null }
                 // Описание стоит после картинки, поэтому она выводится на закрытии рамки. Вторая картинка рамки - та же в другом формате.
                 "frame" -> frames.removeLastOrNull()?.let { fr ->
-                    if (fr.images.isNotEmpty() && !hidden()) out.img(srcKey(fr.images.firstOrNull { RASTER.containsMatchIn(it) } ?: fr.images[0]), fr.desc.ifBlank { fr.title }.ifBlank { null })
+                    val m = fr.math; if (m != null) say(m)   // картинка рядом - снимок той же формулы
+                    else if (fr.images.isNotEmpty() && !hidden()) out.img(srcKey(fr.images.firstOrNull { RASTER.containsMatchIn(it) } ?: fr.images[0]), fr.desc.ifBlank { fr.title }.ifBlank { null })
                 }
             }
         }

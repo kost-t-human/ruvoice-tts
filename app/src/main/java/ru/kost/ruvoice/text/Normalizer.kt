@@ -266,7 +266,15 @@ object Normalizer {
     }
 
     /** «·» и «→» между словами — пауза ([midDotRe], [arrowRe]). Белорусский слой знаки по имени не называет: у него всегда. */
-    fun symbolPauses(s: String) = arrowRe.replace(midDotRe.replace(s, ", "), " – ")
+    fun symbolPauses(s: String): String {
+        val t = midDotRe.replace(s) { m -> if (inFormula(s, m)) m.value else ", " }
+        return arrowRe.replace(t) { m -> if (inFormula(t, m)) m.value else " – " }
+    }
+    /** Знак между числами или одиночными латинскими буквами - умножение и предел: "2 · 3", "x → 0". */
+    private fun inFormula(s: String, m: MatchResult) = mathLeftRe.containsMatchIn(s.substring(maxOf(0, m.range.first - 4), m.range.first)) && mathRightRe.containsMatchIn(s.substring(m.range.last + 1).take(4)) &&
+        (!s[m.range.first - 1].isDigit() || m.value.trim() != "→" && ('=' in s || s.any { it in "⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ" } || !s[m.range.last + 1].isDigit()))
+    private val mathLeftRe = Regex("""(?:^|[^\p{L}'’])(?:[a-zA-Zα-ω\x{1D400}-\x{1D7FF}]|\d)$|\)$|[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ₀-₉ₙᵢⱼₖₘ]$|(?:^|\D)\d{1,4}$""")
+    private val mathRightRe = Regex("""^[-−+]?(?:\d|∞|\(|[a-zA-Zα-ωℂℕℚℝℤ\x{1D400}-\x{1D7FF}](?![a-zA-Zа-яёА-ЯЁα-ω'’]))""")
 
     // «Минус» перед числом — только если дефис не приклеен к букве/цифре слева (review final-fix
     // п.1): иначе диапазоны через дефис («10-15», «2-3») и составные слова («Ту-154») ошибочно
@@ -1462,7 +1470,7 @@ object Normalizer {
     // У буквы и скобки тоже: «x³», «(a+b)²», «xⁿ⁺¹». Единицы («5 м²», «г/см³», «m²») читает units(), кириллицей
     // бывают только «х» и «у», а «и²» - сноска
     private val powerRe = Regex("""(?<=[\d)]|(?<![\p{L}/])(?:[A-Za-z]?[A-LN-Za-ln-z]|[хуХУ]))([⁻⁺]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+|ⁿ(?:([⁺⁻])([⁰¹²³⁴⁵⁶⁷⁸⁹]+))?)(?![⁰-⁹ⁿ])""")
-    private val wordyParenRe = Regex("""\([^()]*\p{L}{4}[^()]*\)$""")
+    private val wordyParenRe = Regex("""\([^()]*(?<!\p{L})(?!плюс|минус|умножить|разделить)\p{L}{4}[^()]*\)$""")
     /** Буква при степени: "икс в кубе", "в степени эн", а не "кс" и "н". */
     private val powerLetterRe = Regex("""(?<!\p{L})[A-Za-z](?=\s(?:в квадрате|в кубе|в степени|в (?:минус )?\p{L}{4,20} степени))|(?<=в степени (?:минус )?)[a-z](?!\p{L})""")
     private fun powers(text: String): String {
@@ -1487,6 +1495,8 @@ object Normalizer {
     }
     // «12,5 × 8 м», «100*200*300 мм», «2560 × 1440 пикселей» — размер, «на»; «2×3» и «4×200 метров» — умножение, как было
     private val timesSizeRe by lazy { Regex("""(?<=\d)\s*[×*]\s*(?=\d+(?:[.,]\d+)?(?:\s*[×*]\s*\d+(?:[.,]\d+)?)?\s*(?:(?:$unitAltPattern)(?![\p{L}\d/])|пиксел|точ[екк]|px))""") }
+    // «доска размером 6 × 6» - шесть на шесть
+    private val boardSizeRe = Regex("""(?<=(?:размер|сетк|доск|матриц|блок|пол[еяю]|экран)\p{L}{0,3}\s(?:\p{L}{1,10}\s)?\d{1,4})\s*×\s*(?=\d{1,4}(?!\d|\s?[=×]))""")
     // «x ≥ 5», «А ≠ Б», «p ≥ pc», «x < 10», «7<5» — сравнение словами; «<» и «>» без пробелов только между цифрами («<3» — сердце,
     // «->» — стрелка) и не парой: «<18>70-х годов» — вставка издателя
     private val compareRe = Regex("""\s*≠\s*(?=[-−]?[\p{L}\d])|\s*[≥≤]\s*(?=[-−]?\d)|\s+[≥≤]\s+(?=\p{L})|(?<=[\p{L}\d)])\s+[<>]\s+(?=[-−]?\d)|(?<=\d)(?:<(?![^<>]{1,30}>)|(?<!<[^<>]{1,30})>)(?=\d)""")
@@ -1500,7 +1510,7 @@ object Normalizer {
     private val pressureContextRe = Regex("""давлени\p{L}*[^.!?]{0,40}$""", RegexOption.IGNORE_CASE)
     private val pressurePrepRe = Regex("""(?<![\p{L}])(с|со|до|от|около|выше|ниже|свыше)\s+$""", RegexOption.IGNORE_CASE)
     private fun arithmetic(text: String): String {
-        var s = timesSizeRe.replace(text, " на ")
+        var s = timesSizeRe.replace(boardSizeRe.replace(text, " на "), " на ")
         s = compareSigns(s, compareWords)
         s = sqrtRe.replace(s) { m ->
             val n = m.groupValues[2].toLongOrNull() ?: return@replace m.value
@@ -4323,6 +4333,8 @@ object Normalizer {
         return s
     }
 
+    // «штраф –5», «[–6]»: в книгах минус у числа набирают коротким тире
+    private val bookMinusRe = Regex("""(?:(?<=^|[\[(])|(?<=[а-яё,] ))–(?=\d)""")
     private val otherDigitRe = Regex("""(?![0-9])\p{Nd}""")
     private fun numbersInner(text: String, rules: Rules): String {
         // Каждый проход — под своим ключом Rules (вкладка «Правила»); выключенный просто пропускаем.
@@ -4351,10 +4363,11 @@ object Normalizer {
         s = step("codes", ::requisites)(s)
         // «точка» — меткой, словом её делает symbols(): число перед словом «точка» согласовалось бы с ним («одна точка»)
         s = step("latin") { t -> fileExtRe.replace(t) { " $EXT_DOT " + it.groupValues[1] } }(s)
+        s = step("arith") { t -> Formula.read(t) }(s)
         // «+15%», «+5 °C» — «плюс»; «5 + 3» и «5+3» остаются arithmetic().
         if (rules.on("numbers")) s = unaryPlusRe.replace(s, "плюс ")
         // «5−2» (настоящий минус между числами) — «минус»; остальные «−» — как дефис для numberRe.
-        s = minusBetweenRe.replace(s, " минус ").replace('−', '-')
+        s = bookMinusRe.replace(minusBetweenRe.replace(s, " минус "), "-").replace('−', '-')
         s = step("units", ::areas)(s)
         s = tildeRe.replace(s, "примерно ")
         s = kThousandRe.replace(s, " тыс.")
