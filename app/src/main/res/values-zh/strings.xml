@@ -1987,6 +1987,9 @@
     <string name="ps_note_size_hint">相对于正文字号。字号越小，脚注占用的页面越少。</string>
     <string name="ps_mark_notes">书签备注与标记</string>
     <string name="ps_mark_notes_hint">可以给书签写备注，书签位置会标在页边</string>
+    <string name="ps_fix_scope">修正的适用范围</string>
+    <string name="ps_fix_scope_hint">已有的修正会按其保存的范围打开。</string>
+    <string name="ps_fix_last">与上次相同</string>
     <string name="ps_mark_fixes">标记已修正的词语</string>
     <string name="ps_mark_fixes_hint">被您的词典和修改改变读音的词语，在页面上以虚线标出</string>
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>

@@ -2091,6 +2091,9 @@
     <string name="ps_note_size_hint">От размера шрифта книги. Мельче - сноски занимают меньше страницы.</string>
     <string name="ps_mark_notes">Заметки и метки закладок</string>
     <string name="ps_mark_notes_hint">К закладке можно написать заметку, а её место отмечено на полях страницы</string>
+    <string name="ps_fix_scope">Где действует правка</string>
+    <string name="ps_fix_scope_hint">Исправление, которое уже есть, открывается там, где его записали.</string>
+    <string name="ps_fix_last">Как в прошлый раз</string>
     <string name="ps_mark_fixes">Отмечать исправленные слова</string>
     <string name="ps_mark_fixes_hint">Под словами, которые изменили ваши словари и правки, на странице пунктир</string>
     <string name="ps_word_apps_hint">Последним в меню слова, слово откроется в программе, которую вы выберете</string>

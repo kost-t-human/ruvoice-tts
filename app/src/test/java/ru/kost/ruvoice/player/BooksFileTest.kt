@@ -498,7 +498,7 @@ class BooksFileTest {
             .findAll(File(TestData.root(), "app/src/main/java/ru/kost/ruvoice/$src").readText()).map { it.groupValues[1] }.toSet()
         assertEquals(keys("player/PlayerPrefs.kt"), BooksFile.PLAYER.keys)
         // panelTold: на другом телефоне, как вернуть кнопки, еще не говорили; helpTold - и про справку; textOnly - что на экране сейчас
-        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - setOf("panelTold", "headerTold", "helpTold", "tapAsked", "textOnly"), BooksFile.READING.keys)
+        assertEquals(keys("reader/ReadingPrefs.kt") + setOf("dayTheme", "nightTheme") - setOf("panelTold", "headerTold", "helpTold", "tapAsked", "textOnly", "fixLast"), BooksFile.READING.keys)
     }
 
     /** Умолчание есть у каждого ключа, того же типа, какой берет файл, и в его границах. */

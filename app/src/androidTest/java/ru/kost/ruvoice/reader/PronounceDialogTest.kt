@@ -4,6 +4,7 @@ import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
@@ -111,6 +112,20 @@ class PronounceDialogTest : BookScreen() {
         return sent.joinToString(" ")
     }
 
+    /** "Где действует" стоит на том, с чем сохранили в прошлый раз, или на выбранном в настройках. Отмена выбора не запоминает. */
+    @Test fun scopeRemembered() = reader(*long) {
+        fun scope() = main { a.pronouncing!!.dialog.findViewById<RadioGroup>(R.id.scopes)!!.checkedRadioButtonId }
+        fun shut() = tapOn(withText(R.string.cancel), isDialog()).also { closed() }
+        fix("замок", 0); assertEquals(R.id.scopePara, scope())
+        tapVowel(paras[0].text.indexOf("замок"), 1); tapOn(withId(R.id.scopeBook), isDialog()); save(); closed()
+        waitFor("записано", 10_000) { PlayerService.store(ctx).get(now.uri!!)!!.edits.size == 1 }
+        fix("стоял", 1); assertEquals(R.id.scopeBook, scope()); tapOn(withId(R.id.scopeAll), isDialog()); shut()
+        fix("стоял", 1); assertEquals("отменили", R.id.scopeBook, scope()); shut()
+        ReadingPrefs(ctx).fixScope = 3; fix("стоял", 1); assertEquals(R.id.scopeAll, scope()); shut()
+        ReadingPrefs(ctx).fixScope = 1; fix("стоял", 1); assertEquals(R.id.scopePara, scope()); shut()
+        fix("замок", 1); assertEquals("правка всей книги открыта как она есть", R.id.scopeBook, scope()); shut()
+    }
+
     @Test fun hyphenWordVowels() = reader {
         fix("Кто-то", 2)
         vowel(2).check(matches(isNotChecked())); vowel(5).check(matches(isNotChecked()))
@@ -171,7 +186,7 @@ class PronounceDialogTest : BookScreen() {
         stress.appendText("мука мук+а\n")   // дописали, пока видна "Отменить"
         undo(); waitFor("убрана только своя") { stress.readText() == "берег б+ерег\nмука мук+а\n" }
         waitFor("строка ушла") { bar() == null }
-        fix("замок", 0); tapOn(withId(R.id.modeSkip), isDialog()); save()
+        fix("замок", 0); tapOn(withId(R.id.modeSkip), isDialog()); tapOn(withId(R.id.scopePara), isDialog()); save()
         waitFor("строка") { bar() == str(R.string.pron_saved_skip, "замок") }
         assertEquals("", store.all().single().edits.single().replacement)
         undo(); waitFor("правки нет") { store.all().single().edits.isEmpty() }

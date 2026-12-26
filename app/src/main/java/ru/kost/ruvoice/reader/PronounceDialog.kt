@@ -83,6 +83,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
     private val listen: Button = view.findViewById(R.id.listen)
     private val main = Handler(Looper.getMainLooper())
     private val prefs = Prefs(ctx)
+    private val look = ReadingPrefs(ctx)
     private val work = Executors.newSingleThreadExecutor()
     /** Слово или фраза; внутри прежней фразы открывается вся она. */
     private var p = draft?.phrase ?: place.over(known)
@@ -135,7 +136,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
 
     init {
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(R.string.pron_title).setView(view)
-            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel) { _, _ -> keep(null) }.setOnCancelListener { keep(null) }
+            .setPositiveButton(R.string.save) { _, _ -> say()?.let { saving = true; look.fixLast = scope(); save(p, scope(), it, picked) } }.setNegativeButton(R.string.cancel) { _, _ -> keep(null) }.setOnCancelListener { keep(null) }
             .setOnDismissListener { asks++; othersOf = null; choosing?.dismiss(); changes?.dialog?.dismiss(); forms?.dialog?.dismiss(); trial.close(); work.shutdown(); counting.shutdown(); if (!saving) goOn() }
             .setBackgroundInsetTop(dp(16)).setBackgroundInsetBottom(dp(16)).show()
         dialog.window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -157,7 +158,8 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         readAs.onCursorMoved = { marks(); if (dialog.isShowing) keep() }; marks()
         view.findViewById<TextInputLayout>(R.id.readAsBox).setEndIconOnClickListener { written()?.let(::sound) }
         view.findViewById<View>(R.id.scopeBook).visibility = if (whole) View.VISIBLE else View.GONE
-        if (draft != null) scopes.check(draft.scope) else if (before != null && p.here(edits).isEmpty()) scopes.check(R.id.scopeBook)   // открыли правку всей книги
+        if (draft != null) scopes.check(draft.scope) else if (before != null) { if (p.here(edits).isEmpty()) scopes.check(R.id.scopeBook) }   // открыли правку всей книги
+        else when (look.scope()) { Pronounce.Scope.ALL -> scopes.check(R.id.scopeAll); Pronounce.Scope.BOOK -> if (whole) scopes.check(R.id.scopeBook); Pronounce.Scope.PARA -> {} }
         view.findViewById<View>(R.id.remove).run {
             visibility = if (before == null) View.GONE else View.VISIBLE
             setOnClickListener { saving = true; save(old, scope(), null, emptyList()); dialog.dismiss() }

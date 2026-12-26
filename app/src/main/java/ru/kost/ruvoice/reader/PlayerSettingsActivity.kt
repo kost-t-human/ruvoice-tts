@@ -976,6 +976,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
             asked = key
         }
         rare {
+            section(R.string.pron_title)
+            choice(R.string.ps_fix_scope, listOf(R.string.ps_fix_last, R.string.pron_para, R.string.pron_book, R.string.pron_all).map { getString(it) }, { look.fixScope }, back = keys("fixScope"), hint = R.string.ps_fix_scope_hint) { look.fixScope = it }
             section(R.string.ps_group_next)
             fun next(title: Int, hint: Int, names: List<Int>, at: () -> Int, back: Back, set: (Int) -> Unit) = names.map { getString(it) }.let { n ->
                 pick(title, { n[at()] }, back, note = { getString(hint) }) { choose(title, n, at(), set) } }

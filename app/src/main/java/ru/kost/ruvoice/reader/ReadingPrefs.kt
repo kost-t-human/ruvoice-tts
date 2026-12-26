@@ -264,6 +264,11 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** "Словарь или переводчик" последним в меню слова вместо "Найти или перевести": к программам для выделенного текста добавляются
      * те, что отвечают на "объяснить" и "перевести". */
     var wordApps: Boolean get() = getB("wordApps"); set(v) = putB("wordApps", v)
+    /** На чем стоит "Где действует" в окне "Как читать": 0 - как в прошлый раз, иначе [Pronounce.Scope] с единицы. */
+    var fixScope: Int get() = getI("fixScope", 0, 3); set(v) = putI("fixScope", v)
+    /** С чем сохранили в прошлый раз: не настройка, в копию не идет. */
+    var fixLast: Pronounce.Scope get() = Pronounce.Scope.entries.getOrNull(sp.getInt("fixLast", 0)) ?: Pronounce.Scope.PARA; set(v) = putI("fixLast", v.ordinal)
+    fun scope(): Pronounce.Scope = if (fixScope == 0) fixLast else Pronounce.Scope.entries[fixScope - 1]
     /** "Прочитать по буквам" в меню слова и в действиях чтеца. */
     var spellWord: Boolean get() = getB("spellWord"); set(v) = putB("spellWord", v)
     /** Лишних пробелов книги ([ru.kost.ruvoice.book.Spaces]) нет ни на странице, ни в голосе. */

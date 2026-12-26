@@ -2017,6 +2017,9 @@
     <string name="ps_note_size_hint">Compared to the book font. Smaller footnotes take less of the page.</string>
     <string name="ps_mark_notes">Bookmark notes and marks</string>
     <string name="ps_mark_notes_hint">You can write a note to a bookmark, and its place is marked in the page margin</string>
+    <string name="ps_fix_scope">Where a fix applies</string>
+    <string name="ps_fix_scope_hint">A fix that already exists opens with the place it was saved for.</string>
+    <string name="ps_fix_last">Same as last time</string>
     <string name="ps_mark_fixes">Mark corrected words</string>
     <string name="ps_mark_fixes_hint">Words changed by your dictionaries and edits get a dotted line on the page</string>
     <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>
