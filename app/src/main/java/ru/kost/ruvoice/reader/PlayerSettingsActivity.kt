@@ -5,6 +5,7 @@ import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.Sensor
@@ -21,6 +22,7 @@ import android.text.SpannableString
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.TouchDelegate
@@ -41,6 +43,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.MenuItemCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.MaterialToolbar
@@ -106,6 +109,7 @@ import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 import kotlin.reflect.KProperty0
+import androidx.core.widget.TextViewCompat
 
 /** Ближайшее к [v] значение, на которое ползунок может встать: с чужим он падает при разметке. */
 internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from + ((v - from) / step).roundToInt() * step).coerceIn(from, to)
@@ -143,10 +147,14 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
 
     /** Вкладка: название и ее строки; [seen] - она про вид страницы, с образцом. */
-    private class Tab(val name: Int, val seen: Boolean, val rows: () -> Unit)
-    private val tabs = listOf(Tab(R.string.ps_tab_voice, false, ::voiceRows), Tab(R.string.ps_tab_timer, false, ::timerRows), Tab(R.string.ps_tab_control, false, ::controlRows),
-        Tab(R.string.ps_tab_text, true, ::textRows), Tab(R.string.ps_tab_screen, true, ::screenRows), Tab(R.string.ps_tab_books, false, ::booksRows))
+    private class Tab(val name: Int, val seen: Boolean, /** На экране "Шапка и колонтитул", а не в общем ряду. */ val bars: Boolean = false, val rows: () -> Unit)
+    private val tabs = listOf(Tab(R.string.ps_tab_voice, false, rows = ::voiceRows), Tab(R.string.ps_tab_timer, false, rows = ::timerRows), Tab(R.string.ps_tab_control, false, rows = ::controlRows),
+        Tab(R.string.ps_tab_text, true, rows = ::textRows), Tab(R.string.ps_tab_screen, true, rows = ::screenRows), Tab(R.string.ps_tab_books, false, rows = ::booksRows),
+        Tab(R.string.ps_tab_head, true, true, ::headRows), Tab(R.string.ps_tab_foot, true, true, ::footRows), Tab(R.string.quick_title, false, true, ::quickRows))
     private var tab = 0
+    private var bars = false
+    /** Номера вкладок, которые сейчас в ряду. */
+    private val shown by lazy { tabs.indices.filter { tabs[it].bars == bars } }
     private val seen get() = tabs[tab].seen
     /** Раскрыто ли "Дополнительно". */
     private var more = false
@@ -235,12 +243,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 setOnMenuItemClickListener { startActivity(Intent(this@PlayerSettingsActivity, SettingsActivity::class.java)); true }
             }
         }
+        page = Page(rows, 0); val row = intent.getIntExtra("row", 0)
+        bars = intent.getBooleanExtra("bars", false) || row != 0 && everyRow().firstOrNull { it.title == row }?.let { tabs[it.tab].bars } == true
+        if (bars) findViewById<MaterialToolbar>(R.id.toolbar).setTitle(R.string.ps_bars)
+        tab = shown[0]
         savedInstanceState?.let { tab = it.getInt("tab"); more = it.getBoolean("more") }
         layOutSample()
         findViewById<TabLayout>(R.id.tabs).run {
-            for ((i, t) in tabs.withIndex()) addTab(newTab().setText(t.name), i == tab)
+            for (i in shown) addTab(newTab().setText(tabs[i].name), i == tab)
             addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(t: TabLayout.Tab) { tab = t.position; more = false; fill(); this@PlayerSettingsActivity.findViewById<View>(R.id.scroll).scrollTo(0, 0) }
+                override fun onTabSelected(t: TabLayout.Tab) { tab = shown[t.position]; more = false; fill(); this@PlayerSettingsActivity.findViewById<View>(R.id.scroll).scrollTo(0, 0) }
                 override fun onTabUnselected(t: TabLayout.Tab) {}
                 override fun onTabReselected(t: TabLayout.Tab) {}
             })
@@ -248,7 +260,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fill()
         savedInstanceState?.getInt("themed")?.let { if (it != 0) focusRow(it) }
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
-        if (savedInstanceState == null) intent.getIntExtra("row", 0).let { if (it != 0) showRow(it) }
+        if (savedInstanceState == null && row != 0) showRow(row, intent.getIntExtra("tab", -1))
+        if (savedInstanceState == null && row == R.string.ps_voice && intent.getBooleanExtra("now", false)) pickVoice()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -533,20 +546,22 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun search() {
         dialog = SettingsSearch(this, everyRow().map { r ->
-            val miss = r.visible.miss(); val to = if (miss == null) r.title else miss.row
+            val miss = r.visible.miss(); val to = if (miss == null) r.title else miss.row; val on = if (miss == null) r.tab else -1
             SettingsSearch.Item(getString(r.title),
                 place = listOf(tabs[r.tab].name, r.head).filter { it != 0 }.joinToString(", ") { getString(it) },
                 words = r.about() + " " + words(SettingsSearch.WORDS[r.title] ?: 0),
                 why = miss?.let { getString(it.why, words(to)) },
                 changed = r.back?.changed?.invoke() == true,
-                go = if (to == 0) null else ({ showRow(to) }))
+                go = if (to == 0) null else ({ showRow(to, on) }))
         }).dialog
     }
 
-    /** Открыть вкладку со строкой [title] и показать ее глазам и чтецу. */
-    private fun showRow(title: Int) {
-        val r = everyRow().firstOrNull { it.title == title } ?: return
-        findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(r.tab)) }
+    /** Открыть вкладку со строкой [title] и показать ее глазам и чтецу. Одно название бывает и у шапки, и у колонтитула: [on] - на какой вкладке, -1 -
+     * на первой такой. */
+    private fun showRow(title: Int, on: Int = -1) {
+        val r = everyRow().firstOrNull { it.title == title && (on < 0 || it.tab == on) } ?: return
+        if (tabs[r.tab].bars != bars) { startActivity(Intent(this, PlayerSettingsActivity::class.java).putExtra("row", title).putExtra("tab", r.tab).putExtra("bars", !bars)); return }
+        findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(shown.indexOf(r.tab))) }
         if (r.rare && !more) { more = true; page.showMore() }
         val v = rows.findViewWithTag<View>(title); val scroll = findViewById<NestedScrollView>(R.id.scroll)
         v.doOnPreDraw {
@@ -777,7 +792,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
             toggle(R.string.ps_mirror, R.string.ps_mirror_hint, r::tapZonesMirrored, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN }) { r.tapZonesMirrored = it }
             choice(R.string.ps_tap_edge, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter).map { getString(it) }, { r.tapEdge - 3 }, other(R.string.ps_tap_sides) { r.tapSides == TapSides.TURN || r.tapSides == TapSides.FORWARD }, keys("tapEdge")) { r.tapEdge = it + 3 }
-            val bands = listOf(R.string.ps_tap_band_same, R.string.ps_tap_band_next, R.string.ps_tap_band_prev, R.string.ps_tap_sides_center, R.string.ps_tap_band_rest, R.string.ps_headset_nothing, R.string.ps_tap_band_away)
+            val bands = listOf(R.string.ps_tap_band_same, R.string.ps_tap_band_next, R.string.ps_tap_band_prev, R.string.ps_tap_sides_center, R.string.ps_tap_band_rest, R.string.ps_headset_nothing, R.string.ps_tap_band_away, R.string.quick_title)
             choice(R.string.ps_tap_bottom, bands, r::tapBottom, R.string.ps_tap_bottom_hint) { r.tapBottom = it }
             choice(R.string.ps_tap_top, bands, r::tapTop) { r.tapTop = it }
             choice(R.string.ps_tap_band, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter, R.string.ps_tap_band_fifth).map { getString(it) }, { r.tapBand - 3 }, other(R.string.ps_tap_bottom) { r.tapBottom != TapBand.SAME || r.tapTop != TapBand.SAME }, keys("tapBand")) { r.tapBand = it + 3 }
@@ -786,7 +801,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             toggle(R.string.ps_double, R.string.ps_double_hint, r::doubleTap, other(R.string.ps_tap_center) { r.tapCenter != TapCenter.WORD && r.tapCenter != TapCenter.TWICE }) { r.doubleTap = it }
             choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }
             choice(R.string.ps_edge_high, listOf(R.string.ps_edge_high_third, R.string.ps_edge_high_two, R.string.ps_edge_high_all).map { getString(it) }, { r.edgeThirds - 1 }, other(R.string.ps_edge_light) { r.edgeLight != EdgeLight.NONE }, keys("edgeThirds"), R.string.ps_edge_high_hint) { r.edgeThirds = it + 1 }
-            choice(R.string.ps_two, listOf(R.string.ps_headset_nothing, R.string.ps_full, R.string.ps_two_controls, R.string.ps_two_both), r::twoFingers, R.string.ps_two_hint) { r.twoFingers = it }
+            choice(R.string.ps_two, listOf(R.string.ps_headset_nothing, R.string.ps_full, R.string.ps_two_controls, R.string.ps_two_both, R.string.quick_title), r::twoFingers, R.string.ps_two_hint) { r.twoFingers = it }
             toggle(R.string.ps_swipe_panel, R.string.ps_swipe_panel_hint, r::swipePanel, idle = { if (r.scroll) R.string.ps_swipe_panel_idle else 0 }) { r.swipePanel = it }
             toggle(R.string.ps_swipe_up, R.string.ps_swipe_up_hint, r::swipeUp, idle = { if (r.scroll) R.string.ps_swipe_up_idle else 0 }) { r.swipeUp = it }
             choice(R.string.ps_follow, listOf(R.string.ps_follow_edge, R.string.ps_follow_center).map { getString(it) }, { r.scrollFollow.ordinal }, rolls, keys("scrollFollow")) { r.scrollFollow = ScrollFollow.entries[it] }
@@ -913,26 +928,97 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_highlight, listOf(R.string.ps_highlight_none, R.string.ps_highlight_sentence, R.string.ps_highlight_word).map { getString(it) },
             { if (!r.highlight) 0 else if (p.highlightWord) 2 else 1 }, back = keys("highlight", "highlightWord")) { r.highlight = it > 0; p.highlightWord = it == 2 }
         section(R.string.ps_group_display)
-        choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
         choice(R.string.ps_screen, listOf(R.string.ps_screen_reading, R.string.ps_screen_always, R.string.ps_screen_never), r::keepScreenOn) { r.keepScreenOn = it }
+        pick(R.string.ps_bars, { getString(R.string.ps_bars_hint) }, back = null) { startActivity(Intent(this, PlayerSettingsActivity::class.java).putExtra("bars", true)) }
         rare {
             section(R.string.ps_group_look)
             toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
+            choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
             amount(R.string.ps_screen_min, "screenMinutes", R.string.ps_num_min, listOf(0, 2, 5, 10, 30), { if (it > 0) minutes(it) else getString(R.string.ps_screen_min_phone) }, r::screenMinutes,
                 off(R.string.ps_screen) { r.keepScreenOn == KeepScreenOn.ALWAYS }, { getString(R.string.ps_screen_min_hint) }) { r.screenMinutes = it }
-            pick(R.string.ps_head, { r.head.joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) } }, keys("head"), note = { getString(R.string.ps_head_hint) }) {
-                val all = HeadPart.entries
-                dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_head)
-                    .setMultiChoiceItems(all.map { getString(it.label) }.toTypedArray(), BooleanArray(all.size) { all[it] in r.head }) { _, i, on -> change { r.head = if (on) r.head + all[i] else r.head - all[i] } }
-                    .setPositiveButton(R.string.ps_done, null).show()
-            }
-            choice(R.string.ps_header_place, listOf(R.string.ps_header_top, R.string.ps_header_above, R.string.ps_header_below).map { getString(it) }, { r.headerPlace.ordinal }, back = keys("headerPlace")) { r.headerPlace = HeaderPlace.entries[it] }
             toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
-            toggle(R.string.ps_header, R.string.ps_header_hint, r::hideHeader) { r.hideHeader = it }
             toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
             choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
             choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
                 { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
+        }
+    }
+
+    // --- "Шапка и колонтитул" ---
+
+    /** Входит ли [t] в набор: точка "изменено" и возврат у каждой строки свои, хотя ключ на всех один. */
+    private fun <T> part(title: Int, t: T, all: () -> List<T>, usual: List<T>, set: (List<T>) -> Unit) {
+        fun put(on: Boolean) = set(if (on) all() + t else all() - t)
+        toggle(title, 0, { t in all() }, back = Back({ (t in all()) != (t in usual) }) { put(t in usual) }) { put(it) }
+    }
+
+    private fun headRows() {
+        val r = look
+        section(R.string.ps_bar_where)
+        choice(R.string.ps_header_place, listOf(R.string.ps_header_top, R.string.ps_header_above, R.string.ps_header_below), r::headerPlace) { r.headerPlace = it }
+        toggle(R.string.ps_header, R.string.ps_header_hint, r::hideHeader) { r.hideHeader = it }
+        section(R.string.ps_bar_look)
+        slider(R.string.ps_bar_size, { 12f }, 26f, 1f, { "${it.toInt()}" }, { r.headSize.toFloat() }, back = keys("headSize")) { r.headSize = it.toInt() }
+        toggle(R.string.ps_bar_bold, 0, r::headBold) { r.headBold = it }
+        toggle(R.string.ps_head_own, R.string.ps_head_own_hint, r::headOwn) { r.headOwn = it }
+        section(R.string.ps_bar_show)
+        for (h in HeadPart.entries - HeadPart.MARK) part(h.label, h, r::head, HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!) { r.head = it }
+        if (!page.dry) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_head_hint) })
+        acts(R.string.ps_buttons, "headButtons", BookAct.entries, r::headButtons) { r.headButtons = it }
+    }
+
+    private fun footRows() {
+        val r = look; val there = other(R.string.ps_foot_place) { r.footPlace != FootPlace.OFF }
+        section(R.string.ps_bar_where)
+        choice(R.string.ps_foot_place, listOf(R.string.ps_foot_bottom, R.string.ps_header_top, R.string.ps_warn_none), r::footPlace) { r.footPlace = it }
+        choice(R.string.ps_foot_when, listOf(R.string.ps_foot_alone, R.string.ps_foot_always).map { getString(it) }, { if (r.footAlways) 1 else 0 }, there, keys("footAlways"), R.string.ps_foot_when_hint) { r.footAlways = it == 1 }
+        section(R.string.ps_bar_look)
+        slider(R.string.ps_bar_size, { 8f }, 24f, 1f, { "${it.toInt()}" }, { r.footSize.toFloat() }, R.string.ps_foot_size_hint, there, keys("footSize")) { r.footSize = it.toInt() }
+        toggle(R.string.ps_bar_bold, 0, r::footBold, there) { r.footBold = it }
+        choice(R.string.ps_foot_line, listOf(R.string.ps_warn_none, R.string.ps_foot_line_plain, R.string.ps_foot_line_progress).map { getString(it) }, { r.footLine.ordinal }, there, keys("footLine")) { r.footLine = FootLine.entries[it] }
+        section(R.string.ps_bar_show)
+        for (f in FootPart.entries) part(f.label, f, r::foot, FootPart.parse(BooksFile.READING_DEFAULTS.getValue("foot") as String)) { r.foot = it }
+    }
+
+    private fun quickRows() {
+        val r = look
+        if (!page.dry) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_quick_hint) })
+        part(R.string.ps_quick_button, BookAct.QUICK, r::headButtons, emptyList()) { r.headButtons = it }
+        acts(R.string.ps_quick, "quick", BookAct.entries - BookAct.QUICK, r::quick) { r.quick = it }
+    }
+
+    /** Набор кнопок [all]: выбранные первыми и по порядку, стрелка сдвигает на место раньше. */
+    private fun acts(title: Int, key: String, all: List<BookAct>, get: () -> List<BookAct>, set: (List<BookAct>) -> Unit) {
+        fun names() = get().joinToString(", ") { getString(it.label) }.ifEmpty { getString(R.string.ps_head_none) }
+        val v = row(R.layout.item_acts, title, If(), keys(key), { all.joinToString(" ") { getString(it.label) } }, ::names) ?: return
+        val box = v.findViewById<LinearLayout>(R.id.acts)
+        val lines = all.associateWith { a ->
+            val item = layoutInflater.inflate(R.layout.item_rule, box, false); val sw = item.findViewById<MaterialSwitch>(R.id.toggle)
+            item.findViewById<View>(R.id.hint).visibility = View.GONE
+            item.findViewById<TextView>(R.id.title).run {
+                setText(a.label); compoundDrawablePadding = dp(12)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(a.icon, 0, 0, 0); TextViewCompat.setCompoundDrawableTintList(this, textColors)
+            }
+            item.asSwitchRow(sw)
+            sw.setOnCheckedChangeListener { _, on -> change { set(if (on) get() + a else get() - a) } }
+            val up = MaterialButton(android.view.ContextThemeWrapper(this, R.style.ReaderIcon), null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
+                setIconResource(R.drawable.ic_arrow_up); minimumWidth = dp(48); minimumHeight = dp(48)
+                contentDescription = getString(R.string.ps_act_up, getString(a.label))
+                setOnClickListener {
+                    val now = get().toMutableList(); val i = now.indexOf(a); if (i < 1) return@setOnClickListener
+                    now.removeAt(i); now.add(i - 1, a); change { set(now) }
+                    announceForAccessibility(getString(R.string.ps_act_place, getString(a.label), i))
+                }
+            }
+            LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); addView(up)
+            }
+        }
+        syncs += {
+            val on = get().filter { it in all }; val want = (on + (all - on)).map(lines::getValue)
+            if (box.children.toList() != want) { box.removeAllViews(); want.forEach(box::addView) }
+            for ((a, line) in lines) { line.findViewById<MaterialSwitch>(R.id.toggle).isChecked = a in on; line.getChildAt(1).visibility = if (on.indexOf(a) > 0) View.VISIBLE else View.INVISIBLE }
         }
     }
 
@@ -1313,11 +1399,42 @@ class PlayerSettingsActivity : AppCompatActivity() {
         }
         pv.isFocusable = false; pv.isClickable = false   // только смотреть
         pv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) pv.post(::relayout) }
-        box.addView(pv)
+        if (!bars) return box.addView(pv)
+        // шапка и колонтитул - те же, что в книге; нажимать в образце нечего
+        val head = layoutInflater.inflate(R.layout.reader_header, null) as ViewGroup
+        for (v in head.children) { v.isClickable = false; v.isFocusable = false }
+        frame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { box.addView(it) }
+        barHead = HeadBar(head, look); barFoot = FootView(this, look)
+        head.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post { barHead!!.fit() } }
+    }
+    private var frame: LinearLayout? = null
+    private var barHead: HeadBar? = null
+    private var barFoot: FootView? = null
+
+    /** Шапка или колонтитул образца на своем месте у страницы. */
+    private fun barSample() {
+        val box = frame ?: return; val t = look.colors(systemNight()); val head = barHead!!; val foot = barFoot!!
+        box.setBackgroundColor(t.bg)
+        fun left(s: Int, min: Int) = getString(s, (this as Context).hours(min))
+        val percent = getString(R.string.books_percent, 49); val page = "855 / 1712"; val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
+        head.style(ColorStateList.valueOf(t.text))
+        head[BookAct.VOICE].text = "×${number(player.tempo)}"
+        head.show(look.head.mapNotNull { when (it) { HeadPart.PERCENT -> percent; HeadPart.PAGE -> page; HeadPart.CHAPTER -> chapter; HeadPart.BOOK -> book; HeadPart.MARK -> null } }.map { it.replace(' ', '\u00a0') })
+        foot.style(t.text)
+        val f = look.foot; fun on(p: FootPart, s: String) = if (p in f) s else null
+        foot.show(listOfNotNull(on(FootPart.TIME, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())), on(FootPart.BATTERY, getString(R.string.books_percent, 83))).joinToString("  "),
+            listOfNotNull(on(FootPart.TITLE, getString(R.string.foot_title)), on(FootPart.NAME, getString(R.string.foot_name))).joinToString(" · "),
+            listOfNotNull(on(FootPart.PERCENT, percent), on(FootPart.PAGE, page), on(FootPart.CHAPTER, chapter), on(FootPart.BOOK, book)), 0.49f)
+        val bar = if (tabs[tab].name == R.string.ps_tab_head) head.number.parent as View else foot.takeIf { look.footPlace != FootPlace.OFF }
+        val want = if (bar == null) listOf(pv) else if (if (bar === foot) look.footPlace == FootPlace.TOP else look.headerPlace == HeaderPlace.TOP) listOf(bar, pv) else listOf(pv, bar)
+        if (box.children.toList() == want) return
+        box.removeAllViews()
+        for (v in want) box.addView(v, if (v === pv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /** Сверстать образец по нынешним настройкам тем же кодом, что страницы книги. */
     private fun relayout() {
+        barSample()
         if (pv.width == 0 || isDestroyed) return
         val b = pages
         if (b != null) b.relayout(pv.textWidth, pv.textHeight)
@@ -1361,6 +1478,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
         /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он увидит это сам,
          * когда вернется (ReaderActivity.onResume). */
-        fun open(from: Context, row: Int = 0) = from.startActivity(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
+        fun open(from: Context, row: Int = 0, /** Сразу и окно выбора голоса. */ now: Boolean = false) = from.startActivity(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row).putExtra("now", now))
     }
 }

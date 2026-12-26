@@ -2461,4 +2461,46 @@
         <item quantity="many">%d секунд</item>
         <item quantity="other">%d секунды</item>
     </plurals>
+
+    <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
+    <string name="act_voice">Темп и голос</string>
+    <string name="act_timer">Таймер сна</string>
+    <string name="act_dict">Словари</string>
+    <string name="quick_title">Быстрое меню</string>
+    <string name="voice_all">Все настройки голоса</string>
+    <string name="voice_dicts_on">Включено: %d</string>
+    <string name="foot_time">Часы</string>
+    <string name="foot_battery">Заряд</string>
+    <string name="foot_title">Название книги</string>
+    <string name="foot_name">Название главы</string>
+    <string name="ps_bars">Шапка и колонтитул</string>
+    <string name="ps_bars_hint">Размер, кнопки, что показывать</string>
+    <string name="ps_tab_head">Шапка</string>
+    <string name="ps_tab_foot">Колонтитул</string>
+    <string name="ps_bar_where">Где</string>
+    <string name="ps_bar_look">Вид</string>
+    <string name="ps_bar_show">Что показывать</string>
+    <string name="ps_bar_size">Размер</string>
+    <string name="ps_bar_bold">Жирный</string>
+    <string name="ps_head_own">Не слушать шрифт системы</string>
+    <string name="ps_head_own_hint">Шапка останется такой же, какой бы шрифт ни выбрали в телефоне</string>
+    <string name="ps_buttons">Кнопки и их порядок</string>
+    <string name="ps_act_up">Раньше: %s</string>
+    <string name="ps_act_place">%1$s, место %2$d</string>
+    <string name="ps_foot_place">Место колонтитула</string>
+    <string name="ps_foot_bottom">Внизу</string>
+    <string name="ps_foot_when">Когда виден</string>
+    <string name="ps_foot_alone">Когда шапка спрятана</string>
+    <string name="ps_foot_always">Всегда</string>
+    <string name="ps_foot_when_hint">Шапку прячут вместе с кнопками внизу, если на соседней вкладке включить \"Прятать и шапку\", или касанием двумя пальцами</string>
+    <string name="ps_foot_size_hint">Ни шрифт телефона, ни шрифт книги его не меняют</string>
+    <string name="ps_foot_line">Черта</string>
+    <string name="ps_foot_line_plain">Простая</string>
+    <string name="ps_foot_line_progress">С ходом чтения</string>
+    <string name="ps_quick">Значки быстрого меню</string>
+    <string name="ps_quick_button">Кнопка в шапке</string>
+    <string name="ps_quick_hint">Меню открывает кнопка в шапке или касание страницы: на вкладке \"Управление\" его можно назначить двум пальцам, верху или низу страницы</string>
+    <string name="help_quick">Открывает быстрое меню</string>
+    <string name="help_fingers_quick">Короткое касание открывает быстрое меню.</string>
+    <string name="ps_words_foot">низ, строка, часы, время, заряд, батарея, глава, статус, меню, значки</string>
 </resources>

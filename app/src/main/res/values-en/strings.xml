@@ -2369,4 +2369,46 @@
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
     </plurals>
+
+    <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
+    <string name="act_voice">Tempo and voice</string>
+    <string name="act_timer">Sleep timer</string>
+    <string name="act_dict">Dictionaries</string>
+    <string name="quick_title">Quick menu</string>
+    <string name="voice_all">All voice settings</string>
+    <string name="voice_dicts_on">Turned on: %d</string>
+    <string name="foot_time">Clock</string>
+    <string name="foot_battery">Battery</string>
+    <string name="foot_title">Book title</string>
+    <string name="foot_name">Chapter title</string>
+    <string name="ps_bars">Header and footer line</string>
+    <string name="ps_bars_hint">Size, buttons, what to show</string>
+    <string name="ps_tab_head">Header</string>
+    <string name="ps_tab_foot">Footer line</string>
+    <string name="ps_bar_where">Where</string>
+    <string name="ps_bar_look">Look</string>
+    <string name="ps_bar_show">What to show</string>
+    <string name="ps_bar_size">Size</string>
+    <string name="ps_bar_bold">Bold</string>
+    <string name="ps_head_own">Ignore the system font size</string>
+    <string name="ps_head_own_hint">The header stays the same whatever font size the phone uses</string>
+    <string name="ps_buttons">Buttons and their order</string>
+    <string name="ps_act_up">Move earlier: %s</string>
+    <string name="ps_act_place">%1$s, position %2$d</string>
+    <string name="ps_foot_place">Footer line position</string>
+    <string name="ps_foot_bottom">At the bottom</string>
+    <string name="ps_foot_when">When it is shown</string>
+    <string name="ps_foot_alone">When the header is hidden</string>
+    <string name="ps_foot_always">Always</string>
+    <string name="ps_foot_when_hint">The header hides with the buttons below if you turn on \"Hide the header too\" on the next tab, or with a two-finger tap</string>
+    <string name="ps_foot_size_hint">Neither the phone font size nor the book font size changes it</string>
+    <string name="ps_foot_line">Line</string>
+    <string name="ps_foot_line_plain">Plain</string>
+    <string name="ps_foot_line_progress">With reading progress</string>
+    <string name="ps_quick">Quick menu icons</string>
+    <string name="ps_quick_button">Button in the header</string>
+    <string name="ps_quick_hint">The menu opens with a button in the header or a tap on the page: on the \"Controls\" tab you can assign it to a two-finger tap or to the top or bottom of the page</string>
+    <string name="help_quick">Opens the quick menu</string>
+    <string name="help_fingers_quick">A short tap opens the quick menu.</string>
+    <string name="ps_words_foot">bottom, line, clock, time, battery, chapter, status, menu, icons</string>
 </resources>

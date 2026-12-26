@@ -2,6 +2,7 @@ package ru.kost.ruvoice.reader
 
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
 import android.text.method.DigitsKeyListener
 import android.view.View
@@ -20,15 +21,75 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.EnglishProxy
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.Speaker
+import ru.kost.ruvoice.Voices
+import ru.kost.ruvoice.asButton
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerRules
+import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.spoken
 
 /** Листы экрана книги: темп и таймер сна. */
 object ReaderSheets {
+    /** Голос: темп и то, что меняют на ходу, а дальше - куда идти за остальным. Книга не останавливается. */
+    fun voice(ctx: Context, tempo: Float, set: (Float) -> Unit): Dialog {
+        val d = tempo(ctx, tempo, { PlayerSettingsActivity.open(ctx, R.string.reader_tempo) }, set)
+        val into = d.findViewById<LinearLayout>(R.id.voiceRows)!!; val engine = Prefs(ctx); val player = PlayerPrefs(ctx)
+        fun slider(title: Int, from: Float, to: Float, step: Float, now: Float, send: (Float) -> Unit) {
+            val v = d.layoutInflater.inflate(R.layout.item_slider, into, false); into.addView(v)
+            v.findViewById<TextView>(R.id.title).setText(title)
+            val s = v.findViewById<Slider>(R.id.slider); val value = v.findViewById<TextView>(R.id.value)
+            fun words(x: Float) = "×" + ReaderRules.tempo(x, ctx.uiLocale)
+            v.findViewById<TitleValue>(R.id.head).widest = value.paint.measureText(words(1.25f))
+            s.valueFrom = from; s.valueTo = to; s.stepSize = step; s.value = snap(now, from, to, step)
+            s.contentDescription = ctx.getString(title); s.spoken(::words); value.text = words(now)
+            var sent = s.value
+            val apply = Runnable { if (s.value != sent) { sent = s.value; send(Math.round(sent * 100) / 100f) } }
+            s.addOnChangeListener { _, x, _ -> value.text = words(x); s.removeCallbacks(apply); s.postDelayed(apply, 300) }
+            for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -step), Triple(R.id.greater, R.string.ps_greater, step))) v.findViewById<View>(id).run {
+                contentDescription = ctx.getString(name, ctx.getString(title))
+                setOnClickListener { s.value = snap(s.value + by, from, to, step); announceForAccessibility(words(s.value)) }
+            }
+            // лист закрыли раньше, чем прошли 300 мс: выбранное не теряется
+            s.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener { override fun onViewAttachedToWindow(v: View) {}; override fun onViewDetachedFromWindow(v: View) { s.removeCallbacks(apply); apply.run() } })
+        }
+        // высота - та, что сейчас действует: общая с RuVoice или своя у книг
+        if (player.engineTone) slider(R.string.ps_pitch, 0.5f, 2f, 0.05f, engine.pitch) { engine.pitch = it; PlayerService.recheck() }
+        else slider(R.string.ps_pitch, 0.5f, 2f, 0.05f, player.pitch) { player.pitch = it; PlayerService.prefsChanged() }
+        slider(R.string.ps_loud, 1f, 3f, 0.25f, player.loudness) { player.loudness = it; PlayerService.prefsChanged() }
+        fun row(title: Int, value: String, go: () -> Unit) = d.layoutInflater.inflate(R.layout.item_picker, into, false).let { v ->
+            into.addView(v); v.findViewById<TextView>(R.id.title).setText(title); v.findViewById<TextView>(R.id.hint).text = value
+            v.asButton(); v.setOnClickListener { d.dismiss(); go() }
+        }
+        row(R.string.ps_voice, (PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx))?.let { Speaker.label(it) } ?: ctx.getString(R.string.reader_no_voice)) { PlayerSettingsActivity.open(ctx, R.string.ps_voice, now = true) }
+        row(R.string.fe_engine, EnglishProxy.reader(ctx, engine, true)?.label ?: ctx.getString(R.string.app_name)) { ctx.startActivity(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE)) }
+        val on = Dicts.Kind.values().sumOf { k -> val off = engine.off(k); engine.dictFiles(k).count { Dicts.name(it) !in off } }
+        row(R.string.act_dict, ctx.getString(R.string.voice_dicts_on, on)) { ctx.startActivity(SettingsActivity.dicts(ctx)) }
+        return d
+    }
+
+    /** Быстрое меню: значки [acts], касание закрывает лист и делает [run]. */
+    fun quick(ctx: Context, acts: List<BookAct>, settings: () -> Unit, run: (BookAct) -> Unit): Dialog {
+        val d = sheet(ctx, R.layout.sheet_quick); val grid = d.findViewById<LinearLayout>(R.id.quickGrid)!!
+        d.findViewById<View>(R.id.quickSettings)!!.setOnClickListener { d.dismiss(); settings() }
+        val all = acts.map { a -> (d.layoutInflater.inflate(R.layout.item_quick, grid, false) as MaterialButton).apply { setText(a.label); setIconResource(a.icon); setOnClickListener { d.dismiss(); run(a) } } }
+        // в ряду столько, чтобы самое длинное слово подписи поместилось целиком
+        val dp = ctx.resources.displayMetrics.density; val word = all.maxOfOrNull { b -> b.text.split(' ').maxOf(b.paint::measureText) } ?: 0f
+        val n = ((minOf(ctx.resources.configuration.screenWidthDp, 640) - 16) / maxOf(80f, word / dp + 12)).toInt().coerceIn(1, 4)
+        for (some in all.chunked(n)) grid.addView(LinearLayout(ctx).apply {
+            for (b in some) addView(b)
+            repeat(n - some.size) { addView(Space(ctx), LinearLayout.LayoutParams(some[0].layoutParams as LinearLayout.LayoutParams)) }
+        })
+        d.show()
+        return d
+    }
+
     /** Темп. Плееру [set] уходит через 300 мс после последнего движения: на каждое он готовил бы речь заново. [settings] - "Настроить". */
     fun tempo(ctx: Context, from: Float, settings: () -> Unit, set: (Float) -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_tempo)

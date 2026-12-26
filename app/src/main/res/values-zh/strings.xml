@@ -2332,4 +2332,46 @@
     <plurals name="fe_wait_value">
         <item quantity="other">%d 秒</item>
     </plurals>
+
+    <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
+    <string name="act_voice">速度和语音</string>
+    <string name="act_timer">睡眠定时器</string>
+    <string name="act_dict">词典</string>
+    <string name="quick_title">快捷菜单</string>
+    <string name="voice_all">所有语音设置</string>
+    <string name="voice_dicts_on">已启用：%d</string>
+    <string name="foot_time">时钟</string>
+    <string name="foot_battery">电量</string>
+    <string name="foot_title">书名</string>
+    <string name="foot_name">章节名</string>
+    <string name="ps_bars">顶栏和页脚行</string>
+    <string name="ps_bars_hint">字号、按钮、显示内容</string>
+    <string name="ps_tab_head">顶栏</string>
+    <string name="ps_tab_foot">页脚行</string>
+    <string name="ps_bar_where">位置</string>
+    <string name="ps_bar_look">外观</string>
+    <string name="ps_bar_show">显示内容</string>
+    <string name="ps_bar_size">字号</string>
+    <string name="ps_bar_bold">粗体</string>
+    <string name="ps_head_own">不随系统字号变化</string>
+    <string name="ps_head_own_hint">无论手机使用何种字号，顶栏都保持不变</string>
+    <string name="ps_buttons">按钮及其顺序</string>
+    <string name="ps_act_up">前移：%s</string>
+    <string name="ps_act_place">%1$s，位置 %2$d</string>
+    <string name="ps_foot_place">页脚行位置</string>
+    <string name="ps_foot_bottom">底部</string>
+    <string name="ps_foot_when">何时显示</string>
+    <string name="ps_foot_alone">顶栏隐藏时</string>
+    <string name="ps_foot_always">始终</string>
+    <string name="ps_foot_when_hint">在相邻标签页中启用相应选项后，顶栏会与底部按钮一起隐藏；也可以用双指轻触隐藏</string>
+    <string name="ps_foot_size_hint">手机字号和图书字号都不会影响它</string>
+    <string name="ps_foot_line">分隔线</string>
+    <string name="ps_foot_line_plain">普通</string>
+    <string name="ps_foot_line_progress">显示阅读进度</string>
+    <string name="ps_quick">快捷菜单图标</string>
+    <string name="ps_quick_button">顶栏按钮</string>
+    <string name="ps_quick_hint">快捷菜单可通过顶栏按钮或轻触页面打开：在“操作”标签页中，可将其指定给双指轻触或页面顶部、底部</string>
+    <string name="help_quick">打开快捷菜单</string>
+    <string name="help_fingers_quick">短触可打开快捷菜单。</string>
+    <string name="ps_words_foot">底部，时钟，时间，电池，章节，状态，菜单，图标</string>
 </resources>

@@ -243,7 +243,7 @@ class PlayerSettingsTest : BookScreen() {
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; scrollWhole = true; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
-        val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder, R.string.fe_title)
+        val plain = setOf(R.string.ps_voice, R.string.ps_equalizer, R.string.ps_lead_try, R.string.help_title, R.string.ps_tune, R.string.ps_stir, R.string.ps_bright, R.string.reader_night, R.string.signs_book, R.string.places_folder, R.string.fe_title, R.string.ps_bars)
         Ahead.testRoot = File(ctx.cacheDir, "test-ahead")
         try {
             settings { for (t in VOICE..BOOKS) {
@@ -692,16 +692,60 @@ class PlayerSettingsTest : BookScreen() {
         assertTrue("тема шрифт не меняет", r.large)
     }
 
-    /** Шапка книги: галочки пишутся сразу, снятые все - "Ничего". */
-    @Test fun headerParts() = settings(SCREEN, more = true) {
-        fun names(vararg p: HeadPart) = p.joinToString(", ") { str(it.label) }
-        assertEquals(names(HeadPart.PERCENT, HeadPart.PAGE), value(R.string.ps_head))
-        main { row(R.string.ps_head).performClick() }
-        choice(HeadPart.CHAPTER.ordinal); choice(HeadPart.PAGE.ordinal); tapOn(withText(R.string.ps_done), isDialog())
-        assertEquals(listOf(HeadPart.PERCENT, HeadPart.CHAPTER), r.head); assertEquals(names(HeadPart.PERCENT, HeadPart.CHAPTER), value(R.string.ps_head)); assertTrue(marked(R.string.ps_head))
-        main { row(R.string.ps_head).performClick() }
-        choice(HeadPart.PERCENT.ordinal); choice(HeadPart.CHAPTER.ordinal); tapOn(withText(R.string.ps_done), isDialog())
-        assertEquals(emptyList<HeadPart>(), r.head); assertEquals(str(R.string.ps_head_none), value(R.string.ps_head))
+    /** Экран "Шапка и колонтитул", вкладка [tab]. */
+    private fun bars(tab: Int, test: (ActivityScenario<PlayerSettingsActivity>) -> Unit) =
+        ActivityScenario.launch<PlayerSettingsActivity>(Intent(ctx, PlayerSettingsActivity::class.java).putExtra("bars", true)).use { sc -> sc.onActivity { a = it }; tab(tab); test(sc) }
+    private val barTitle get() = main { a.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).title }
+
+    /** Шапка: каждая строка пишет свое, у каждой своя отметка, стрелка двигает кнопку, и все это сразу видно в образце. */
+    @Test fun headerParts() = bars(0) {
+        fun sample() = main { a.findViewById<TextView>(R.id.pageNumber).text.toString() }
+        assertEquals(str(R.string.ps_bars), barTitle); waitFor("образец") { "855" in sample() }
+        flip(R.string.ps_head_chapter); flip(R.string.ps_head_page); assertEquals(listOf(HeadPart.PERCENT, HeadPart.CHAPTER), r.head)
+        assertTrue(marked(R.string.ps_head_page)); assertFalse(marked(R.string.ps_head_percent)); assertFalse("855" in sample()); assertTrue("12" in sample())
+        flip(R.string.ps_head_percent); flip(R.string.ps_head_chapter); assertEquals(emptyList<HeadPart>(), r.head)
+        val was = main { a.findViewById<TextView>(R.id.pageNumber).textSize }; flip(R.string.ps_head_page); slide(R.string.ps_bar_size, 12f); assertEquals(12, r.headSize); assertTrue(main { a.findViewById<TextView>(R.id.pageNumber).textSize } < was)
+        assertEquals(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS), r.headButtons)
+        fun up(act: BookAct) = main { all(row(R.string.ps_buttons), View::class.java).single { it.contentDescription == str(R.string.ps_act_up, str(act.label)) }.performClick() }
+        fun switch(act: BookAct) = main { (all(row(R.string.ps_buttons), TextView::class.java).single { it.text == str(act.label) }.parent.parent as View).performClick() }
+        up(BookAct.DICT); assertEquals(listOf(BookAct.VOICE, BookAct.DICT, BookAct.TIMER, BookAct.CONTENTS), r.headButtons)
+        switch(BookAct.FIND); switch(BookAct.TIMER); assertEquals(listOf(BookAct.VOICE, BookAct.DICT, BookAct.CONTENTS, BookAct.FIND), r.headButtons); assertTrue(marked(R.string.ps_buttons))
+        ins.waitForIdleSync(); assertEquals("в образце те же", listOf(R.id.tempo, R.id.dicts, R.id.contents, R.id.find, R.id.menu), main { (a.findViewById<View>(R.id.pageNumber).parent as ViewGroup).let { g -> (1 until g.childCount).map(g::getChildAt).filter { it.isShown }.map { it.id } } })
+    }
+
+    /** Шапка, колонтитул и быстрое меню: вкладка целиком возвращается к исходному, соседнюю не трогает; "Отменить" - как было. */
+    @Test fun barsGoBack() {
+        fun set() = r.run { headerPlace = HeaderPlace.BELOW; hideHeader = true; headSize = 20; headBold = true; headOwn = true; head = listOf(HeadPart.BOOK); headButtons = listOf(BookAct.FIND, BookAct.QUICK)
+            footPlace = FootPlace.TOP; footAlways = true; footSize = 20; footBold = true; footLine = FootLine.NONE; foot = listOf(FootPart.TITLE); quick = listOf(BookAct.NIGHT) }
+        val usual = ReadingPrefs(ctx).run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footBold, footLine, foot), listOf(quick)) }
+        fun now() = r.run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footBold, footLine, foot), listOf(quick)) }
+        for (t in 0..2) {
+            set(); val was = now()
+            bars(t) {
+                main { a.findViewById<View>(R.id.rows).findViewWithTag<View>(R.string.ps_reset).performClick() }; tapOn(withText(R.string.ps_reset_do), isDialog())
+                assertEquals("вкладка $t", usual[t], now()[t])
+                if (t < 2) assertEquals("соседняя", was[1 - t], now()[1 - t])
+                undo(); waitFor("вкладка $t: все как было") { now() == was }
+            }
+        }
+    }
+
+    /** Колонтитул: строки пишут свое, выключенный прячет остальное; значки быстрого меню; строка "Экрана" ведет сюда, поиск находит. */
+    @Test fun footerParts() {
+        bars(1) {
+            fun foot() = main { all(a.findViewById(R.id.sample), FootView::class.java).singleOrNull()?.height ?: 0 }
+            waitFor("образец") { foot() > 0 }; val was = foot(); slide(R.string.ps_bar_size, 20f); assertEquals(20, r.footSize); waitFor("выше") { foot() > was }
+            flip(R.string.ps_bar_bold); assertTrue(r.footBold); assertFalse("у шапки свой", r.headBold)
+            pick(R.string.ps_foot_line, 0); assertEquals(FootLine.NONE, r.footLine); pick(R.string.ps_foot_when, 1); assertTrue(r.footAlways)
+            flip(R.string.foot_title); flip(R.string.foot_time); assertEquals(listOf(FootPart.BATTERY, FootPart.TITLE, FootPart.NAME, FootPart.PAGE), r.foot)
+            pick(R.string.ps_foot_place, 2); assertEquals(FootPlace.OFF, r.footPlace); assertFalse(shown(R.string.ps_bar_bold)); waitFor("нет") { foot() == 0 }
+        }
+        bars(2) { flip(R.string.ps_quick_button); assertEquals(BookAct.QUICK, r.headButtons.last()); assertFalse(BookAct.QUICK in r.quick) }
+        settings(SCREEN) {
+            main { row(R.string.ps_bars).performClick() }; waitFor("экран шапки") { (resumed() as? PlayerSettingsActivity)?.takeIf { it !== a }?.also { a = it } != null }
+            assertEquals(str(R.string.ps_bars), barTitle)
+        }
+        ActivityScenario.launch<PlayerSettingsActivity>(Intent(ctx, PlayerSettingsActivity::class.java).putExtra("row", R.string.ps_quick)).use { sc -> sc.onActivity { a = it }; assertEquals(str(R.string.ps_bars), barTitle); assertEquals(2, at()); assertTrue(shown(R.string.ps_quick)) }
     }
 
     /** Своя тема: строки цветов только у нее, образец и ползунки, предупреждение без запрета; темный фон - темный и экран. */
@@ -1106,6 +1150,7 @@ class PlayerSettingsTest : BookScreen() {
         try {
             for (s in listOf("1.0", "2.0")) {
                 sh("settings put system font_scale $s"); waitFor("шрифт") { ctx.resources.configuration.fontScale == s.toFloat() }
+                for (t in 0..2) bars(t) { ins.waitForIdleSync(); main { check("шрифт $s, шапка и колонтитул, вкладка $t") } }
                 for (land in listOf(false, true)) for (t in VOICE..BOOKS) settings(t, more = t in rare) { sc ->
                     // и стоя явно: после прохода лежа экран так и остается на боку
                     val turn = if (land) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT

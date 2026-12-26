@@ -200,6 +200,8 @@ class PageView(ctx: Context) : View(ctx) {
     var onDoubleTap: ((offset: Int, x: Float, y: Float) -> Unit)? = null
     var doubleTaps: () -> Boolean = { false }
     /** Вертикальный свайп по левой или правой кромке (по 10 % ширины): dy в px, вниз положительно. */
+    /** Касание полосы с быстрым меню ([TapBand.QUICK]). */
+    var onQuick: (() -> Unit)? = null
     /** Касание полосы, которая сворачивает книгу ([TapBand.AWAY]). */
     var onAway: (() -> Unit)? = null
     var onEdgeSwipe: ((dy: Float) -> Unit)? = null
@@ -961,6 +963,7 @@ class PageView(ctx: Context) : View(ctx) {
         val band = if (at < high) prefs.tapTop else if (at > height - high) prefs.tapBottom else TapBand.SAME
         resting = band == TapBand.REST
         if (band == TapBand.NOTHING) return
+        if (band == TapBand.QUICK) { onQuick?.invoke(); return }
         if (band == TapBand.AWAY) { if (!quick) onAway?.invoke(); return }
         if (band.turns) return byFinger(if (band == TapBand.NEXT) Zone.NEXT else Zone.PREV)
         val edge = width / prefs.tapEdge.toFloat(); val left = x < edge

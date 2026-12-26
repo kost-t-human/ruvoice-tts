@@ -12,6 +12,10 @@ import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
+import ru.kost.ruvoice.reader.BookAct
+import ru.kost.ruvoice.reader.FootLine
+import ru.kost.ruvoice.reader.FootPart
+import ru.kost.ruvoice.reader.FootPlace
 import ru.kost.ruvoice.reader.Paper
 import ru.kost.ruvoice.reader.EdgeLight
 import ru.kost.ruvoice.reader.Fonts
@@ -191,6 +195,8 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "paperDay" to str, "paperNight" to str, "paperTile" to bool, "paperVeil" to own("paperVeil"),
             "ownBg" to color, "ownText" to color, "ownMark" to color,
             "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
+            "headSize" to int(12, 26), "headBold" to bool, "headOwn" to bool, "headButtons" to { v -> (v as? String)?.let(BookAct::parse)?.let(BookAct::join) }, "quick" to { v -> (v as? String)?.let(BookAct::parse)?.let(BookAct::join) },
+            "footPlace" to str, "footAlways" to bool, "footSize" to int(8, 24), "footBold" to bool, "footLine" to str, "foot" to { v -> (v as? String)?.let(FootPart::parse)?.let(FootPart::join) },
             "orientation" to str, "keepScreenOn" to str, "screenMinutes" to own("screenMinutes", 0), "volumeKeysTurnPages" to bool, "volumeKeysAloud" to str, "volumeKeysWithReader" to bool, "dimImagesAtNight" to bool, "pageNotes" to bool, "noteSize" to int(70, 100), "tidySpaces" to bool, "sleptBar" to bool, "markNotes" to bool, "markFixes" to bool, "wordApps" to bool, "spellWord" to bool, "fixScope" to int(0, 3), "panelHidden" to bool, "headings" to str, "pinchFont" to bool, "panelHidden" to bool, "tapZonesMirrored" to bool)
 
         /** Умолчания: их берут PlayerPrefs и ReadingPrefs, по ним экран настроек видит, что человек менял, и возвращает как было. */
@@ -216,6 +222,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "paperDay" to "", "paperNight" to "", "paperTile" to false, "paperVeil" to 70,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),
+            "headSize" to 16, "headBold" to false, "headOwn" to false, "headButtons" to BookAct.join(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS)),
+            "quick" to BookAct.join(listOf(BookAct.VOICE, BookAct.DICT, BookAct.TIMER, BookAct.MARK, BookAct.FIND, BookAct.FONT, BookAct.BRIGHT, BookAct.FULL)),
+            "footPlace" to FootPlace.BOTTOM.name, "footAlways" to false, "footSize" to 12, "footBold" to false, "footLine" to FootLine.PROGRESS.name, "foot" to FootPart.join(listOf(FootPart.TIME, FootPart.BATTERY, FootPart.NAME, FootPart.PAGE)),
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "screenMinutes" to 0, "volumeKeysTurnPages" to true, "volumeKeysAloud" to VolumeAloud.VOLUME.name, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "sleptBar" to true, "markNotes" to false, "markFixes" to false, "wordApps" to false, "spellWord" to false, "fixScope" to 0, "panelHidden" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapAsked" to false, "tapZonesMirrored" to false)
 
         /** Записанное под [key] значение [v] не то, что по умолчанию; null - не записано ничего. Дробные ползунок пишет не совсем ровно. */

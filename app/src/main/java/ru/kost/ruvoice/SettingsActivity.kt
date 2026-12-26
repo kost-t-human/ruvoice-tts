@@ -601,6 +601,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         /** Окно замены со строкой [line], которой в списке [list] может еще не быть; записывает его "Сохранить". */
         fun add(ctx: Context, list: String, line: String): Intent = line(ctx, Dicts.Kind.REPLACE, list, line).putExtra(EXTRA_ADD, true)
+        fun dicts(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_STRESS)
         /** Вкладка "Проверка": на ней идет разметка книг ([AccentService]). */
         fun audit(ctx: Context): Intent = Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_TAB, TAB_AUDIT)
         /** Имена открытой в плеере книги; "назад" - обратно в нее. */

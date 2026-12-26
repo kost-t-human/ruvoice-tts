@@ -68,7 +68,7 @@ object Help {
             TapSides.NOTHING -> R.string.help_nothing
             TapSides.CENTER -> middle
         }
-        fun band(name: Int, b: TapBand) = if (b == TapBand.SAME || b == TapBand.REST && (spoken || !r.tapCenter.starts)) null else row(name, when (b) { TapBand.NEXT -> next; TapBand.PREV -> prev; TapBand.REST -> R.string.help_rest; TapBand.NOTHING -> R.string.help_nothing; TapBand.AWAY -> R.string.help_away; else -> middle })
+        fun band(name: Int, b: TapBand) = if (b == TapBand.SAME || b == TapBand.REST && (spoken || !r.tapCenter.starts)) null else row(name, when (b) { TapBand.NEXT -> next; TapBand.PREV -> prev; TapBand.REST -> R.string.help_rest; TapBand.NOTHING -> R.string.help_nothing; TapBand.AWAY -> R.string.help_away; TapBand.QUICK -> R.string.help_quick; else -> middle })
         // чтецу его громкость остается, пока не попросили иного
         val volume = if (spoken && !r.volumeKeysWithReader) "" else listOfNotNull(if (r.volumeKeysTurnPages) ctx.getString(R.string.help_volume_text) else null,
             r.volumeKeysAloud.act?.let { ctx.getString(R.string.help_volume_aloud, step(it)) }).joinToString("\n")
@@ -82,7 +82,7 @@ object Help {
             if (r.hideHeader && !spoken) row(R.string.help_top, R.string.help_top_text) else null,
             if (spoken) null else R.string.help_fingers to when (r.twoFingers) {
                 TwoFingers.NOTHING -> ctx.getString(R.string.help_fingers_off, ctx.getString(R.string.ps_tab_control), ctx.getString(R.string.ps_more), ctx.getString(R.string.ps_two))
-                TwoFingers.FULL -> ctx.getString(R.string.help_fingers_full); TwoFingers.CONTROLS -> ctx.getString(R.string.help_fingers_controls); TwoFingers.BOTH -> ctx.getString(R.string.help_fingers_both)
+                TwoFingers.FULL -> ctx.getString(R.string.help_fingers_full); TwoFingers.CONTROLS -> ctx.getString(R.string.help_fingers_controls); TwoFingers.BOTH -> ctx.getString(R.string.help_fingers_both); TwoFingers.QUICK -> ctx.getString(R.string.help_fingers_quick)
             },
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, if (r.sleptBar) row(R.string.help_slept, R.string.help_slept_text) else null, row(R.string.help_image, R.string.help_image_text),
@@ -149,7 +149,7 @@ object Help {
             setText(name); gravity = Gravity.CENTER; minHeight = dp(high); setPadding(dp(4), dp(8), dp(4), dp(8))
             background = GradientDrawable().apply { setStroke(dp(1), MaterialColors.getColor(c, colorOutline, 0)) }
         }
-        fun band(b: TapBand) { if (b != TapBand.SAME && (b != TapBand.REST || r.tapCenter.starts)) addView(box(when (b) { TapBand.NEXT -> R.string.help_zone_next; TapBand.PREV -> R.string.help_zone_back; TapBand.REST -> R.string.help_zone_rest; TapBand.NOTHING -> R.string.help_zone_none; TapBand.AWAY -> R.string.ps_tap_band_away; else -> middle }, 48), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        fun band(b: TapBand) { if (b != TapBand.SAME && (b != TapBand.REST || r.tapCenter.starts)) addView(box(when (b) { TapBand.NEXT -> R.string.help_zone_next; TapBand.PREV -> R.string.help_zone_back; TapBand.REST -> R.string.help_zone_rest; TapBand.NOTHING -> R.string.help_zone_none; TapBand.AWAY -> R.string.ps_tap_band_away; TapBand.QUICK -> R.string.quick_title; else -> middle }, 48), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         band(r.tapTop)
         addView(LinearLayout(c).apply { for ((n, wide) in listOf(left to 1, middle to r.tapEdge - 2, right to 1)) addView(box(n, 120), LinearLayout.LayoutParams(0, MATCH_PARENT, wide.toFloat())) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         band(r.tapBottom)

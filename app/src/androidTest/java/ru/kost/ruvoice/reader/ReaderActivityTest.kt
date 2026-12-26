@@ -1353,6 +1353,53 @@ class ReaderActivityTest : BookScreen() {
         } finally { r.headerPlace = HeaderPlace.TOP }
     }
 
+    /** Колонтитул: с шапкой его нет, без нее - у края страницы; "всегда" - и с ней. Крупный шрифт системы его не меняет. */
+    @Test fun footLine() {
+        val r = ReadingPrefs(ctx); r.panelTold = true; r.headerTold = true; r.hideHeader = true
+        fun foot() = main { val g = a.findViewById<android.view.ViewGroup>(R.id.root); (0 until g.childCount).map(g::getChildAt).filterIsInstance<FootView>().singleOrNull() }
+        fun edges(v: View) = main { IntArray(2).also(v::getLocationOnScreen)[1].let { it to it + v.height } }
+        var high = 0
+        reader {
+            assertFalse(main { foot()!!.isShown }); swipeDown(); waitFor("вместо шапки") { !shown(R.id.header) && main { foot()!!.isShown } && foot()!!.height > 0 }
+            waitFor("под страницей") { edges(a.pv).second <= edges(foot()!!).first }; high = foot()!!.height; assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, foot()!!.importantForAccessibility)
+            swipeUp(); waitFor("шапка вернулась") { shown(R.id.header) && !main { foot()!!.isShown } }
+        }
+        r.footAlways = true; r.footPlace = FootPlace.TOP; r.footSize = 24
+        reader { waitFor("между шапкой и страницей") { main { foot()!!.isShown } && edges(v(R.id.header)).second <= edges(foot()!!).first && edges(foot()!!).second <= edges(a.pv).first }; assertTrue(foot()!!.height > high) }
+        r.footPlace = FootPlace.OFF
+        reader { assertNull(foot()) }
+    }
+
+    /** Кнопки шапки: выбранные и по порядку; быстрое меню открывается кнопкой, значок закрывает его и делает свое. */
+    @Test fun quickMenu() {
+        val r = ReadingPrefs(ctx); r.headButtons = listOf(BookAct.QUICK, BookAct.CONTENTS, BookAct.VOICE); r.quick = listOf(BookAct.FIND, BookAct.FULL)
+        reader {
+            waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
+            fun x(id: Int) = main { v<View>(id).left }
+            assertTrue(shown(R.id.quick) && x(R.id.quick) < x(R.id.contents) && x(R.id.contents) < x(R.id.tempo)); assertFalse(shown(R.id.timer)); assertFalse(shown(R.id.dicts))
+            press(R.id.quick); val grid = dv<android.view.ViewGroup>(R.id.quickGrid); assertEquals(1, main { grid.childCount })
+            tapOn(withText(R.string.ps_full), isDialog()); waitFor("во весь экран") { r.fullScreen }; waitFor("лист закрыт") { main { a.hasWindowFocus() } }
+            press(R.id.quick); tapOn(withText(R.string.reader_search), isDialog())
+            waitFor("поиск") { !main { a.hasWindowFocus() } }
+        }
+    }
+
+    /** Лист "Голос": высота и громкость пишутся туда, что сейчас действует, и строки названы. */
+    @Test fun voiceSheet() {
+        val engine = ru.kost.ruvoice.Prefs(ctx); val pitch = engine.pitch; val player = PlayerPrefs(ctx)
+        try {
+            reader {
+                press(R.id.tempo)
+                val g = dv<android.view.ViewGroup>(R.id.voiceRows)
+                fun sliders() = main { (0 until g.childCount).mapNotNull { g.getChildAt(it).findViewById<com.google.android.material.slider.Slider>(R.id.slider) } }
+                assertEquals(listOf(str(R.string.ps_pitch), str(R.string.ps_loud)), sliders().map { it.contentDescription })
+                main { sliders()[0].value = 1.2f; sliders()[1].value = 1.5f }
+                waitFor("общая высота") { engine.pitch == 1.2f }; waitFor("громкость книг") { player.loudness == 1.5f }; assertEquals(1f, player.pitch)
+                onView(withText(R.string.act_dict)).inRoot(isDialog()).check(matches(isEnabled()))
+            }
+        } finally { engine.pitch = pitch }
+    }
+
     /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
     @Test fun backStaysUntilClosed() = reader { sc ->
         PlayerPrefs(ctx).backSeconds = -1

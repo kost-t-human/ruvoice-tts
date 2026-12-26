@@ -82,11 +82,11 @@ enum class KeepScreenOn { WHILE_READING, ALWAYS, NEVER }
 enum class TapCenter { PLAY, PANEL, NOTHING, /** Меню слова под пальцем, мимо слова - читать и пауза. */ WORD, /** Читающую книгу остановить, а пускают ее только кнопкой. */ PAUSE, /** Остановить одним касанием, пустить двумя. */ TWICE; /** Пускает ли оно чтение. */ val starts get() = this == PLAY || this == WORD || this == TWICE }
 enum class TapSides { TURN, FORWARD, NOTHING, /** То же, что середина. */ CENTER }
 /** Что делает касание полосы у верха и у низа страницы, во всю ее ширину: ничего своего, листать, то же, что середина. */
-enum class TapBand { SAME, NEXT, PREV, CENTER, /** Как везде, но чтение не пускать. */ REST, NOTHING, /** Свернуть книгу. */ AWAY; val turns get() = this == NEXT || this == PREV }
+enum class TapBand { SAME, NEXT, PREV, CENTER, /** Как везде, но чтение не пускать. */ REST, NOTHING, /** Свернуть книгу. */ AWAY, /** Быстрое меню. */ QUICK; val turns get() = this == NEXT || this == PREV }
 /** Долгое нажатие на слово: меню, читать отсюда, исправить произношение. */
 enum class HoldText { MENU, READ, FIX, PLAY }
-/** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое. */
-enum class TwoFingers { NOTHING, FULL, CONTROLS, BOTH }
+/** Короткое касание двумя пальцами: ничего, во весь экран, спрятать шапку и кнопки внизу, то и другое, быстрое меню. */
+enum class TwoFingers { NOTHING, FULL, CONTROLS, BOTH, QUICK; /** Прячет шапку и кнопки. */ val hides get() = this == CONTROLS || this == BOTH }
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
 enum class ScrollFollow { EDGE, CENTER }
 /** Как сменяются страницы: сразу, обе едут вбок, прежняя съезжает с новой, лист загибается, новая проступает. */
@@ -316,6 +316,27 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Вместе с кнопками внизу прячется и шапка; [headerTold] - как ее вернуть, уже сказано. */
     var hideHeader: Boolean get() = getB("hideHeader"); set(v) = putB("hideHeader", v)
     var headerPlace: HeaderPlace get() = enumOf("headerPlace"); set(v) { sp.edit().putString("headerPlace", v.name).apply() }
+    /** Размер номера в шапке: sp, а с [headOwn] dp, и тогда шрифт системы его не меняет. */
+    var headSize: Int get() = getI("headSize", 12, 26); set(v) = putI("headSize", v.coerceIn(12, 26))
+    var headBold: Boolean get() = getB("headBold"); set(v) = putB("headBold", v)
+    var headOwn: Boolean get() = getB("headOwn"); set(v) = putB("headOwn", v)
+    /** Кнопки шапки по порядку. Раньше выбирали только закладку, среди подписей. */
+    var headButtons: List<BookAct>
+        get() = sp.getString("headButtons", null)?.let(BookAct::parse) ?: BookAct.parse(BooksFile.READING_DEFAULTS.getValue("headButtons") as String).let { if (HeadPart.MARK in head) it.toMutableList().apply { add(size - 1, BookAct.MARK) } else it }
+        set(v) { sp.edit().putString("headButtons", BookAct.join(v)).apply() }
+    /** Быстрое меню по порядку. */
+    var quick: List<BookAct>
+        get() = BookAct.parse(sp.getString("quick", null) ?: BooksFile.READING_DEFAULTS.getValue("quick") as String) - BookAct.QUICK
+        set(v) { sp.edit().putString("quick", BookAct.join(v)).apply() }
+    /** Колонтитул: строка мелким у края страницы. С [footAlways] - и рядом с шапкой, иначе только без нее. */
+    var footPlace: FootPlace get() = enumOf("footPlace"); set(v) { sp.edit().putString("footPlace", v.name).apply() }
+    var footAlways: Boolean get() = getB("footAlways"); set(v) = putB("footAlways", v)
+    var footSize: Int get() = getI("footSize", 8, 24); set(v) = putI("footSize", v.coerceIn(8, 24))
+    var footBold: Boolean get() = getB("footBold"); set(v) = putB("footBold", v)
+    var footLine: FootLine get() = enumOf("footLine"); set(v) { sp.edit().putString("footLine", v.name).apply() }
+    var foot: List<FootPart>
+        get() = FootPart.parse(sp.getString("foot", null) ?: BooksFile.READING_DEFAULTS.getValue("foot") as String)
+        set(v) { sp.edit().putString("foot", FootPart.join(v)).apply() }
     var headerTold: Boolean get() = getB("headerTold"); set(v) = putB("headerTold", v)
     /** Движение вниз посередине прячет кнопки внизу, вверх возвращает. */
     var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)

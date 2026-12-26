@@ -228,6 +228,17 @@ class ReadingPrefsTest {
         assertEquals("PERCENT,CHAPTER", take("CHAPTER,PERCENT")); assertEquals("", take("")); assertNull(take("CLOCK")); assertNull(take(5))
     }
 
+    /** Кнопки шапки: порядок свой, незнакомая пропущена, прежний выбор закладки среди подписей остается. */
+    @Test fun headButtons() {
+        val usual = listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS)
+        val p = prefs(); assertEquals(usual, p.headButtons); p.headButtons = listOf(BookAct.FIND, BookAct.VOICE); assertEquals(listOf(BookAct.FIND, BookAct.VOICE), p.headButtons)
+        p.headButtons = emptyList(); assertEquals(emptyList<BookAct>(), p.headButtons)
+        val old = prefs(mapOf("head" to "PAGE,MARK")); assertEquals(usual.dropLast(1) + BookAct.MARK + BookAct.CONTENTS, old.headButtons); old.headButtons = usual; assertEquals(usual, old.headButtons)
+        assertEquals(listOf(BookAct.TIMER), prefs(mapOf("headButtons" to "TELEPORT,TIMER,TIMER")).headButtons)
+        assertFalse(BookAct.QUICK in prefs(mapOf("quick" to "QUICK,FIND")).quick)
+        assertEquals(listOf(FootPart.TIME, FootPart.PAGE), prefs(mapOf("foot" to "PAGE,WEATHER,TIME")).foot)
+    }
+
     /** Своя тема: темная она или нет, решает фон; прочим темам ее цвета не достаются. */
     @Test fun ownTheme() {
         val p = prefs(mapOf("theme" to "OWN")); val c = p.colors(true)
