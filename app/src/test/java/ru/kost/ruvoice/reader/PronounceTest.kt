@@ -20,6 +20,13 @@ class PronounceTest {
         assertNull(Pronounce.wordAt("Да  ... нет", 5))
     }
 
+    /** «ё» латинской буквой и «й» из двух знаков: слово для словаря обычными буквами, а правку, записанную с латинской, книга не теряет. */
+    @Test fun twinLettersInKey() {
+        val t = "Мы не дожив\u00ebм сеи\u0306час."; val p = at(t, "дожив")
+        assertEquals("доживём", p.word); assertEquals("сейчас", at(t, "сеи").word)
+        for (key in listOf("доживём", "дожив\u00ebм")) assertEquals(key, 1, Pronounce.at(para(t), listOf(ParaEdit(ParaEdit.BOOK, 0, 0, "д+оживем", key))).size)
+    }
+
     /** Фраза вокруг слова: [l] соседей слева и [r] справа. */
     private fun Pronounce.with(l: Int = 0, r: Int = 0, edits: List<ParaEdit> = emptyList()): Pronounce {
         var p = this

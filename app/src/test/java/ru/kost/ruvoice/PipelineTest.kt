@@ -10,6 +10,8 @@ import ru.kost.ruvoice.text.Normalizer
 import ru.kost.ruvoice.text.Replacements
 import ru.kost.ruvoice.text.Rules
 import ru.kost.ruvoice.text.Segment
+import ru.kost.ruvoice.text.Stress
+import ru.kost.ruvoice.text.StressModels
 
 class PipelineTest {
     private val d = TestData.data()
@@ -19,6 +21,23 @@ class PipelineTest {
         assertEquals("в кому, т. е. 1\u00a0200\u00a0000 и 5\u00a0км", Pipeline.wordSpaces("в\u00a0кому, т.\u202fе. 1\u00a0200\u00a0000 и 5\u00a0км"))
         val r = ru.kost.ruvoice.text.Replacements.parse(listOf("~впала в кому = впала в к+ому"))
         assertEquals("Эмма впала в к+ому.", Pipeline.plan("Эмма впала\u00a0в\u00a0кому.", d, 0, 0, r).single().text)
+    }
+
+    /** «ё» латинской буквой и «й», «ё» из двух знаков доходят до модели (жалоба 26.12.2026: «дожив\u00ebм» звучало «дож+ивём»). Длина та же: по ней подсветка. */
+    @Test fun twinLettersReachModel() {
+        val none = object : StressModels {
+            override fun accentor(words: List<String>) = Array(words.size) { FloatArray(40) } to Array(words.size) { FloatArray(40) }
+            override fun homo(ids: List<LongArray>, starts: LongArray, ends: LongArray) = FloatArray(ids.size)
+        }
+        val st = Stress(d, none)
+        fun full(t: String) = Pipeline.plan(t, d, 0, 0).joinToString(" ") { Pipeline.accent(it.text, d, st, d.allowed, Rules()) }
+        val good = "Мы просто не доживём до того времени, когда всё получится распродать. Ёлка сейчас мой ёж."
+        for (bad in listOf(good.replace('ё', '\u00eb').replace('Ё', '\u00cb'), java.text.Normalizer.normalize(good, java.text.Normalizer.Form.NFD))) {
+            assertEquals(bad.length, Pipeline.wordSpaces(bad).length); assertEquals(full(good), full(bad))
+        }
+        assertTrue(full(good), "дожив+ём" in full(good))
+        // иностранное слово как было
+        assertEquals("Citro\u00ebn и No\u00ebl", Pipeline.wordSpaces("Citro\u00ebn и No\u00ebl"))
     }
 
     /** «Года шли», «в ады» — фразами с контекстом: «два года шли дожди» и «в адах» ударения от них не получают. */

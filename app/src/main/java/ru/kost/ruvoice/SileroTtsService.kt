@@ -55,7 +55,13 @@ object Pipeline {
      * и regex-замены «~» с пробелом в ключе, и правила разбиения. У цифры («1\u00a0200\u00a0000», «5\u00a0км») — как есть:
      * по ним Normalizer.glueThousands склеивает разряды. Длина не меняется — смещения подсветки те же. */
     private val wordSpaceRe = Regex("(?<![0-9])[\u00a0\u202f\u2000-\u200a](?![0-9])")
-    fun wordSpaces(t: String): String = if (t.none { it == '\u00a0' || it == '\u202f' || it in '\u2000'..'\u200a' }) t else wordSpaceRe.replace(t, " ")
+    fun wordSpaces(t: String): String = twinLetters(if (t.none { it == '\u00a0' || it == '\u202f' || it in '\u2000'..'\u200a' }) t else wordSpaceRe.replace(t, " "))
+
+    /** «ё» латинской буквой в русском слове («дожив\u00ebм») и «й», «ё», «ў», «ї» из двух знаков (тексты с Mac) — обычными буквами: чужую букву фильтр
+     * алфавита выкидывал, «доживм», а «сейчас» читалось «сеичас». Знак, ставший лишним, — мягкий перенос: длина та же, а его нормализатор уберёт. */
+    private val twinRe = Regex("(?<=[\u0400-\u04ff])[\u00eb\u00cb]|[\u00eb\u00cb](?=[\u0400-\u04ff])|[иИуУ]\u0306|[еЕіІ]\u0308")
+    fun twinLetters(t: String): String = if (t.none { it == '\u00eb' || it == '\u00cb' || it == '\u0306' || it == '\u0308' }) t
+        else twinRe.replace(t) { m -> when (m.value) { "\u00eb" -> "ё"; "\u00cb" -> "Ё"; else -> java.text.Normalizer.normalize(m.value, java.text.Normalizer.Form.NFC) + "\u00ad" } }
 
     /** Коды html в тексте читалки и в txt («M&amp;Ms», «&laquo;», «&#171;») — знаками, до деления на фразы. Только полный код,
      * с точкой с запятой. Чтецу экрана — как написано: код правят и вслух; SSML раскрывает свои коды сам. */

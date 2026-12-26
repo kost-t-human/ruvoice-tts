@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.DictCache
 import ru.kost.ruvoice.Dicts
+import ru.kost.ruvoice.Pipeline
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.player.ParaEdit
@@ -124,7 +125,7 @@ class Pronounce(val para: Para, val range: IntRange) {
         /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. Без буквы (одинокий перенос или ударение) - не слово. */
         val WORD = Regex("\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*(?:[-'\u2019]\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*)*")
         private val GAP = Regex(",?[\\s\\p{Z}]+")
-        internal fun clean(s: String) = s.filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
+        internal fun clean(s: String) = Pipeline.twinLetters(s).filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
         /** Слова текста [t], какими их ищет [at]. */
         fun words(t: String): Set<String> = WORD.findAll(t).mapTo(HashSet()) { clean(it.value).lowercase() }
 
@@ -134,10 +135,10 @@ class Pronounce(val para: Para, val range: IntRange) {
             val own = edits.filter { it.paraStart == para.start && it.fits(para.text) }; val whole = edits.filter { it.whole }
             if (whole.isEmpty()) return own
             val all = WORD.findAll(para.text).map { it.range }.toList(); val low = all.map { clean(para.text.substring(it)).lowercase() }; val out = own.toMutableList()
-            for ((e, key) in whole.map { it to it.word.split(GAP) }.sortedByDescending { it.second.size }) for (i in 0..all.size - key.size) {
+            for ((e, key) in whole.map { it to clean(it.word).split(GAP) }.sortedByDescending { it.second.size }) for (i in 0..all.size - key.size) {
                 if (low[i] != key[0] || (1 until key.size).any { !GAP.matches(para.text.substring(all[i + it - 1].last + 1, all[i + it].first)) }) continue
                 val p = Pronounce(para, all[i].first..all[i + key.size - 1].last)
-                if (p.word.equals(e.word, true) && out.none { it.from <= p.range.last && it.to > p.range.first }) out += p.edit(p.cased(e.replacement))
+                if (p.word.equals(clean(e.word), true) && out.none { it.from <= p.range.last && it.to > p.range.first }) out += p.edit(p.cased(e.replacement))
             }
             return out
         }
