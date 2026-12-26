@@ -15,7 +15,7 @@ object DictClean {
     }
 
     /** Ключ строки, каким его различает чтение, и что по ней читать. */
-    private fun entry(kind: Dicts.Kind, line: String): Pair<String, String>? =
+    internal fun entry(kind: Dicts.Kind, line: String): Pair<String, String>? =
         if (kind == Dicts.Kind.STRESS) DictLines.parseStress(line)?.let { (w, v) -> w.lowercase() to v.lowercase() }
         else Replacements.split(line)?.takeIf { !it.first.startsWith("~") }?.let { (k, v) -> Replacements.sameKey(k) to if (v.equals("{skip}", true)) "" else v }
 

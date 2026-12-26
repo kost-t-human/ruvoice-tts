@@ -203,6 +203,17 @@
     <string name="dict_import_better">此文件更适合“%1$s”标签页：那里可识别 %2$d 行。</string>
     <string name="dict_import_other">转到“%s”标签页</string>
     <string name="dict_import_add">添加</string>
+    <string name="dict_import_apart">作为单独的列表</string>
+    <string name="dict_import_into">添加到列表“%s”</string>
+    <string name="dict_merge_counts">新行，将添加：%1$d\n与您的相同，将跳过：%2$d\n读法与您的不同：%3$d</string>
+    <string name="dict_merge_bad">无法识别，将跳过：%d</string>
+    <string name="dict_merge_nothing">没有可添加的内容。</string>
+    <string name="dict_merge_mine">读法不同时保留我的</string>
+    <string name="dict_merge_file">读法不同时采用文件中的</string>
+    <string name="dict_merge_each">逐行决定</string>
+    <string name="dict_merge_each_title">勾选要从文件中采用的行</string>
+    <string name="dict_merge_row">您的：%1$s\n文件中：%2$s</string>
+    <string name="dict_merged">列表“%1$s”：已添加 %2$d 行，已替换 %3$d 行。</string>
     <string name="dict_exported">列表已导出</string>
     <string name="dict_regex_skipped">已跳过正则规则：%d 条，Demagog 不支持它们。要另存为单独的文件吗？</string>
     <string name="dict_regex_save">保存</string>

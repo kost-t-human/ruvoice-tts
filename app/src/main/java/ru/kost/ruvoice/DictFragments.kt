@@ -52,6 +52,7 @@ import java.util.concurrent.ConcurrentHashMap
 import ru.kost.ruvoice.reader.ChangesDialog
 import ru.kost.ruvoice.reader.RepeatsDialog
 import ru.kost.ruvoice.reader.keepButtons
+import ru.kost.ruvoice.reader.rowText
 import ru.kost.ruvoice.text.Replacements
 
 /** Имя списка для показа: встроенные (Dicts.MAIN, SYSTEM, REMOVED, NAMES) на диске по-русски, на экране — на языке интерфейса.
@@ -712,33 +713,90 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         val p = f.previews.getValue(to); val other = f.previews.values.first { it.kind != to }
         val text = StringBuilder(getString(R.string.dict_import_counts, tabName(to), p.good, p.off, p.bad))
         if (p.first.isNotEmpty()) text.append("\n\n").append(getString(R.string.dict_import_bad)).append(p.first.joinToString("") { (n, l) -> "\n$n: $l" }).append("\n\n").append(getString(R.string.dict_import_bad_stay))
-        val b = MaterialAlertDialogBuilder(requireContext()).setTitle(f.name)
-            .setPositiveButton(R.string.dict_import_add) { _, _ -> add(f, to) }.setNegativeButton(R.string.cancel, null)
+        val ctx = requireContext(); val own = prefs.dictFiles(to).map { Dicts.name(it) }.filterNot(Dicts::isSystem)
+        var into = 0
+        val b = MaterialAlertDialogBuilder(ctx).setTitle(f.name)
+            .setPositiveButton(R.string.dict_import_add) { _, _ -> if (into == 0) add(f, to) else compare(f, to, own[into - 1]) }.setNegativeButton(R.string.cancel, null)
         if (other.fits > p.fits) {
             text.append("\n\n").append(getString(R.string.dict_import_better, tabName(other.kind), other.fits))
             b.setNeutralButton(getString(R.string.dict_import_other, tabName(other.kind))) { _, _ -> ask(f, other.kind) }
         }
-        b.setMessage(text).show()
+        b.setView(ctx.choices(text, listOf(getString(R.string.dict_import_apart)) + own.map { getString(R.string.dict_import_into, ctx.dictLabel(it)) }) { into = it }).show()
     }
 
-    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. Строки разбираются в фоне: их бывает сто тысяч.
-     * Дольше мига - под неотменяемым окном: окно правки или удаления, открытое тем временем, осталось бы над другим списком. */
+    /** Работа [work] в фоне: строк бывает сто тысяч. Дольше мига - под неотменяемым окном: окно правки или удаления, открытое тем временем,
+     * осталось бы над другим списком. */
+    private fun <T> behind(work: () -> T, then: (Result<T>) -> Unit) {
+        var wait: AlertDialog? = null
+        val job = Later(Later.FIND, { main.post(it) }, work) { if (view != null) wait?.dismiss(); then(it) }
+        if (!job.now(DictSheet.SOON_LOAD)) wait = MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.dict_import_wait).setCancelable(false).show()
+    }
+
+    /** Сверить файл со своим списком [name] и спросить, чье чтение оставить там, где они расходятся. */
+    private fun compare(f: Incoming, to: Dicts.Kind, name: String) {
+        val root = requireContext().applicationContext.filesDir
+        if (to == kind && !persist()) return   // правка, которая еще пишется, должна попасть в сверку
+        behind({ Dicts.file(root, to, name).readText().let { it to DictImport.merge(it, f.text, to) } }) { got ->
+            val ctx = context ?: return@behind; if (view == null) return@behind
+            val (was, m) = got.getOrElse { snack(resources.errorText(it)); return@behind }
+            val text = StringBuilder(getString(R.string.dict_merge_counts, m.add.size, m.same, m.rivals.size))
+            if (m.bad > 0) text.append('\n').append(getString(R.string.dict_merge_bad, m.bad))
+            val b = MaterialAlertDialogBuilder(ctx).setTitle(getString(R.string.dict_import_into, ctx.dictLabel(name)))
+            if (m.add.isEmpty() && m.rivals.isEmpty()) { b.setMessage(text.append("\n\n").append(getString(R.string.dict_merge_nothing))).setPositiveButton(android.R.string.ok, null).show(); return@behind }
+            var way = 0
+            fun put(take: Set<Int>) = merged(to, name, was, m, take)
+            b.setView(ctx.choices(text, if (m.rivals.isEmpty()) emptyList() else listOf(R.string.dict_merge_mine, R.string.dict_merge_file, R.string.dict_merge_each).map(::getString)) { way = it })
+                .setPositiveButton(R.string.dict_import_add) { _, _ -> when (way) { 0 -> put(emptySet()); 1 -> put(m.rivals.indices.toSet()); else -> each(to, m, ::put) } }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
+    }
+
+    /** Расхождения списком: отмеченные читать, как в файле. */
+    private fun each(to: Dicts.Kind, m: DictMerge, put: (Set<Int>) -> Unit) {
+        val ctx = requireContext(); val on = BooleanArray(m.rivals.size)
+        fun said(l: String) = ctx.rowText(to, l.removePrefix(Dicts.OFF)).let { if (l.startsWith(Dicts.OFF)) getString(R.string.dict_off_suffix, it) else it }
+        MaterialAlertDialogBuilder(ctx).setTitle(R.string.dict_merge_each_title)
+            .setMultiChoiceItems(m.rivals.map { getString(R.string.dict_merge_row, said(it.mine), said(it.file)) }.toTypedArray(), on) { _, i, yes -> on[i] = yes }
+            .setPositiveButton(R.string.dict_import_add) { _, _ -> put(on.indices.filterTo(HashSet()) { on[it] }) }.setNegativeButton(R.string.cancel, null).show()
+    }
+
+    /** Записать список [name] вместе с файлом и открыть его. */
+    private fun merged(to: Dicts.Kind, name: String, was: String, m: DictMerge, take: Set<Int>) {
+        val root = requireContext().applicationContext.filesDir; val host = requireActivity()
+        if (m.add.isEmpty() && take.isEmpty()) return snack(getString(R.string.dict_merge_nothing))
+        behind({ m.text(was, take).also { if (!Dicts.swap(root, to, name, was, it)) throw UserError("список изменили", R.string.dict_changed) } }) { got ->
+            val now = got.getOrElse { if (view != null) { loadLines(); snack(resources.errorText(it)) }; return@behind }
+            prefs.setCurrent(to, name)
+            if (view == null) return@behind
+            if (to == kind) { loadLines(); warm() }
+            snack(requireView(), getString(R.string.dict_merged, host.dictLabel(name), m.add.size, take.size), 10_000) {
+                setTextMaxLines(5)
+                if (to == kind) setAnchorView(requireView().findViewById<View>(R.id.add))
+                setAction(R.string.undo) {
+                    val back = runCatching { Dicts.swap(root, to, name, now, was) }
+                    host.supportFragmentManager.fragments.filterIsInstance<DictListFragment>().firstOrNull { it.kind == to && it.view != null }?.run { loadLines(); warm(); back.fold({ if (!it) snack(getString(R.string.dict_changed)) }, { snack(resources.errorText(it)) }) }
+                }
+                patient()
+            }
+            if (to != kind) (host as SettingsActivity).openDicts(to)
+        }
+    }
+
+    /** Записать новым списком [to]: занятое имя получает " (2)", список становится текущим. */
     private fun add(f: Incoming, to: Dicts.Kind) {
-        val root = requireContext().applicationContext.filesDir; var wait: AlertDialog? = null
-        val job = Later(Later.FIND, { main.post(it) }, {
+        val root = requireContext().applicationContext.filesDir
+        behind({
             val body = DictImport.written(f.text, to)
             synchronized(Dicts.writing) { Dicts.freeName(root, to, f.name).also { Dicts.replace(Dicts.file(root, to, it), body) } }
         }) { written ->
-            if (view != null) wait?.dismiss()
             try {
                 val name = written.getOrThrow()
                 prefs.setCurrent(to, name)
-                if (view == null) return@Later   // со вкладки ушли: список записан и уже выбран
+                if (view == null) return@behind   // со вкладки ушли: список записан и уже выбран
                 if (to == kind) { loadLines(); warm(); snack(getString(R.string.dict_imported, name)) }
                 else { snack(requireView(), getString(R.string.dict_imported, name)); (activity as SettingsActivity).openDicts(to) }
             } catch (e: Throwable) { if (view != null) snack(resources.errorText(e)) }
         }
-        if (!job.now(DictSheet.SOON_LOAD)) wait = MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.dict_import_wait).setCancelable(false).show()
     }
 
     private fun attachSwipeToDelete() {

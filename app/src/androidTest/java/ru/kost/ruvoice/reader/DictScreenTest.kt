@@ -434,4 +434,22 @@ class DictScreenTest : BookScreen() {
         waitFor("вкладка замен") { page() is ru.kost.ruvoice.ReplaceFragment }
         assertEquals("старый замок = старый з+амок\n", Dicts.file(root, Dicts.Kind.REPLACE, open(Dicts.Kind.REPLACE)).readText()); assertEquals(2, lists(Dicts.Kind.STRESS).size)
     }
+
+    /** Чужое в свой список: свое чтение остается, по просьбе берется из файла, "Отменить" возвращает все. */
+    @Test fun importIntoOwnList() {
+        val own = Dicts.file(root, Dicts.Kind.STRESS, Dicts.MAIN); val was = "замок з+амок\nкот к+от\n"; own.writeText(was)
+        screen {
+            fun take(way: Int?) {
+                val f = File(root, "Чужой.dic").apply { writeText("замок зам+ок\nкот к+от\nдом д+ом\n") }; main { page()!!.importFrom(Uri.fromFile(f)) }
+                tapOn(withText(ctx.getString(R.string.dict_import_into, ctx.getString(R.string.dict_main))), isDialog()); tapOn(withText(R.string.dict_import_add), isDialog())
+                seen(withText(containsString(ctx.getString(R.string.dict_merge_counts, 1, 1, 1))), isDialog())
+                way?.let { tapOn(withText(it), isDialog()) }; tapOn(withText(R.string.dict_import_add), isDialog())
+            }
+            take(null); waitFor("свое осталось") { own.readText() == was + "дом д+ом\n" }
+            tapOn(withText(R.string.undo), RootMatchers.DEFAULT); waitFor("как было") { own.readText() == was }
+            take(R.string.dict_merge_each); tapOn(withText(containsString("зам")), isDialog()); tapOn(withText(R.string.dict_import_add), isDialog())
+            waitFor("взято из файла") { own.readText() == "замок зам+ок\nкот к+от\nдом д+ом\n" }
+            assertEquals("новых списков нет", listOf("${Dicts.MAIN}.txt"), lists(Dicts.Kind.STRESS))
+        }
+    }
 }

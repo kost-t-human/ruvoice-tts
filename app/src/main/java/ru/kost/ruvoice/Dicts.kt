@@ -180,6 +180,12 @@ object Dicts {
         replace(f, was); spare.delete()
         true
     }
+    /** Список [name] был [was] - станет [now]; тем же возвращают и обратно. false - он уже другой или его нет, ничего не тронуто. */
+    fun swap(root: File, kind: Kind, name: String, was: String, now: String): Boolean = synchronized(writing) {
+        val f = file(root, kind, name).takeIf { it.exists() && alike(it.readText(), was) } ?: return false
+        replace(f, now); true
+    }
+
     /** Через временный файл: не хватило места - прежний цел, а сразу после удачной записи его хватит и на обратную. [sync] раньше
      * переименования: выключился телефон - под именем списка мог бы оказаться пустой файл, а общая папка унесла бы пустоту дальше. */
     internal fun replace(f: File, text: String, sync: Boolean = true) {

@@ -63,4 +63,26 @@ class DictImportTest {
         check(100_000, 0, emptyList(), DictImport.preview(text, STRESS)); assertEquals(100_000, DictImport.preview(text, REPLACE).bad)
         assertTrue("${(System.nanoTime() - at) / 1_000_000} мс", System.nanoTime() - at < 5_000_000_000)
     }
+
+    /** Свои строки главнее: новое в конец, такое же мимо, расхождение - по просьбе и на место своей. */
+    @Test fun mergeKeepsMine() {
+        val mine = "# мои\nзамок зам+ок\nкот к+от\n#off мост м+ост\nзамок з+амок"
+        val file = "# чужие\r\nЗамок  з+амок\r\nкот ко+т\r\nмост м+ост\r\nдом д+ом\r\nдом до+м\r\n#off лес л+ес\r\nсл|ово\r\n"
+        val m = DictImport.merge(mine, file, Dicts.Kind.STRESS)
+        assertEquals("из двух в файле действует нижняя, выключенная остается выключенной", listOf("дом до+м", "#off лес л+ес"), m.add)
+        assertEquals("сверка с нижней своей", 1, m.same); assertEquals(1, m.bad)
+        assertEquals(listOf("кот к+от" to "кот ко+т", "#off мост м+ост" to "мост м+ост"), m.rivals.map { it.mine to it.file })
+        assertEquals("$mine\nдом до+м\n#off лес л+ес\n", m.text(mine, emptySet()))
+        val all = m.text(mine, setOf(0, 1))
+        assertEquals("# мои\nзамок зам+ок\nкот ко+т\nмост м+ост\nзамок з+амок\nдом до+м\n#off лес л+ес\n", all)
+        DictImport.merge(all, file, Dicts.Kind.STRESS).let { assertTrue("второй раз добавлять нечего", it.add.isEmpty() && it.rivals.isEmpty()) }
+        assertEquals("дом до+м\n", DictImport.merge("", "дом до+м", Dicts.Kind.STRESS).text("", emptySet()))
+    }
+
+    @Test fun mergeReplacements() {
+        val mine = "Стр. = страница\n~а+ = б\n#off ~в+ = г\nт.е. = {skip}\n"
+        val m = DictImport.merge(mine, "стр. = страница\n~а+ = б\n~а+ = в\n~в+ = г\n~( = д\nт.е. =\n\$Стр. = Станция\n~а+ = в\n", Dicts.Kind.REPLACE)
+        assertEquals("regex другой - в конец, та же или выключенная своя - нет", listOf("~а+ = в", "\$Стр. = Станция"), m.add)
+        assertTrue(m.rivals.isEmpty()); assertEquals(1, m.bad); assertEquals(5, m.same)
+    }
 }

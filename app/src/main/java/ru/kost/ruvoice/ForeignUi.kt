@@ -79,12 +79,7 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
         if (first == null) { refresh(); dialog.setMessage(R.string.fe_none).setPositiveButton(R.string.close, null).show(); return }
         var picked = first; var agreed = false
         // у окна со списком нет места сообщению: оно строкой над списком
-        val about = TextView(ctx).apply { setText(R.string.fe_confirm); val p = (24 * resources.displayMetrics.density).toInt(); setPadding(p, p / 3, p, 0) }
-        val list = android.widget.RadioGroup(ctx).apply { val p = (16 * resources.displayMetrics.density).toInt(); setPadding(p, p / 2, p, 0) }
-        for (e in all) list.addView(com.google.android.material.radiobutton.MaterialRadioButton(ctx).apply {
-            id = View.generateViewId(); text = e.label; minHeight = (48 * resources.displayMetrics.density).toInt(); setOnClickListener { picked = e }
-        }.also { if (e.pkg == first.pkg) it.isChecked = true }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        dialog.setView(NestedScrollView(ctx).apply { addView(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(about); addView(list) }) })
+        dialog.setView(ctx.choices(ctx.getText(R.string.fe_confirm), all.map { it.label }, all.indexOfFirst { it.pkg == first.pkg }) { picked = all[it] })
             .setPositiveButton(R.string.fe_enable) { _, _ -> agreed = true; choose(picked!!); prefs.fgOn = true; refresh() }
             .setNegativeButton(R.string.cancel, null)
             .setOnDismissListener { if (!agreed) refresh() }.show()
@@ -320,4 +315,17 @@ private fun settingsOf(ctx: Context, pkg: String): String? {
     x.use { while (it.next() != XmlPullParser.END_DOCUMENT) if (it.eventType == XmlPullParser.START_TAG)
         it.getAttributeValue("http://schemas.android.com/apk/res/android", "settingsActivity")?.let { n -> return if (n.startsWith(".")) pkg + n else n } }
     return null
+}
+
+/** Для окна: текст и под ним выбор одного из [labels]; [picked] - какой выбрали. */
+internal fun Context.choices(text: CharSequence, labels: List<String>, on: Int = 0, picked: (Int) -> Unit): View {
+    fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    val about = TextView(this).apply { this.text = text; setPadding(dp(24), dp(8), dp(24), 0) }
+    val list = android.widget.RadioGroup(this).apply { setPadding(dp(16), dp(8), dp(16), 0) }
+    labels.forEachIndexed { i, l ->
+        list.addView(com.google.android.material.radiobutton.MaterialRadioButton(this).apply {
+            id = View.generateViewId(); this.text = l; minHeight = dp(48); setOnClickListener { picked(i) }
+        }.also { if (i == on) it.isChecked = true }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+    return NestedScrollView(this).apply { addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(about); addView(list) }) }
 }

@@ -10,6 +10,21 @@ class DictPreview(val kind: Dicts.Kind, val good: Int, val off: Int, val bad: In
     val fits get() = good + off
 }
 
+/** Чужой словарь против своего списка: [add] - строки, которых в своем нет, [same] - сколько таких же, [rivals] - где свое чтение другое,
+ * [bad] - непонятные, в свой список они не идут. */
+class DictMerge(val add: List<String>, val same: Int, val rivals: List<Rival>, val bad: Int) {
+    /** Своя строка [mine] с номером [at] и строка файла [file] с тем же ключом. Свою могли и выключить. */
+    class Rival(val at: Int, val mine: String, val file: String)
+
+    /** Свой список [was] вместе с файлом; из [rivals] взято чтение файла у [take] (номера), его строка встает на место своей. */
+    fun text(was: String, take: Set<Int>): String {
+        val l = was.split('\n').toMutableList()
+        for (i in take) l[rivals[i].at] = rivals[i].file
+        val t = l.joinToString("\n")
+        return if (add.isEmpty()) t else t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + add.joinToString("") { it + "\n" }
+    }
+}
+
 /** Просмотр чужого словаря до записи, без Android. */
 object DictImport {
     /** Больше примеров непонятного не показать. */
@@ -40,6 +55,34 @@ object DictImport {
     /** Файл [text] строками списка [kind]. Непонятное ударение, по которому чтение заменило бы слово другим, записано выключенным. */
     fun written(text: String, kind: Dicts.Kind): String = Dicts.importText(text, kind).let { t ->
         if (kind == Dicts.Kind.REPLACE) t else t.lineSequence().joinToString("\n") { if (DictLines.parseStress(it) != null && !clear(it, kind)) Dicts.OFF + it else it }
+    }
+
+    /** Что даст файл [text], если добавить его в свой список [mine]. Действует нижняя из строк с одним ключом, включенная - раньше
+     * выключенной. Регулярные выражения не сравнить: лишними считаются только точные копии. */
+    fun merge(mine: String, text: String, kind: Dicts.Kind): DictMerge {
+        class Line(val at: Int, val text: String, val value: String, val on: Boolean)
+        val own = HashMap<String, Line>(); val whole = HashSet<String>()
+        fun HashMap<String, Line>.take(at: Int, l: String): Boolean {
+            val body = l.removePrefix(Dicts.OFF); val on = body.length == l.length
+            val (key, value) = DictClean.entry(kind, body) ?: return false
+            if (on || get(key)?.on != true) put(key, Line(at, l, value, on))
+            return true
+        }
+        mine.split('\n').forEachIndexed { i, raw -> val l = raw.trim(); if (!own.take(i, l)) whole += l.removePrefix(Dicts.OFF) }
+        val file = HashMap<String, Line>(); val add = java.util.TreeMap<Int, String>(); val rivals = ArrayList<DictMerge.Rival>(); var same = 0; var bad = 0
+        text.lineSequence().forEachIndexed { i, raw ->
+            val l = Dicts.importLine(raw, kind).trim()
+            if (l.isEmpty() || l.startsWith("#") && !l.startsWith("##") && !l.startsWith(Dicts.OFF)) return@forEachIndexed
+            val body = l.removePrefix(Dicts.OFF)
+            if (!clear(body, kind)) bad++ else if (!file.take(i, l)) { if (whole.add(body)) add[i] = l else same++ }
+        }
+        for ((key, f) in file.entries.sortedBy { it.value.at }) {
+            val m = own[key]
+            if (m == null) add[f.at] = f.text
+            else if (m.value == f.value && (m.on || !f.on)) same++
+            else if (f.on) rivals += DictMerge.Rival(m.at, m.text, f.text)
+        }
+        return DictMerge(add.values.toList(), same, rivals, bad)
     }
 
     /** Понимает ли строку [l] чтение: ее же разборщик, но и то, что он взял бы из нее не то ("злой дух = злой д+ух" в ударениях - "злой" как

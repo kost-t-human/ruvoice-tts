@@ -203,6 +203,17 @@
     <string name="dict_import_better">The file fits the “%1$s” tab better: %2$d lines are understood there.</string>
     <string name="dict_import_other">To the “%s” tab</string>
     <string name="dict_import_add">Add</string>
+    <string name="dict_import_apart">As a separate list</string>
+    <string name="dict_import_into">To the “%s” list</string>
+    <string name="dict_merge_counts">New lines, will be added: %1$d\nSame as yours, will be skipped: %2$d\nRead differently from yours: %3$d</string>
+    <string name="dict_merge_bad">Not understood, will be skipped: %d</string>
+    <string name="dict_merge_nothing">Nothing to add.</string>
+    <string name="dict_merge_mine">Where readings differ, keep mine</string>
+    <string name="dict_merge_file">Where readings differ, take the file’s</string>
+    <string name="dict_merge_each">Decide line by line</string>
+    <string name="dict_merge_each_title">Mark what to take from the file</string>
+    <string name="dict_merge_row">Yours: %1$s\nIn the file: %2$s</string>
+    <string name="dict_merged">List “%1$s”: lines added %2$d, replaced %3$d.</string>
     <string name="dict_exported">List exported</string>
     <string name="dict_regex_skipped">Regular expression rules skipped: %d, Demagog does not support them. Save them to a separate file?</string>
     <string name="dict_regex_save">Save</string>
