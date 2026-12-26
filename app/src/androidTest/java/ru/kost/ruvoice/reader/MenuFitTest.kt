@@ -165,7 +165,7 @@ class MenuFitTest : BookScreen() {
             check("дополнительно, запись", 7) { r.extras(a.findViewById(R.id.menu)) }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             // такой абзац в книге не один раз, поэтому есть и "Не читать такое"
-            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 6) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
+            for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 7) { r.pv.onLongPress!!(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
         }
     }
 
@@ -177,7 +177,7 @@ class MenuFitTest : BookScreen() {
             waitFor("номер") { main { number.text.isNotEmpty() } }; Thread.sleep(300)
             fun number(name: String) = main {
                 if (cut(number)) bad += "$look, $name: '${number.text}' обрезан"
-                number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != ' ') bad += "$look, $name: '${number.text}' разорван" }
+                number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != '\n') bad += "$look, $name: '${number.text}' разорван" }
             }
             main { r.onState(now.copy(playing = true, timerLeftMs = 20 * 60_000L, tempo = 1.25f)) }; Thread.sleep(400); number("с таймером")
             main { r.onState(now) }; Thread.sleep(400); number("шапка")
@@ -223,8 +223,8 @@ class MenuFitTest : BookScreen() {
                 main { r.onState(s) }; Thread.sleep(400)
                 main {
                     if (cut(number)) bad += "$look, $name: '${number.text}' обрезан"
-                    number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != ' ') bad += "$look, $name: '${number.text}' разорван" }
-                    val parts = number.text.split(" · ").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
+                    number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != '\n') bad += "$look, $name: '${number.text}' разорван" }
+                    val parts = number.text.split(" · ", "\n").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
                     if (number.contentDescription.split(", ").size != 4) bad += "$look, $name: чтецу '${number.contentDescription}'"
                     val head = r.findViewById<ViewGroup>(R.id.header); val min = 48 * r.resources.displayMetrics.density - 1
                     // рядом с таймером крупным шрифтом она уступает номеру страницы: закладка есть и в меню

@@ -125,18 +125,16 @@ object ReaderRules {
     }
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
-    /** Сколько из [parts] показать в шапке шириной [room]: больше двух, только если все они влезают в две строки обычным шрифтом,
-     * иначе первые две. [wide] - ширина текста; строка рвется только между частями, точка остается на прежней. */
-    fun headFits(parts: List<String>, room: Float, wide: (String) -> Float): Int {
-        if (parts.size <= 2) return parts.size
-        var lines = 1; var line = ""
-        for ((i, p) in parts.withIndex()) {
-            val s = if (i < parts.size - 1) "$p ·" else p
-            if (line.isNotEmpty() && wide("$line $s") > room) { lines++; line = "" }
-            line = if (line.isEmpty()) s else "$line $s"
-            if (lines > 2 || wide(line) > room) return 2
+    /** [parts] в шапке шириной [room]: в строку через точку, а тесно - в две, и рвется она только между частями, без точки на краю. Больше двух
+     * частей видно, только если все они так и влезают обычным шрифтом, иначе первые две. [wide] - ширина текста. */
+    fun headText(parts: List<String>, room: Float, wide: (String) -> Float): String {
+        val lines = arrayListOf<String>()
+        for (p in parts) {
+            val s = lines.lastOrNull()?.let { "$it · $p" }
+            if (s != null && wide(s) <= room) lines[lines.size - 1] = s else lines += p
         }
-        return parts.size
+        if (parts.size > 2 && (lines.size > 2 || lines.any { wide(it) > room })) return headText(parts.take(2), room, wide)
+        return lines.joinToString("\n")
     }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */

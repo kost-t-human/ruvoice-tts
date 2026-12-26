@@ -556,11 +556,11 @@ class ReaderActivity : AppCompatActivity() {
     private fun fitNumber() {
         val room = pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight
         val paint = TextPaint(pageNumber.paint).apply { textSize = numberSize }
-        val text = head.take(if (room <= 0) 2 else ReaderRules.headFits(head, room - 1f, paint::measureText)).joinToString(" · ")
+        val text = if (room <= 0) head.take(2).joinToString(" · ") else ReaderRules.headText(head, room - 1f, paint::measureText)
         if (pageNumber.text.toString() != text) pageNumber.text = text
         if (room <= 0) return
-        val parts = text.split(' '); var size = numberSize
-        while (size > numberSize / 2 && parts.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
+        val lines = text.lines(); var size = numberSize
+        while (size > numberSize / 2 && lines.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
         if (size != pageNumber.textSize) pageNumber.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
