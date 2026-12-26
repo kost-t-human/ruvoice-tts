@@ -1382,6 +1382,15 @@ class ReaderActivityTest : BookScreen() {
             press(R.id.quick); tapOn(withText(R.string.reader_search), isDialog())
             waitFor("поиск") { !main { a.hasWindowFocus() } }
         }
+        r.quick = BookAct.entries.toList()
+        reader {
+            press(R.id.quick); val grid = dv<android.view.ViewGroup>(R.id.quickGrid); ins.waitForIdleSync()
+            main { for (i in 0 until grid.childCount) (grid.getChildAt(i) as android.view.ViewGroup).let { g -> for (k in 0 until g.childCount) (g.getChildAt(k) as? TextView)?.run {
+                val l = layout; val lines = (0 until l.lineCount).map { text.substring(l.getLineStart(it), l.getLineEnd(it)) }
+                assertEquals("обрезано: $text, $lines", 0, (0 until l.lineCount).sumOf(l::getEllipsisCount)); assertTrue("разорвано: $lines", lines.dropLast(1).all { it.endsWith(' ') })
+                assertTrue("не влезло: $text", l.height + compoundPaddingTop + compoundPaddingBottom <= height)
+            } } }
+        }
     }
 
     /** Лист "Голос": высота и громкость пишутся туда, что сейчас действует, и строки названы. */

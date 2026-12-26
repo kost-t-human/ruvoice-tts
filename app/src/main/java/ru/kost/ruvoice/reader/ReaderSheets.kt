@@ -78,7 +78,7 @@ object ReaderSheets {
     fun quick(ctx: Context, acts: List<BookAct>, settings: () -> Unit, run: (BookAct) -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_quick); val grid = d.findViewById<LinearLayout>(R.id.quickGrid)!!
         d.findViewById<View>(R.id.quickSettings)!!.setOnClickListener { d.dismiss(); settings() }
-        val all = acts.map { a -> (d.layoutInflater.inflate(R.layout.item_quick, grid, false) as MaterialButton).apply { setText(a.label); setIconResource(a.icon); setOnClickListener { d.dismiss(); run(a) } } }
+        val all = acts.map { a -> (d.layoutInflater.inflate(R.layout.item_quick, grid, false) as TextView).apply { setText(a.label); setCompoundDrawablesRelativeWithIntrinsicBounds(0, a.icon, 0, 0); asButton(); setOnClickListener { d.dismiss(); run(a) } } }
         // в ряду столько, чтобы самое длинное слово подписи поместилось целиком
         val dp = ctx.resources.displayMetrics.density; val word = all.maxOfOrNull { b -> b.text.split(' ').maxOf(b.paint::measureText) } ?: 0f
         val n = ((minOf(ctx.resources.configuration.screenWidthDp, 640) - 16) / maxOf(80f, word / dp + 12)).toInt().coerceIn(1, 4)
