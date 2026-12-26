@@ -38,7 +38,7 @@ class WindowTest {
     @Test fun tempoInParts() {
         val pcm = ShortArray(48_000) { (8000 * sin(it * 0.02) * sin(it * 0.0003)).toInt().toShort() }
         for (rate in listOf(0.7f, 1f, 1.6f, 3f)) {
-            val whole = Tempo.stretch(pcm, 48_000, rate); val s = Tempo.Stream(48_000, rate); var out = ShortArray(0)
+            val whole = Tempo.Stream(48_000, rate).add(pcm, true); val s = Tempo.Stream(48_000, rate); var out = ShortArray(0)
             for ((a, b) in listOf(0 to 9000, 9000 to 9100, 9100 to 30_000, 30_000 to 48_000)) out += s.add(pcm.copyOfRange(a, b), b == 48_000)
             assertEquals("$rate", whole.size.toDouble(), out.size.toDouble(), 3.0)
             val n = minOf(whole.size, out.size) - 200; assertArrayEquals("$rate", whole.copyOf(n), out.copyOf(n))
