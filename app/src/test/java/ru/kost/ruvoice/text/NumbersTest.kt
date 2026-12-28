@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.text
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NumbersTest {
@@ -184,5 +185,16 @@ class NumbersTest {
         assertEquals("в пятнадцатом – шестнадцатом веках строили.", Normalizer.prepare("В 15–16 вв. строили.", allowed))
         assertEquals("начала девятнадцатого века", Normalizer.prepare("Начала 19 в.", allowed))
         assertEquals("крепость строили два века подряд.", Normalizer.prepare("Крепость строили 2 в. подряд.", allowed))
+    }
+
+    /** «До (после) Р. Х.» словами (просьба 28.12.2026); без предлога это инициалы. */
+    @Test fun eraWords() {
+        fun p(s: String) = Normalizer.prepare(s, ru.kost.ruvoice.TestData.data().sym.allowed)
+        for (s in listOf("Это было до Р. Х.", "Это было до Р.Х.", "В 988 году от Р. Х. крестили Русь.", "После Р. Х. прошло сто лет.", "Это было до Р.\u00a0Х.", "В 5 году до Р. Х. Август правил."))
+            assertTrue(p(s), "рождества христова" in p(s).lowercase())
+        assertTrue(p("В 300 году по Р. Х."), "рождестве христовом" in p("В 300 году по Р. Х.").lowercase())
+        for (s in listOf("Р. Х. Иванов приехал.", "Инженер Р. Х. Сабитов.", "Письмо от Р. Х. Сабитова.")) assertTrue(p(s), "рожд" !in p(s).lowercase())
+        for (s in listOf("В 5 веке до н.э.", "В 5 веке до н. э.", "В III в. до Н. Э.", "В 5 веке до н.\u00a0э.", "В 5 веке н.э. и позже."))
+            assertTrue(p(s), "нашей эры" in p(s).lowercase())
     }
 }

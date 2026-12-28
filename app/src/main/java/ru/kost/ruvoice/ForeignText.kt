@@ -13,11 +13,12 @@ object ForeignText {
         }
     }
 
-    /** [homo] - знак только в словах, для которых оно истинно; [latin] - латиницу оставить движку как написано; [hardE] - "э" вместо "е", где так читают. */
-    class Look(val sign: Sign = Sign.PLUS, val homo: ((String) -> Boolean)? = null, val latin: Boolean = false, val hardE: Boolean = false)
+    /** [homo] - знак только в словах, для которых оно истинно; [latin] - латиницу оставить движку как написано; [hardE] - "э" вместо "е", где так читают,
+     * [abbr] - сокращения читает сам движок. */
+    class Look(val sign: Sign = Sign.PLUS, val homo: ((String) -> Boolean)? = null, val latin: Boolean = false, val hardE: Boolean = false, val abbr: Boolean = false)
 
     /** Вид текста по настройкам. Омографы известны только русские. */
-    fun look(prefs: Prefs, lang: String, d: SileroData) = Look(prefs.fgSign, if (prefs.fgHomo && lang == "ru") BookAccent.homographs(d) else null, prefs.fgLatin, prefs.fgHardE)
+    fun look(prefs: Prefs, lang: String, d: SileroData) = Look(prefs.fgSign, if (prefs.fgHomo && lang == "ru") BookAccent.homographs(d) else null, prefs.fgLatin, prefs.fgHardE, prefs.fgAbbr)
     /** Правила подготовки для чужого движка: [rules] голоса RuVoice с поправками из его настроек. */
     fun rules(prefs: Prefs, rules: Rules) = rules.with("hard_e", prefs.fgHardE).let { if (prefs.fgAbbr) it.with("spell_cyr", false).with("spell_lat", false) else it }
 
@@ -58,8 +59,24 @@ object ForeignText {
         return bare(lead) + piece(t.substring(lead.length, t.length - tail.length), look, accent) + bare(tail)
     }
 
-    private fun piece(src: String, look: Look, accent: (String) -> String): String {
-        val said = accent(src)
+    /** Слово заглавными движок читает по буквам, как сокращение. Прочтение настоящего сокращения к этому времени уже другие слова ("эм вэ дэ"),
+     * и регистр книги ему не нужен; когда сокращения отданы движку ([Look.abbr]), строчными идут только три таких слова подряд и больше. */
+    private fun calm(src: String, look: Look): String {
+        val all = wordRe.findAll(src).filter { w -> w.value.any { it.isLetter() } }.toList(); val out = StringBuilder(src)
+        fun big(w: MatchResult) = w.value.none { it.isLowerCase() || it.isDigit() } && w.value.all { !it.isLetter() || it.lowercaseChar() in KNOWN }
+        var i = 0
+        while (i < all.size) {
+            var e = i; while (e < all.size && big(all[e])) e++
+            // одна буква - еще и просто начало фразы ("Я", "В"), и инициал
+            if (e - i >= (if (look.abbr) 3 else 1) && all.subList(i, e).any { w -> w.value.count { it.isLetter() } > 1 })
+                for (w in all.subList(i, e)) out.replace(w.range.first, w.range.last + 1, w.value.lowercase())
+            i = maxOf(e, i + 1)
+        }
+        return out.toString()
+    }
+
+    private fun piece(text: String, look: Look, accent: (String) -> String): String {
+        val said = accent(text); val src = calm(text, look)
         val toks = wordRe.findAll(said).map { it.value }.toList()
         val at = toks.indices.filter { Marks.key(toks[it]).isNotEmpty() }   // остальное - одни знаки, они идут как есть
         val words = wordRe.findAll(src).filter { Marks.key(it.value).isNotEmpty() }.toList()

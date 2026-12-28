@@ -1,6 +1,7 @@
 package ru.kost.ruvoice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import ru.kost.ruvoice.text.*
@@ -36,7 +37,7 @@ class ForeignTextTest {
         assertEquals("Он шёл п+о воду, з+а город.", one("Он шёл по воду, за город."))
         assertEquals("В т+ысяча д+евятьсот с+емнадцатом год+у б+ыло пять пр+оцентов.", one("В 1917 году было 5 %."))
         assertEquals("Н+омер пять и п+араграф семь.", one("№ 5 и §7."))
-        assertEquals("Сэ шэ а и Н+АТО.", one("США и НАТО."))
+        assertEquals("Сэ шэ а и н+ато.", one("США и НАТО."))
         assertEquals("Пот+ом в+ера.", one("Потомъ вѣра."))
         assertEquals("Ск+ажи-ка, д+ядя…", one("Скажи-ка, дядя..."))
         assertEquals("Всё +это – ложь ск+азал Пётр п+ервый.", one("«Всё это — ложь», — сказал Пётр I."))
@@ -49,6 +50,18 @@ class ForeignTextTest {
         assertEquals("В шк+оле с+адике, и +или.", one("В школе/садике, и/или."))
         assertEquals("В эсэсэс+эр.", one("В СССР."))
         assertEquals("По п+оводу", one("По по\u00ADводу"))
+    }
+
+    /** Слово заглавными движок принимает за сокращение и читает по буквам (жалоба на MyTTS, 28.12.2026). */
+    @Test fun capsAsWords() {
+        assertEquals("Он вош+ел в дом.", one("ОН ВОШЕЛ В ДОМ.").replace("в+ошел", "вош+ел"))
+        assertEquals("Это был он, а не я.", one("Это был ОН, а не я.", ForeignText.Look(ForeignText.Sign.NONE)))
+        assertEquals("Мама и я.", one("МАМА И Я.", ForeignText.Look(ForeignText.Sign.NONE)))
+        assertEquals(one("Я работал в МВД в XIV веке."), one("Я работал в МВД в XIV веке.").also { assertTrue(it, "М" !in it) })
+        // сокращения читает сам движок: строчными только то, что точно не сокращение, - от трех слов заглавными подряд
+        val own = ForeignText.Look(ForeignText.Sign.NONE, abbr = true); val off = rules.with("spell_cyr", false).with("spell_lat", false)
+        assertEquals("МВД РФ сообщило.", all("МВД РФ сообщило.", own, off).joinToString(" "))
+        assertEquals("Кто это сделал?", all("КТО ЭТО СДЕЛАЛ?", own, off).joinToString(" "))
     }
 
     @Test fun signs() {
