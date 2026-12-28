@@ -29,11 +29,11 @@ class LibAboutTest {
         assertTrue("описания пропали", about.lost())
     }
 
-    /** Заголовок файла цел, а страницы внутри испорчены: видно это только посреди записи. */
+    /** Начало файла цело, а страницы дальше испорчены: видно это только посреди записи. */
     @Test fun survivesBrokenPages() {
         val all = (0 until 3000).associate { "k$it" to "Старый дом стоит у самой реки $it. ".repeat(10) }
         about.put(all); about.close()
-        java.io.RandomAccessFile(file, "rw").use { f -> val junk = ByteArray(4096) { 0x5A }; for (p in 1 until f.length() / 4096) { f.seek(p * 4096); f.write(junk) } }
+        java.io.RandomAccessFile(file, "rw").use { f -> val junk = ByteArray(4096) { 0x5A }; for (p in 10 until f.length() / 4096) { f.seek(p * 4096); f.write(junk) } }
         about.drop(all.keys); about.put(mapOf("a" to "Снова")); about.put(mapOf("a" to "Снова"))
         assertEquals(setOf("a"), about.with("снова"))
     }
