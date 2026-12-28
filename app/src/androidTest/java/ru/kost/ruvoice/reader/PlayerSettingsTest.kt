@@ -720,6 +720,7 @@ class PlayerSettingsTest : BookScreen() {
         fun timer() = main { a.findViewById<TextView>(R.id.timer).text.toString() }
         r.head = listOf(HeadPart.PERCENT)
         for ((on, text) in listOf(true to "25:00", false to str(R.string.reader_timer_min, "25"))) { p.timerSeconds = on; bars(0) { waitFor(text) { timer() == text } } }
+        p.panelTimer = true; bars(0) { assertNull("таймер под кнопками чтения", main { a.findViewById<TextView>(R.id.timer) }) }; p.panelTimer = false
         // тесно: подпись уступает номеру страницы, как в книге
         r.head = HeadPart.entries; r.headSize = 24; r.headButtons = BookAct.entries; bars(0) { waitFor("коротко") { timer() == "25" } }
     }

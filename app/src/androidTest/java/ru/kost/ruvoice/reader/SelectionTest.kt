@@ -115,6 +115,13 @@ class SelectionTest : BookScreen() {
         main { a.contents() }; seen(withText("День 4"), isDialog()); tapOn(withText(R.string.reader_heads_file), isDialog()); waitFor("как в файле") { chapters()?.size == 1 && now.uri != null }; assertEquals(at, now.offset)
     }
 
+    /** Книгу читают глазами, голос в начале: после разбивки на экране та же страница. */
+    @Test fun splitKeepsPageOfEyes() = reader(listOf((1..5).flatMap { listOf("День $it") + paras(5, seed = it) })) {
+        val at = of("День 4").first; while (main { at !in pv.page!!.let { it.startOffset until it.endOffset } }) { main { pv.onZone!!(Zone.NEXT) }; ins.waitForIdleSync() }
+        main { pv.onLongPress!!(at + 1, pv.width / 2f, pv.height / 3f) }; chosen(a, R.string.reader_head); tapOn(withText(R.string.reader_heads_split), isDialog())
+        waitFor("пять глав") { PlayerService.doc?.toc?.size == 5 && now.uri != null }; waitFor("та же страница") { main { a.kept.doc === PlayerService.doc && pv.page?.let { at in it.startOffset until it.endOffset } == true } }; assertEquals(0, now.offset)
+    }
+
     /** Похожих нет - сказано, и книга та же; у длинного абзаца и у нескольких абзацев такого пункта нет. */
     @Test fun lonelyHeading() = reader(listOf(listOf("Утро в деревне") + paras(6))) {
         val was = doc; hold("Утро"); chosen(a, R.string.reader_head); seen(withText(R.string.reader_heads_none), isDialog()); tapOn(withText(R.string.close), isDialog())
