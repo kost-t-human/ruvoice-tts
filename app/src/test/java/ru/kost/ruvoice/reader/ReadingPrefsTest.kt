@@ -234,6 +234,7 @@ class ReadingPrefsTest {
         val p = prefs(); assertEquals(usual, p.headButtons); p.headButtons = listOf(BookAct.FIND, BookAct.VOICE); assertEquals(listOf(BookAct.FIND, BookAct.VOICE), p.headButtons)
         p.headButtons = emptyList(); assertEquals(emptyList<BookAct>(), p.headButtons)
         val old = prefs(mapOf("head" to "PAGE,MARK")); assertEquals(usual.dropLast(1) + BookAct.MARK + BookAct.CONTENTS, old.headButtons); old.headButtons = usual; assertEquals(usual, old.headButtons)
+        assertTrue(p.headImage); p.headImage = false; assertFalse(p.headImage); assertEquals(false, ru.kost.ruvoice.player.BooksFile.READING["headImage"]!!(false))
         assertEquals("выбранное прежде остается", listOf(BookAct.VOICE, BookAct.DICT), prefs(mapOf("headButtons" to "VOICE,DICT")).headButtons)
         assertEquals(listOf(BookAct.TIMER), prefs(mapOf("headButtons" to "TELEPORT,TIMER,TIMER")).headButtons)
         assertFalse(BookAct.QUICK in prefs(mapOf("quick" to "QUICK,FIND")).quick)

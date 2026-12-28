@@ -123,6 +123,9 @@ fun View.clearActions() {
     (getTag(R.id.a11y_actions) as? MutableList<Int>)?.let { ids -> for (id in ids) ViewCompat.removeAccessibilityAction(this, id); ids.clear() }
 }
 
+/** Подсказка по долгому нажатию и под мышью. Кнопкам, у которых есть свое долгое нажатие, не давать: до Android 8 она его заменит. */
+fun View.tip(label: CharSequence? = contentDescription) = androidx.appcompat.widget.TooltipCompat.setTooltipText(this, label)
+
 /** Подпись к двойному тапу: «Дважды нажмите, чтобы изменить» вместо безликого «активировать»; null — снять (строка
  * списка переиспользуется, и подпись прошлой привязки осталась бы). */
 fun View.clickLabel(label: CharSequence?) =

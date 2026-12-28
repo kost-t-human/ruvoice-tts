@@ -965,6 +965,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         for (h in HeadPart.entries - HeadPart.MARK) part(h.label, h, r::head, HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!) { r.head = it }
         if (!page.dry) into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_head_hint) })
         acts(R.string.ps_buttons, "headButtons", BookAct.entries, r::headButtons) { r.headButtons = it }
+        toggle(R.string.ps_head_image, R.string.ps_head_image_hint, r::headImage) { r.headImage = it }
     }
 
     private fun footRows() {
@@ -1416,15 +1417,16 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val box = frame ?: return; val t = look.colors(systemNight()); val head = barHead!!; val foot = barFoot!!
         box.setBackgroundColor(t.bg)
         fun left(s: Int, min: Int) = getString(s, (this as Context).hours(min))
-        val percent = getString(R.string.books_percent, 49); val page = "855 / 1712"; val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
+        val percent = getString(R.string.books_percent, 68); val page = "≈1855 / 2712"; val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
         head.style(ColorStateList.valueOf(t.text))
         head[BookAct.VOICE].text = "×${number(player.tempo)}"
+        head.image(true)
         head.show(look.head.mapNotNull { when (it) { HeadPart.PERCENT -> percent; HeadPart.PAGE -> page; HeadPart.CHAPTER -> chapter; HeadPart.BOOK -> book; HeadPart.MARK -> null } }.map { it.replace(' ', '\u00a0') })
         foot.style(t.text)
         val f = look.foot; fun on(p: FootPart, s: String) = if (p in f) s else null
         foot.show(listOfNotNull(on(FootPart.TIME, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())), on(FootPart.BATTERY, getString(R.string.books_percent, 83))).joinToString("  "),
             listOfNotNull(on(FootPart.TITLE, getString(R.string.foot_title)), on(FootPart.NAME, getString(R.string.foot_name))).joinToString(" · "),
-            listOfNotNull(on(FootPart.PERCENT, percent), on(FootPart.PAGE, page), on(FootPart.CHAPTER, chapter), on(FootPart.BOOK, book)), 0.49f)
+            listOfNotNull(on(FootPart.PERCENT, percent), on(FootPart.PAGE, page), on(FootPart.CHAPTER, chapter), on(FootPart.BOOK, book)), 0.68f)
         val bar = if (tabs[tab].name == R.string.ps_tab_head) head.number.parent as View else foot.takeIf { look.footPlace != FootPlace.OFF }
         val want = if (bar == null) listOf(pv) else if (if (bar === foot) look.footPlace == FootPlace.TOP else look.headerPlace == HeaderPlace.TOP) listOf(bar, pv) else listOf(pv, bar)
         if (box.children.toList() == want) return

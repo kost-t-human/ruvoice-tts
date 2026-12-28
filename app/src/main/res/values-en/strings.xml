@@ -1903,7 +1903,7 @@
     <string name="ps_marking_strong">Strong, with a frame</string>
     <string name="ps_marking_line">A line under the text</string>
     <string name="ps_head">In the book header</string>
-    <string name="ps_head_hint">More than two labels are shown only if they fit. A screen reader says everything selected. On a narrow screen with large text the bookmark button gives way to the number; it is always in the book menu.</string>
+    <string name="ps_head_hint">More than two labels take two lines and smaller text; what still does not fit is hidden. A screen reader says everything selected. On a narrow screen with large text the bookmark button gives way to the number; it is always in the book menu.</string>
     <string name="ps_head_percent">Percent</string>
     <string name="ps_head_page">Page number</string>
     <string name="ps_head_chapter">Time left in the chapter</string>
@@ -2379,6 +2379,9 @@
     <string name="act_voice">Tempo and voice</string>
     <string name="act_timer">Sleep timer</string>
     <string name="act_engine">Engine settings</string>
+    <string name="ps_head_image">Picture on the page</string>
+    <string name="ps_head_image_hint">The icon appears when there is a picture on the page. Without it a tap opens the picture, and with a screen reader a line in the book menu does</string>
+    <string name="reader_picture">Open the picture</string>
     <string name="act_dict">Dictionaries</string>
     <string name="quick_title">Quick menu</string>
     <string name="voice_all">All voice settings</string>

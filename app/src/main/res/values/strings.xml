@@ -1976,7 +1976,7 @@
     <string name="ps_marking_strong">Сильная, с рамкой</string>
     <string name="ps_marking_line">Чертой под строкой</string>
     <string name="ps_head">В шапке книги</string>
-    <string name="ps_head_hint">Больше двух подписей видно, только если они помещаются. Экранный чтец говорит всё выбранное. На узком экране с крупным шрифтом кнопка закладки уступает место номеру, в меню книги она есть всегда.</string>
+    <string name="ps_head_hint">Больше двух подписей идут в две строки и мельче, а что не вошло и так, скрыто. Экранный чтец говорит всё выбранное. На узком экране с крупным шрифтом кнопка закладки уступает место номеру, в меню книги она есть всегда.</string>
     <string name="ps_head_percent">Процент</string>
     <string name="ps_head_page">Номер страницы</string>
     <string name="ps_head_chapter">Время до конца главы</string>
@@ -2471,6 +2471,9 @@
     <string name="act_voice">Темп и голос</string>
     <string name="act_timer">Таймер сна</string>
     <string name="act_engine">Настройки движка</string>
+    <string name="ps_head_image">Картинка на странице</string>
+    <string name="ps_head_image_hint">Значок появляется, когда на странице есть картинка. Без него картинку открывает касание, а с экранным чтецом строка в меню книги</string>
+    <string name="reader_picture">Открыть картинку</string>
     <string name="act_dict">Словари</string>
     <string name="quick_title">Быстрое меню</string>
     <string name="voice_all">Все настройки голоса</string>

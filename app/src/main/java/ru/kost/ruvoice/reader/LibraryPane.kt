@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.asHeading
 import ru.kost.ruvoice.clearActions
@@ -280,7 +281,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.row.setOnLongClickListener(if (b == null) null else View.OnLongClickListener { menu(h.more, r); true }); h.row.isLongClickable = b != null
             h.more.visibility = if (b == null) View.GONE else View.VISIBLE
             h.remeasure()
-            h.more.contentDescription = a.getString(R.string.books_more, r.title)
+            h.more.contentDescription = a.getString(R.string.books_more, r.title); h.more.tip()
             h.more.setOnClickListener { menu(h.more, r) }
         }
     }

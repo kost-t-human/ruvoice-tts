@@ -320,6 +320,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var headSize: Int get() = getI("headSize", 12, 26); set(v) = putI("headSize", v.coerceIn(12, 26))
     var headBold: Boolean get() = getB("headBold"); set(v) = putB("headBold", v)
     var headOwn: Boolean get() = getB("headOwn"); set(v) = putB("headOwn", v)
+    /** Значок картинки, когда она на странице. */
+    var headImage: Boolean get() = getB("headImage"); set(v) = putB("headImage", v)
     /** Кнопки шапки по порядку. Раньше выбирали только закладку, среди подписей. */
     var headButtons: List<BookAct>
         get() = sp.getString("headButtons", null)?.let(BookAct::parse) ?: BookAct.parse(BooksFile.READING_DEFAULTS.getValue("headButtons") as String).let { if (HeadPart.MARK in head) it.toMutableList().apply { add(size - 1, BookAct.MARK) } else it }

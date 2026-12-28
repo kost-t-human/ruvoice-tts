@@ -81,6 +81,7 @@ import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.App
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
@@ -571,6 +572,8 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.clickLabel(getString(R.string.reader_go))
         for (a in BookAct.entries) heading[a].setOnClickListener { act(a) }
         timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
+        for (a in BookAct.entries) if (a != BookAct.TIMER) heading[a].tip(getString(a.label))
+        for (b in listOf(findViewById(R.id.menu), pillClose, noteClose)) b.tip()
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
         pillClose.setOnClickListener { dropBack(); pill() }
@@ -849,7 +852,7 @@ class ReaderActivity : AppCompatActivity() {
     /** Чтец слышит, что будет: пауза, чтение с видимой страницы или с места голоса. */
     private fun playLabel() {
         val s = getString(if (on()) R.string.player_pause else if (playsPage()) R.string.reader_from_page else R.string.player_play)
-        if (play.contentDescription?.toString() != s) play.contentDescription = s
+        if (play.contentDescription?.toString() != s) { play.contentDescription = s; play.tip() }
     }
 
     /** Кнопки, шапка и плашка о сбое по [now] и состоянию контроллера. */
@@ -880,8 +883,8 @@ class ReaderActivity : AppCompatActivity() {
             pageNumber.tag = back; pageNumber.clearActions()
             if (back != null) pageNumber.action(back) { goBack() }
         }
-        picture.visibility = if (s.image?.key.isNullOrEmpty()) View.GONE else View.VISIBLE
-        picture.contentDescription = s.image?.spokenAlt()?.let { if (it.isEmpty()) getString(R.string.book_illustration) else getString(R.string.reader_image_alt, it) }
+        heading.image(!s.image?.key.isNullOrEmpty())
+        picture.contentDescription = s.image?.spokenAlt()?.let { if (it.isEmpty()) getString(R.string.book_illustration) else getString(R.string.reader_image_alt, it) }; picture.tip()
 
         // книга открывается или не открылась; ту, что на экране, не прячем, даже если плеер ее закрыл
         val error = c?.playerError
@@ -1540,6 +1543,7 @@ class ReaderActivity : AppCompatActivity() {
             // фраза та, что звучит при выборе пункта, а не когда открыли меню: чтецом до него идут долго
             item(R.string.reader_phrase) { val s = now; textWindow(R.string.reader_phrase, s.sentence ?: s.offset..s.offset, s.sentence?.first ?: s.offset, repeat = true) }
             pv.examined?.let { at -> item(R.string.reader_paragraph) { ReaderRules.para(doc, at).let { textWindow(R.string.reader_paragraph, it.start..it.start + it.text.length, at) } } }
+            if (!picture.isVisible) now.image?.takeIf { !it.key.isNullOrEmpty() }?.let { item(R.string.reader_picture) { showPicture(it) } }
             item(R.string.reader_search) { act(BookAct.FIND) }
             if (hasTerms()) item(R.string.reader_glossary) { glossary() }
             // сноски вслух не читают, а метка мелкая; пока шли по меню, голос мог пройти следующую

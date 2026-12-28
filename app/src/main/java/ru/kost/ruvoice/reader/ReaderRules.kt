@@ -125,16 +125,22 @@ object ReaderRules {
     }
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
-    /** [parts] в шапке шириной [room]: в строку через точку, а тесно - в две, и рвется она только между частями, без точки на краю. Больше двух
-     * частей видно, только если все они так и влезают обычным шрифтом, иначе первые две. [wide] - ширина текста. */
-    fun headText(parts: List<String>, room: Float, wide: (String) -> Float): String {
-        val lines = arrayListOf<String>()
-        for (p in parts) {
-            val s = lines.lastOrNull()?.let { "$it · $p" }
-            if (s != null && wide(s) <= room) lines[lines.size - 1] = s else lines += p
+    /** Подписи [parts] в шапке шириной [room] и размер шрифта: в строку через точку, а тесно - в две, рвется строка только между частями и без точки на
+     * краю. Не вошли и так - мельче, до двух третей [size], а потом без последних. Первые две видны всегда и мельчают до половины. [wide] - ширина
+     * текста этим размером. */
+    fun headFit(parts: List<String>, room: Float, size: Float, wide: (String, Float) -> Float): Pair<String, Float> {
+        for (n in parts.size downTo 1) {
+            val least = if (n > 2) size * 2 / 3 else size / 2
+            for (s in generateSequence(size) { it - 1 }.takeWhile { it > least } + least) {
+                val lines = arrayListOf<String>()
+                for (p in parts.take(n)) {
+                    val more = lines.lastOrNull()?.let { "$it · $p" }
+                    if (more != null && wide(more, s) <= room) lines[lines.size - 1] = more else lines += p
+                }
+                if (lines.size <= 2 && lines.all { wide(it, s) <= room } || n <= 2 && s == least) return lines.joinToString("\n") to s
+            }
         }
-        if (parts.size > 2 && (lines.size > 2 || lines.any { wide(it) > room })) return headText(parts.take(2), room, wide)
-        return lines.joinToString("\n")
+        return "" to size
     }
 
     /** Остаток таймера в минутах, последняя неполная минута - 1. */

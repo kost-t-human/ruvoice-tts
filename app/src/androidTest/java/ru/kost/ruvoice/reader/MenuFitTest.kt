@@ -236,6 +236,24 @@ class MenuFitTest : BookScreen() {
         }
     }
 
+    /** Все кнопки, и на странице картинка: меню не уезжает за край ни с подписями, ни без них. */
+    @Test fun headerWithPicture() {
+        val p = ReadingPrefs(ctx); p.headButtons = BookAct.entries.toList()
+        val uri = file("i.fb2", fb2("Смотритель", listOf(paras(30))))
+        for (parts in listOf(HeadPart.entries.toList(), emptyList())) {
+            p.head = parts
+            everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
+                val r = a as ReaderActivity; Thread.sleep(400)
+                main { r.onState(now.copy(playing = true, timerLeftMs = 20 * 60_000L, tempo = 1.25f, image = ru.kost.ruvoice.book.ImageRef("p.png", "Карта"))) }; Thread.sleep(400)
+                main {
+                    val head = r.findViewById<ViewGroup>(R.id.header); val menu = head.findViewById<View>(R.id.menu)
+                    if (!r.findViewById<View>(R.id.picture).isShown) bad += "$look: картинки нет"
+                    if (menu.right > head.width || menu.width < 48 * r.resources.displayMetrics.density - 1) bad += "$look, подписей ${parts.size}: меню ${menu.left}..${menu.right} из ${head.width}"
+                }
+            }
+        }
+    }
+
     /** Лист темпа: подписи кнопок целиком, до последней можно дойти. */
     @Test fun tempoSheet() {
         val uri = file("t.fb2", fb2("Смотритель", listOf(paras(12))))

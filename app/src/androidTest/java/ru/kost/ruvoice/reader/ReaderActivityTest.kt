@@ -1370,6 +1370,24 @@ class ReaderActivityTest : BookScreen() {
         reader { assertNull(foot()) }
     }
 
+    /** Подсказка по долгому нажатию есть у каждой кнопки значком, у которой нет своего долгого. Картинку показывает выключатель, и все, кроме номера и
+     * меню, из шапки можно убрать. */
+    @Test fun tipsAndSwitches() {
+        val r = ReadingPrefs(ctx); r.headButtons = BookAct.entries.toList()
+        reader {
+            waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
+            val own = listOf(R.id.timer, R.id.back, R.id.forward)
+            fun icons(g: android.view.ViewGroup): List<View> = (0 until g.childCount).map(g::getChildAt).flatMap { if (it is android.view.ViewGroup) icons(it) else listOf(it) }
+            fun check() = main { for (b in icons(v(R.id.header)) + icons(v(R.id.panel))) if (b is com.google.android.material.button.MaterialButton && b.icon != null || b.id == R.id.tempo)
+                assertEquals(ctx.resources.getResourceEntryName(b.id), if (b.id in own) null else if (b.id == R.id.tempo) str(R.string.act_voice) else b.contentDescription.toString(), b.tooltipText?.toString()) }
+            if (android.os.Build.VERSION.SDK_INT >= 26) check()
+            main { v<View>(R.id.play).performClick() }; waitFor("читает") { now.playing }; ins.waitForIdleSync(); if (android.os.Build.VERSION.SDK_INT >= 26) check()
+            assertEquals((BookAct.entries.map { it.id } + R.id.picture + R.id.pageNumber + R.id.menu).toSet(), main { (0 until v<android.view.ViewGroup>(R.id.header).childCount).map { v<android.view.ViewGroup>(R.id.header).getChildAt(it).id }.toSet() })
+            val pic = now.copy(image = ru.kost.ruvoice.book.ImageRef("p.png", "Карта"))
+            main { a.onState(pic) }; assertTrue(shown(R.id.picture)); r.headImage = false; main { a.onState(pic) }; assertFalse(shown(R.id.picture))
+        }
+    }
+
     /** Кнопки шапки: выбранные и по порядку; быстрое меню открывается кнопкой, значок закрывает его и делает свое. */
     @Test fun quickMenu() {
         val r = ReadingPrefs(ctx); r.headButtons = listOf(BookAct.QUICK, BookAct.CONTENTS, BookAct.VOICE); r.quick = listOf(BookAct.FIND, BookAct.FULL)

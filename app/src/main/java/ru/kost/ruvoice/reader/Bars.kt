@@ -58,8 +58,9 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
     val number: TextView = row.findViewById(R.id.pageNumber)
     private val tempo: TextView = row.findViewById(R.id.tempo)
     private val timer: TextView = row.findViewById(R.id.timer)
+    val picture: View = row.findViewById(R.id.picture)
     private val buttons = BookAct.entries.associateWith { row.findViewById<MaterialButton>(it.id) }
-    /** Части номера словами; видны не всегда все ([ReaderRules.headText]). */
+    /** Части номера словами; видны не всегда все ([ReaderRules.headFit]). */
     var parts = emptyList<String>(); private set
     private var size = 0f
     private var chosen = emptyList<BookAct>()
@@ -90,29 +91,29 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
 
     fun show(all: List<String>) { parts = all; fit() }
 
+    /** [on] - картинка на странице есть. Значок теснит кнопки: им считать место заново. */
+    fun image(on: Boolean) { val see = on && prefs.headImage; if (picture.isVisible != see) { picture.isVisible = see; fit() } }
+
     /** После новой ширины: сначала кнопки, потом номер. */
     fun fit() { fitButtons(); fitNumber() }
 
     /** Кнопкам, кроме главных, место есть, пока части номера остаются не мельче двух третей; все, что за ними, есть и в меню. */
     private fun fitButtons() {
         val extra = chosen.filter { it !in MAIN }.map(::get)
-        if (extra.isEmpty() || parts.isEmpty() || row.width == 0) return
+        if (extra.isEmpty() || row.width == 0) return
         // текст таймера уступит сам, до двух цифр
         val spare = if (timer.parent === row && timer.isVisible) timer.paint.run { measureText(timer.text.toString()) - measureText("00") }.coerceAtLeast(0f) else 0f
-        var left = row.width - row.children.filter { it.isVisible && it !== number && it !in extra }.sumOf { it.width } + spare - number.paddingLeft - number.paddingRight
-        val need = TextPaint(number.paint).apply { textSize = size * 2 / 3 }.let { p -> parts.take(2).maxOf(p::measureText) }
+        var left = row.width - row.children.filter { it.isVisible && it !== number && it !in extra }.sumOf { if (it.width > 0) it.width else it.minimumWidth } + spare - number.paddingLeft - number.paddingRight
+        val need = TextPaint(number.paint).apply { textSize = size * 2 / 3 }.let { p -> parts.take(2).maxOfOrNull(p::measureText) ?: 0f }
         for (b in extra) { left -= b.minimumWidth; b.isVisible = left >= need }
     }
 
     /** Части номера - в две строки, а если и так тесно, мельче: номер посередине не рвется. */
     private fun fitNumber() {
-        val room = number.width - number.paddingLeft - number.paddingRight
-        val paint = TextPaint(number.paint).apply { textSize = size }
-        val text = if (room <= 0) parts.take(2).joinToString(" · ") else ReaderRules.headText(parts, room - 1f, paint::measureText)
+        val room = number.width - number.paddingLeft - number.paddingRight - 1f
+        val paint = TextPaint(number.paint)
+        val (text, size) = if (room <= 0) parts.take(2).joinToString(" · ") to size else ReaderRules.headFit(parts, room, size) { s, px -> paint.textSize = px; paint.measureText(s) }
         if (number.text.toString() != text) number.text = text
-        if (room <= 0) return
-        val lines = text.lines(); var size = size
-        while (size > this.size / 2 && lines.any { paint.textSize = size; paint.measureText(it) > room - 1 }) size--
         if (size != number.textSize) number.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 

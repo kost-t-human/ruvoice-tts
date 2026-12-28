@@ -292,14 +292,18 @@ class ReaderRulesTest {
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
 
-    /** Ширина - по знаку на букву: больше двух частей видно, только когда все они в двух строках. */
-    @Test fun headerFitsOrFirstTwo() {
-        fun text(room: Int, vararg p: String) = ReaderRules.headText(p.toList(), room.toFloat()) { it.length.toFloat() }
+    /** Подписи шапки - в две строки: сначала мельче, и только потом без последних. */
+    @Test fun headerFits() {
+        // знак шириной с размер шрифта: при размере 10 в строку шириной 200 входит 20 знаков
+        fun fit(room: Int, vararg p: String) = ReaderRules.headFit(p.toList(), room * 10f, 10f) { s, size -> s.length * size }
+        fun text(room: Int, vararg p: String) = fit(room, *p).first
         val all = arrayOf("43 %", "526 / 1222", "гл. 12 мин", "кн. 5 ч")   // 4, 10, 10, 7
-        assertEquals("в одну строку", "43 % · 526 / 1222 · гл. 12 мин · кн. 5 ч", text(40, *all))
-        assertEquals("17 и 20", "43 % · 526 / 1222\nгл. 12 мин · кн. 5 ч", text(20, *all)); assertEquals("вторая строка длиннее", "43 % · 526 / 1222", text(19, *all))
-        assertEquals("43 % · 526 / 1222\nгл. 12 мин", text(17, *all.take(3).toTypedArray())); assertEquals("трех строк нет", "43 %\n526 / 1222", text(12, *all.take(3).toTypedArray()))
-        assertEquals("две - всегда, шрифт мельче, и точка не висит", "43 %\n526 / 1222", text(1, "43 %", "526 / 1222")); assertEquals("43 %", text(1, "43 %")); assertEquals("", text(1))
+        assertEquals("в одну строку", "43 % · 526 / 1222 · гл. 12 мин · кн. 5 ч" to 10f, fit(40, *all))
+        assertEquals("17 и 20", "43 % · 526 / 1222\nгл. 12 мин · кн. 5 ч" to 10f, fit(20, *all))
+        fit(15, *all).let { (t, size) -> assertEquals("мельче, но видны все", "43 % · 526 / 1222\nгл. 12 мин · кн. 5 ч", t); assertTrue("$size", size in 6.6f..7.5f) }
+        assertEquals("четвертой нет, три есть", "43 % · 526 / 1222\nгл. 12 мин", text(12, *all)); assertEquals("43 %\n526 / 1222" to 10f, fit(12, *all.take(2).toTypedArray()))
+        fit(4, "43 %", "526 / 1222").let { (t, size) -> assertEquals("две - всегда, и точка не висит", "43 %\n526 / 1222", t); assertEquals("не мельче половины", 5f, size) }
+        fit(1, "43 %").let { (t, size) -> assertEquals("43 %", t); assertEquals(5f, size) }; assertEquals("", text(1))
     }
 
     @Test fun pinchedFont() {

@@ -45,6 +45,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.UserError
 import ru.kost.ruvoice.action
@@ -518,7 +519,7 @@ class BooksActivity : AppCompatActivity() {
             for ((name, run) in acts(r)) h.book.action(getString(name), run)
             h.book.action(getString(R.string.books_remove)) { askRemove(listOf(r)) }
             if (total > 1) h.book.action(getString(R.string.books_pick_many)) { pickMany(r) }
-            h.more.contentDescription = getString(R.string.books_more, fullTitle(r))
+            h.more.contentDescription = getString(R.string.books_more, fullTitle(r)); h.more.tip()
             h.more.setOnClickListener { menu(h.more, r) }
         }
     }
