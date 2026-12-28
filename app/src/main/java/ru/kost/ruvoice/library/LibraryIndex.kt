@@ -68,9 +68,9 @@ class LibCounts(val shows: Map<LibShow?, Int>, val formats: Map<String, Int>)
 data class LibPlace(val tree: String, val dir: String = "", val by: LibBy = LibBy.FOLDERS)
 
 /** Строка на экране: папка или стопка ([folder]) или книга ([book]) и что с ней ([state]).
- * [where] - чем отличить от соседних: имя файла у одноименных, путь в поиске. */
+ * [where] - чем отличить от соседних: имя файла у одноименных, путь в поиске. [byAbout] - нашлось словом из описания. */
 data class LibRow(val key: String, val title: String, val author: String = "", val folder: LibPlace? = null, val count: Int = 0,
-                  val lost: Boolean = false, val book: LibBook? = null, val state: LibState = LibState(), val where: String = "")
+                  val lost: Boolean = false, val book: LibBook? = null, val state: LibState = LibState(), val where: String = "", val byAbout: Boolean = false)
 
 /** Что нашел обход папки. [failed] - подпапки, которые не прочлись, [lost] - не прочлась и сама папка. */
 class LibFound(val books: List<LibBook>, val failed: List<String> = emptyList(), val lost: Boolean = false)
@@ -132,8 +132,8 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
     fun only(f: LibFilter, read: (LibBook) -> LibSeen): LibIndex = if (!f.on) this else books.filter { f.fits(it, read(it)) }.let { l -> val has = l.mapTo(HashSet()) { it.tree }; LibIndex(folders.filter { it.tree in has }, l) }
 
     /** Из каких книг собирается показ: поиск [query] смотрит всю библиотеку, без него - все, что в папке или стопке [p]. */
-    fun within(p: LibPlace, query: String): List<LibBook> = when {
-        query.isNotEmpty() -> LibRules.found(books, query)
+    fun within(p: LibPlace, query: String, about: (String) -> Set<String> = NO_ABOUT): List<LibBook> = when {
+        query.isNotEmpty() -> LibRules.found(books, query, about)
         p.by != LibBy.FOLDERS -> if (p.dir.isEmpty()) books else books.filter { LibRules.stack(it, p.by) == p.dir }
         else -> if (p.tree.isEmpty()) books else books.filter { it.tree == p.tree && LibRules.under(it.dir, p.dir) }
     }
@@ -171,10 +171,11 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
             else -> s
         } }.map { it.first }
 
-    /** Книги всей библиотеки, где в названии, авторе, серии или имени файла есть все слова [query]. */
-    fun search(query: String, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder()): List<LibRow> {
+    /** Книги всей библиотеки, где в названии, авторе, серии, имени файла или описании ([LibAbout.with]) есть все слова [query]. */
+    fun search(query: String, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder(), about: (String) -> Set<String> = NO_ABOUT): List<LibRow> {
+        val all = LibRules.found(books, query, about); val named = LibRules.found(all, query).mapTo(HashSet()) { it.file }
         val names = folders.associate { it.tree to it.name }
-        return lines(LibRules.sorted(LibRules.found(books, query), sort, read), read) { listOf(names[it.tree].orEmpty(), it.dir).filter { s -> s.isNotEmpty() }.joinToString("/") }
+        return lines(LibRules.sorted(all, sort, read), read) { listOf(names[it.tree].orEmpty(), it.dir).filter { s -> s.isNotEmpty() }.joinToString("/") }.map { if (it.book!!.file in named) it else it.copy(byAbout = true) }
     }
 
     private fun lines(list: List<LibBook>, read: (LibBook) -> LibSeen, where: (LibBook) -> String = { "" }): List<LibRow> {
@@ -202,7 +203,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         private const val HEAD = "ruvoice-library"
         private const val VERSION = 1
         /** Какие форматы и поля умеет BookHead. Научился новым - прибавить, и названия прочтутся заново. */
-        const val HEADS = 4
+        const val HEADS = 5
 
         /** Не наш или более новый файл - null, битые строки пропускаются. */
         fun parse(lines: Sequence<String>): LibIndex? {
@@ -236,11 +237,14 @@ private inline fun <T, K : Any> List<T>.by(down: Boolean, order: Comparator<K>, 
     return known.sortedWith { a, b -> if (down) order.compare(b.first, a.first) else order.compare(a.first, b.first) }.map { it.second } + rest
 }
 
+private val NO_ABOUT = { _: String -> emptySet<String>() }
+
 object LibRules {
-    /** Книги, где в названии, авторе, серии или имени файла есть все слова [query]. */
-    fun found(books: List<LibBook>, query: String): List<LibBook> {
-        val words = plain(query).split(' ').filter { it.isNotEmpty() }
-        return if (words.isEmpty()) emptyList() else books.filter { b -> val hay = plain("${b.title} ${b.author} ${b.series} ${b.name}"); words.all { it in hay } }
+    /** Книги, где в названии, авторе, серии или имени файла есть все слова [query]. Слова от трех букв ищутся и в описаниях: [about] отдает
+     * [LibBook.file] книг, где слово есть. */
+    fun found(books: List<LibBook>, query: String, about: (String) -> Set<String> = NO_ABOUT): List<LibBook> {
+        val words = plain(query).split(' ').filter { it.isNotEmpty() }.map { it to if (it.length < 3) emptySet() else about(it) }
+        return if (words.isEmpty()) emptyList() else books.filter { b -> val hay = plain("${b.title} ${b.author} ${b.series} ${b.name}"); words.all { (w, s) -> w in hay || s.isNotEmpty() && b.file in s } }
     }
 
     /** Книги по порядку [o]; о которых для него ничего не известно - последними, по названию. */

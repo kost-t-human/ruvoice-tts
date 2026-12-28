@@ -17,6 +17,7 @@ import ru.kost.ruvoice.book.BookFormats
 import ru.kost.ruvoice.book.BookImageSource
 import ru.kost.ruvoice.book.BookOpen
 import ru.kost.ruvoice.book.BookZip
+import ru.kost.ruvoice.book.HeadLike
 import ru.kost.ruvoice.book.checkStop
 import ru.kost.ruvoice.library.LibRules
 import java.io.Closeable
@@ -58,7 +59,7 @@ object BookFiles {
         if (own == null && stays && title != null && BookCache.has(cacheDir(ctx), source.toString())) {
             val content = content(ctx, source)
             val doc = BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))
-            if (doc != null && doc.images.isEmpty() && !doc.torn) return LoadedBook(source, content, doc, null, null, name = name)
+            if (doc != null && doc.images.isEmpty() && !doc.torn) return LoadedBook(source, content, headed(ctx, source, doc), null, null, name = name)
             read = doc?.let { content to it }
         }
         // отменили - ее же могут открыть снова, а отданное право второй раз не берется
@@ -83,12 +84,12 @@ object BookFiles {
             if (doc.torn && refuse(Partial("$uri", name, doc, content, short || opened?.draft == true, opened?.draft == true))) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
-            doc.chess   // счет по всей книге - здесь, а не на главном потоке
+            val ready = headed(ctx, uri, doc)
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
             if (images == null) tmp?.delete()
-            return LoadedBook(uri, content, doc, images, tmp, torn || opened?.damaged == true, name, gap = opened?.gap, cut = opened?.draft == true)
+            return LoadedBook(uri, content, ready, images, tmp, torn || opened?.damaged == true, name, gap = opened?.gap, cut = opened?.draft == true)
         } catch (e: Throwable) {
             val full = e is IOException && e !is FileNotFoundException && PlayerService.full(ctx, e)   // пока снимок занимает место
             if (own == null) snap.delete()
@@ -97,6 +98,9 @@ object BookFiles {
                 else if (full) BookError(BookError.Reason.NO_SPACE, "copy", e) else e
         }
     }
+
+    /** Книга с главами, как их поделил человек. Счет ходов по всей книге - тоже здесь, а не на главном потоке. */
+    private fun headed(ctx: Context, uri: Uri, doc: BookDoc) = HeadLike.apply(doc, PlayerService.store(ctx).get(uri.toString())?.heads.orEmpty()).also { it.chess }
 
     /** Своя копия [dst] нужнее обрезка [doc]: та же книга, и текста в ней не меньше. Какой она прочлась, помнит кэш, а забыл -
      * читаем ее еще раз: по длине файла не судим, обрезок с большой обложкой тяжелее целой книги.

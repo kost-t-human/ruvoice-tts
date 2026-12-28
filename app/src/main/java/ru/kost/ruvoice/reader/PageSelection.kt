@@ -6,12 +6,12 @@ import ru.kost.ruvoice.book.BookDoc
 object PageSelection {
     /** Больше через буфер и "Поделиться" не проходит. */
     const val MAX = 100_000
-    /** По чему растет выделение: слово или число. */
-    private val UNIT = Regex(Pronounce.WORD.pattern + "|\\p{N}+")
+    /** По чему растет выделение: слово, число или код "А0-01". */
+    private val UNIT = Regex(Pronounce.WORD.pattern.replace("\\p{L}[", "[\\p{L}\\p{N}][").replace("\\p{M}", "\\p{M}\\p{N}"))
 
     private fun units(doc: BookDoc, offset: Int) = ReaderRules.para(doc, offset).let { p -> UNIT.findAll(p.text).map { p.start + it.range.first..p.start + it.range.last } }
 
-    /** Слово или число, на которое показали; его конец тоже считается: касание округляется до ближнего края буквы. */
+    /** Слово, на которое показали; его конец тоже считается: касание округляется до ближнего края буквы. */
     fun word(doc: BookDoc, offset: Int): IntRange? = units(doc, offset).toList().let { l -> l.firstOrNull { offset in it } ?: l.firstOrNull { offset == it.last + 1 } }
 
     /** Край выделения [sel] ведут на место между буквами [to]; [end] - ведут конец. Второй край стоит, перешли через него - ведут уже другой. */

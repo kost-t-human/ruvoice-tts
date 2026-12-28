@@ -16,7 +16,7 @@ class PageSelectionTest {
     private fun chapter(vararg ps: Pair<ParaKind, String>) = Chapter(ps[0].second, ps.map { (k, t) -> Para(k, t, emptyList(), emptyList(), at).also { at += t.length + 1 } })
     private val doc = BookDoc("Туман", "", "ru", listOf(
         chapter(ParaKind.TITLE to "Глава 1", ParaKind.TEXT to "Кто-то во\u00ADшел в 1945 году.", ParaKind.IMAGE to "", ParaKind.TEXT to "Раз - два, три."),
-        chapter(ParaKind.TITLE to "Глава 2", ParaKind.SCENE to "", ParaKind.TEXT to "Утро.")), emptyMap(), null)
+        chapter(ParaKind.TITLE to "Глава 2", ParaKind.SCENE to "", ParaKind.TEXT to "Утро. Дом А0-01, 25-го.")), emptyMap(), null)
     private fun of(s: String) = doc.chapters.flatMap { it.paras }.first { s in it.text }.let { p -> (p.start + p.text.indexOf(s)).let { it until it + s.length } }
     private fun word(at: Int) = PageSelection.word(doc, at)
 
@@ -25,6 +25,7 @@ class PageSelectionTest {
         assertEquals("мягкий перенос внутри", of("во\u00ADшел"), word(of("шел").first))
         assertEquals("касание по правой половине последней буквы", of("Раз"), word(of("Раз").last + 1))
         assertEquals("число", of("1945"), word(of("1945").first + 1))
+        for (w in listOf("А0-01", "25-го")) assertEquals(of(w), word(of(w).first + 2))
         assertNull("пробел", word(of(" два").first)); assertNull("тире", word(of("- ").first))
         assertNull("картинка", word(doc.chapters[0].paras[2].start)); assertNull("смена сцены", word(doc.chapters[1].paras[1].start))
     }

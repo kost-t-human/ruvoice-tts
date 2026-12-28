@@ -568,6 +568,81 @@ class PageViewDeviceTest {
         prefs.holdMs = 0; send(MotionEvent.ACTION_DOWN); Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 300L); assertEquals("как в телефоне", 2, held.size); send(MotionEvent.ACTION_UP)
     }
 
+    /** Выделение: удержанное слово, тем же пальцем по словам, маркером по буквам; касание мимо только снимает. */
+    @Test fun selectsByFinger() = selects(hold = 200)
+    /** То же с удержанием телефона: его ведет GestureDetector, и движения после срабатывания он глотает. */
+    @Test fun selectsByPhoneHold() = selects(hold = 0)
+    private fun selects(hold: Int) = run { prefs.hyphenation = Hyphenation.NONE /* у слова на двух строках середина рамки не в нем */; prefs.holdMs = hold }.let { withView(book(ParaKind.TEXT to "$long. ".repeat(3).trim(), ParaKind.TEXT to "Второй абзац.")) { pv, _ ->
+        val dp = ctx.resources.displayMetrics.density; val text = "$long. ".repeat(3).trim() + "\nВторой абзац."
+        val zones = ArrayList<Zone>(); val said = ArrayList<Pair<IntRange?, Boolean>>(); var other = 0; var down = 0L
+        main { pv.onZone = { zones += it }; pv.onLongPress = { at, _, _ -> pv.select(at) }; pv.onSelect = { r, done -> said += r to done }
+            pv.pinches = { true }; pv.onPinch = { other++ }; pv.onEdgeSwipe = { other++ }; pv.onMiddleSwipe = { other++ } }
+        fun box(r: IntRange) = main { pv.highlight(null, r); android.graphics.RectF().also { pv.wordPath.computeBounds(it, true); pv.highlight(null, null) } }
+        fun of(w: String) = text.indexOf(w).let { it until it + w.length }
+        fun send(act: Int, x: Float, y: Float) = main { val t = SystemClock.uptimeMillis(); if (act == MotionEvent.ACTION_DOWN) down = t; MotionEvent.obtain(down, t, act, x, y, 0).run { pv.dispatchTouchEvent(this); recycle() } }
+        val word = of("неторопливо"); val b = box(word); val far = of("провинциального"); val f = box(far)
+        send(MotionEvent.ACTION_DOWN, b.centerX(), b.centerY()); Thread.sleep(if (hold > 0) 320L else android.view.ViewConfiguration.getLongPressTimeout() + 300L)
+        assertEquals("слово под пальцем", word, main { pv.selection }); assertEquals(listOf(word to false), said.toList())
+        send(MotionEvent.ACTION_MOVE, f.centerX(), f.centerY()); assertEquals("вперед по словам", word.first..far.last, main { pv.selection })
+        val back = of("Ржевский"); val k = box(back); send(MotionEvent.ACTION_MOVE, k.centerX(), k.centerY()); assertEquals("назад по словам", back.first..word.last, main { pv.selection })
+        send(MotionEvent.ACTION_MOVE, f.centerX(), f.centerY()); send(MotionEvent.ACTION_UP, f.centerX(), f.centerY())
+        assertEquals("палец сняли", word.first..far.last to true, said.last())
+        assertFalse(main { pv.selectPath.isEmpty }); assertTrue(main { pv.selectionRect()!! }.let { it.top <= b.top && it.bottom > f.bottom })
+
+        val h = main { pv.handle(true)!! }; val target = of("судьбы").first + 3; val t = box(target..target)
+        send(MotionEvent.ACTION_DOWN, h.centerX(), h.centerY()); assertEquals("взяли маркер", word.first..far.last, main { pv.selection })
+        send(MotionEvent.ACTION_MOVE, h.centerX() + t.left - f.right, h.centerY() + t.centerY() - f.centerY()); assertEquals("по буквам", word.first until target, main { pv.selection })
+        val over = box(0..0); send(MotionEvent.ACTION_MOVE, h.centerX() + over.left - f.right, h.centerY() + over.centerY() - f.centerY()); assertEquals("через второй маркер", 0 until word.first, main { pv.selection })
+        send(MotionEvent.ACTION_MOVE, h.centerX(), h.centerY()); assertEquals("и обратно", word.first..far.last, main { pv.selection })
+        send(MotionEvent.ACTION_UP, h.centerX(), h.centerY())
+
+        main { // щипок и край с яркостью
+            fun two(act: Int, n: Int, apart: Float) = SystemClock.uptimeMillis().let { at -> MotionEvent.obtain(at, at, act, n, Array(n) { i -> MotionEvent.PointerProperties().apply { id = i } }, Array(n) { i -> MotionEvent.PointerCoords().apply { x = pv.width / 2f + i * apart; y = pv.height * 0.7f; pressure = 1f; size = 1f } }, 0, 0, 1f, 1f, 0, 0, 0, 0).let { pv.dispatchTouchEvent(it); it.recycle() } }
+            two(MotionEvent.ACTION_DOWN, 1, 0f); val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            two(MotionEvent.ACTION_POINTER_DOWN or second, 2, 40 * dp); two(MotionEvent.ACTION_MOVE, 2, 120 * dp); two(MotionEvent.ACTION_POINTER_UP or second, 2, 120 * dp); two(MotionEvent.ACTION_CANCEL, 1, 0f)
+        }
+        send(MotionEvent.ACTION_DOWN, 4f, pv.height * 0.1f); for (i in 1..5) send(MotionEvent.ACTION_MOVE, 4f, pv.height * 0.1f + i * 15 * dp); send(MotionEvent.ACTION_CANCEL, 4f, pv.height * 0.2f)
+        assertEquals("ни щипка, ни яркости", 0, other); assertNotNull(main { pv.selection })
+        for (x in listOf(0.05f, 0.5f)) { main { if (pv.selection == null) pv.select(word.first) }; tap(pv, pv.width * x, pv.height * 0.8f); assertNull(main { pv.selection }); assertEquals(null to true, said.last()) }
+        assertTrue("касание мимо не листает и не играет: $zones", zones.isEmpty()); assertTrue(main { pv.selectPath.isEmpty })
+        tap(pv, pv.width * 0.5f, pv.height * 0.8f); assertEquals("дальше обычное касание", listOf(Zone.CENTER), zones.toList())
+    } }
+
+    /** Маркер держат у низа - страницы идут одна за другой, у верха - назад; следующей еще нет - выделение цело, просят снова. */
+    @Test fun edgeTurnsWhileSelecting() = withView(book(*Array(60) { ParaKind.TEXT to "$long." })) { pv, bp ->
+        val asked = ArrayList<Pair<Zone, Long>>(); var ready = true; var down = 0L
+        main { pv.onEdge = { z -> asked += z to SystemClock.uptimeMillis(); if (ready) pv.page = (if (z == Zone.NEXT) bp.next(pv.page!!) else bp.prev(pv.page!!))!!; true } }
+        fun send(act: Int, x: Float, y: Float) = main { val t = SystemClock.uptimeMillis(); if (act == MotionEvent.ACTION_DOWN) down = t; MotionEvent.obtain(down, t, act, x, y, 0).run { pv.dispatchTouchEvent(this); recycle() } }
+        val first = main { pv.page }!!
+        main { pv.select(5) }; val start = main { pv.selection }!!.first
+        val h = main { pv.handle(true)!! }; val x = pv.width / 2f; val low = pv.height - 4f
+        send(MotionEvent.ACTION_DOWN, h.centerX(), h.centerY()); send(MotionEvent.ACTION_MOVE, x, low); val t = SystemClock.uptimeMillis()
+        assertTrue("до низа страницы", main { pv.selection }!!.last in first.endOffset - 60 until first.endOffset)
+        Thread.sleep(1800); val two = asked.toList()
+        assertEquals("$two", 2, two.size); assertTrue("${two[0].second - t}", two[0].second - t in 550..800); assertTrue(two[1].second - two[0].second in 850..1100)
+        val now = main { pv.page }!!; assertTrue(now.startOffset > first.endOffset); assertEquals(start, main { pv.selection }!!.first); assertTrue("тянется до новой страницы", main { pv.selection }!!.last in now.startOffset until now.endOffset)
+        assertNull("начало осталось на прежней", main { pv.handle(false) })
+        ready = false; val kept = main { pv.selection }; Thread.sleep(1900); assertEquals("еще не сверстана", 4, asked.size); assertEquals(kept, main { pv.selection })
+        ready = true; send(MotionEvent.ACTION_MOVE, x, pv.height / 2f); Thread.sleep(1000); assertEquals("ушли от края", 4, asked.size)
+        send(MotionEvent.ACTION_MOVE, x, 4f); Thread.sleep(750); assertEquals(Zone.PREV, asked.last().first); assertEquals(5, asked.size)
+        send(MotionEvent.ACTION_UP, x, 4f); Thread.sleep(1000); assertEquals("палец сняли", 5, asked.size)
+    }
+
+    /** Конец строки, разорванной переносом: маркер захватывает и последнюю букву. */
+    @Test fun selectsToHyphen() {
+        assumeTrue(Hyphens.rules("ru") != null)
+        prefs.hyphenation = Hyphenation.FULL; prefs.marginDp = 60
+        val text = "Достопримечательности приморского городка запоминаются путешественникам. ".repeat(5).trim()
+        withView(book(ParaKind.TEXT to text)) { pv, _ ->
+            val l = main { pv.chapterLayout }!!.layouts[0]
+            val line = (0 until l.lineCount - 1).first { l.getLineEnd(it).let { e -> text[e - 1].isLetter() && text[e].isLetter() } }; val end = l.getLineEnd(line)
+            main { pv.select(l.getLineStart(line) + 1) }; val h = main { pv.handle(true)!! }; val t = SystemClock.uptimeMillis()
+            val y = pv.textTop + (l.getLineTop(line) + l.getLineBottom(line)) / 2f + h.centerY() - h.top
+            main { for ((a, x) in listOf(MotionEvent.ACTION_DOWN to h.centerX(), MotionEvent.ACTION_MOVE to pv.width - 5f, MotionEvent.ACTION_UP to pv.width - 5f)) MotionEvent.obtain(t, t + 20, a, x, if (a == MotionEvent.ACTION_DOWN) h.centerY() else y, 0).run { pv.dispatchTouchEvent(this); recycle() } }
+            assertEquals("${text.substring(end - 5, end)}|", end - 1, main { pv.selection }!!.last)
+        }
+    }
+
     @Test fun contrastThemeOutlineHighlight() {
         val doc = book(ParaKind.TEXT to long)
         withView(doc) { pv, _ ->

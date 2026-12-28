@@ -1095,8 +1095,8 @@ class PlayerService : MediaLibraryService() {
         userMove(to)
     }
     private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
-    /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. */
-    private fun userBack() { back?.let { back = null; jumpedAt = null; userMove(it.offset) } }
+    /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. Место, с которого ушли, - в недавних. */
+    private fun userBack() { back?.let { b -> back = null; jumpedAt = null; placeAt(here()).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }; userMove(b.offset) } }
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
     /** Закладка на предложение ([at] null - звучащее или раньше него, [PlayerPrefs.markBack]); еще одна на том же месте не
@@ -1910,6 +1910,9 @@ class PlayerService : MediaLibraryService() {
             io.execute { try { store.update(uri) { it.copy(signs = s) } } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: выбор книги не записан", e) } }
             userRefresh()
         } }
+
+        /** Главы открытой книги поделили иначе ([BookEntry.heads] уже записано): прочесть ее заново, с того же места. */
+        fun reopen() = onMain { self?.run { book?.let { b -> val go = playing; closeBook(); openBook(Request(b.uri, null, go, same = true)) } } }
 
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.run { touched(PlayerRules.touchExtends(prefs.timerTouch, warned || firing)) } }

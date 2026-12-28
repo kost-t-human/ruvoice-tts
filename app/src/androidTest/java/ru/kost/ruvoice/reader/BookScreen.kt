@@ -21,6 +21,7 @@ import androidx.test.espresso.accessibility.AccessibilityChecks
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import ru.kost.ruvoice.Prefs
@@ -130,6 +131,10 @@ abstract class BookScreen {
             if (last == null || e !is androidx.test.espresso.NoMatchingViewException) last = e; Thread.sleep(150) }
         throw last!!
     }
+
+    /** Пункт панели над выделенным: нажать, есть ли он. */
+    protected fun chosen(a: ReaderActivity, title: Int) { waitFor("панель") { main { a.selectBar.mode != null } }; assertTrue(main { a.selectBar.mode!!.menu.performIdentifierAction(title, 0) }) }
+    protected fun offers(a: ReaderActivity, title: Int): Boolean { waitFor("панель") { main { a.selectBar.mode != null } }; return main { a.selectBar.mode!!.menu.findItem(title) != null } }
 
     /** Видно то, что только что появилось: дождаться конца анимации. */
     protected fun seen(what: org.hamcrest.Matcher<android.view.View>, root: org.hamcrest.Matcher<androidx.test.espresso.Root>) {

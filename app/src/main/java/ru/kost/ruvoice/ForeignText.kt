@@ -60,7 +60,8 @@ object ForeignText {
     }
 
     /** Слово заглавными движок читает по буквам, как сокращение. Прочтение настоящего сокращения к этому времени уже другие слова ("эм вэ дэ"),
-     * и регистр книги ему не нужен; когда сокращения отданы движку ([Look.abbr]), строчными идут только три таких слова подряд и больше. */
+     * и регистр книги ему не нужен; когда сокращения отданы движку ([Look.abbr]), строчными идут только три таких слова подряд и больше, и среди них
+     * есть длиннее пяти букв ("ГУ МВД РФ" - три сокращения). */
     private fun calm(src: String, look: Look): String {
         val all = wordRe.findAll(src).filter { w -> w.value.any { it.isLetter() } }.toList(); val out = StringBuilder(src)
         fun big(w: MatchResult) = w.value.none { it.isLowerCase() || it.isDigit() } && w.value.all { !it.isLetter() || it.lowercaseChar() in KNOWN }
@@ -68,7 +69,7 @@ object ForeignText {
         while (i < all.size) {
             var e = i; while (e < all.size && big(all[e])) e++
             // одна буква - еще и просто начало фразы ("Я", "В"), и инициал
-            if (e - i >= (if (look.abbr) 3 else 1) && all.subList(i, e).any { w -> w.value.count { it.isLetter() } > 1 })
+            if (e - i >= (if (look.abbr) 3 else 1) && all.subList(i, e).any { w -> w.value.count { it.isLetter() } > (if (look.abbr) 5 else 1) })
                 for (w in all.subList(i, e)) out.replace(w.range.first, w.range.last + 1, w.value.lowercase())
             i = maxOf(e, i + 1)
         }

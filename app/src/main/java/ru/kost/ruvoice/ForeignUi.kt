@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -94,27 +95,27 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
             .setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun choose(e: EnglishProxy.Engine) = chooseForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, ::refresh)
-    private fun probe(e: EnglishProxy.Engine) = probeForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, ::refresh)
+    private fun choose(e: EnglishProxy.Engine) = chooseForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, refresh = ::refresh)
+    private fun probe(e: EnglishProxy.Engine) = probeForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, refresh = ::refresh)
 }
 
 /** Голоса прежнего движка новому не подходят, и знак ударения у него свой: узнаем сами. Экран, пока он [alive], узнает об этом из [refresh]. */
-internal fun chooseForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, refresh: () -> Unit) {
+internal fun chooseForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, own: (AlertDialog) -> Unit = {}, refresh: () -> Unit) {
     val silent = EnglishProxy.silent(e.pkg); EnglishProxy.unmute(e.pkg)
     if (e.pkg == prefs.fgEngine && (!silent || prefs.fgAloud)) return
     prefs.fgAloud = false; prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
-    probeForeign(ctx, prefs, e, alive, refresh)
+    probeForeign(ctx, prefs, e, alive, own, refresh)
 }
 
 /** Отдает ли движок звук и какой знак ударения понимает. */
-private fun probeForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, refresh: () -> Unit) {
+private fun probeForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, own: (AlertDialog) -> Unit = {}, refresh: () -> Unit) {
     val app = ctx.applicationContext; val locale = foreignLocale(app); val main = android.os.Handler(android.os.Looper.getMainLooper())
     Thread({
         val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
         // звук играет сам, книгу он читал бы вместе с голосом RuVoice
         if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg && !prefs.fgAloud) {
             prefs.fgOn = false
-            main.post { if (alive()) { refresh(); offerAloud(ctx, prefs, e) { refresh() } } }
+            main.post { if (alive()) { refresh(); own(offerAloud(ctx, prefs, e) { refresh() }) } }
         }
         // пишем отсюда: экран могли уже закрыть
         if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; main.post { if (alive()) refresh() } }
@@ -122,10 +123,9 @@ private fun probeForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, ali
 }
 
 /** Движок играет звук сам: предложить читать им книги так, одним нажатием. */
-private fun offerAloud(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, then: () -> Unit) {
+private fun offerAloud(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, then: () -> Unit): AlertDialog =
     MaterialAlertDialogBuilder(ctx).setTitle(e.label).setMessage(R.string.fe_silent).setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.fe_enable) { _, _ -> if (prefs.fgEngine == e.pkg) { EnglishProxy.unmute(e.pkg); prefs.fgAloud = true; prefs.fgOn = true }; then() }.show()
-}
 
 /** Подпись - живая область: тот же текст чтец объявил бы заново. */
 private fun TextView.put(s: String) { if (text.toString() != s) text = s }
@@ -234,7 +234,7 @@ class ForeignFragment : Fragment() {
             b.post {
                 probing = false; b.setText(R.string.fe_check)
                 if (!isAdded || isStateSaved) return@post
-                if (r == null) return@post if (EnglishProxy.silent(e.pkg)) offerAloud(requireContext(), prefs, e, ::refresh) else say(getString(R.string.fe_check_failed, e.label))
+                if (r == null) return@post if (EnglishProxy.silent(e.pkg)) { offerAloud(requireContext(), prefs, e, ::refresh); Unit } else say(getString(R.string.fe_check_failed, e.label))
                 prefs.fgStress = r.best; refresh()
                 fun line(works: Boolean, aloud: Boolean) = getString(if (aloud) R.string.fe_check_aloud else if (works && r.sure) R.string.fe_check_works else if (works) R.string.fe_check_maybe else R.string.fe_check_ignored)
                 say(listOfNotNull(getString(R.string.fe_check_acute, line(r.acute, r.acuteAloud)), getString(R.string.fe_check_plus, line(r.plus, r.plusAloud)), "",

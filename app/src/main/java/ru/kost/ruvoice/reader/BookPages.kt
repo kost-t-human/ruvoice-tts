@@ -45,7 +45,7 @@ class PageGuess(private val length: Int, known: Int) {
  * [known] - число страниц прошлой верстки с тем же видом ([PageGuess]).
  */
 class BookPages(
-    private val doc: BookDoc, width: Int, height: Int,
+    val doc: BookDoc, width: Int, height: Int,
     private val prefs: ReadingPrefs, private val paint: TextPaint, private val onReady: () -> Unit,
     private val images: BookImageSource? = null, known: Int = 0,
 ) {

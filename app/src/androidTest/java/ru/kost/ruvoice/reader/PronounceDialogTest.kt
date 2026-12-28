@@ -95,7 +95,7 @@ class PronounceDialogTest : BookScreen() {
     private fun fix(word: String, para: Int) {
         val p = paras[para]
         main { pv.onLongPress!!(p.start + p.text.indexOf(word) + 1, pv.width / 2f, pv.height / 2f) }
-        tapOn(withText(str(R.string.pron_word, word)), isPlatformPopup())
+        chosen(a, R.string.reader_stress)
         title(word)
     }
     private fun vowel(pos: Int) = onView(withTagValue(`is`(pos as Any))).inRoot(isDialog())
@@ -368,7 +368,7 @@ class PronounceDialogTest : BookScreen() {
         waitFor("строка") { bar() == str(R.string.pron_saved, "Древняя крепость") }
         waitFor("окно закрыто") { main { a.hasWindowFocus() } }
         val p = paras[0]; main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
-        tapOn(withText(str(R.string.pron_word, "замок")), isPlatformPopup())
+        chosen(a, R.string.reader_stress)
         tryFor { assertEquals("Старый замок", words()); assertEquals("Древняя крепость", field()) }
         tapOn(withText(R.string.cancel), isDialog()); closed()
         waitFor("строка на месте") { bar() != null }
@@ -386,7 +386,7 @@ class PronounceDialogTest : BookScreen() {
     private fun openIn(word: String, whole: String) {
         val p = paras[0]; val old = a.pronouncing
         main { pv.onLongPress!!(p.start + p.text.indexOf(word) + 1, pv.width / 2f, pv.height / 2f) }
-        tapOn(withText(str(R.string.pron_word, word)), isPlatformPopup())
+        chosen(a, R.string.reader_stress)
         waitFor("окно") { main { a.pronouncing !== old } }; tryFor { assertEquals(whole, words()) }
     }
 
@@ -433,7 +433,7 @@ class PronounceDialogTest : BookScreen() {
         savePhrase()
         val p = paras[0]; val at = p.text.indexOf("замок"); val old = a.pronouncing
         main { pv.onLongPress!!(p.start + at + 1, pv.width / 2f, pv.height / 2f) }
-        onView(withText(str(R.string.pron_word, "замок"))).inRoot(isPlatformPopup()).check { v, _ -> generateSequence(v) { it.parent as? View }.first { it.parent is android.widget.AdapterView<*> }.let { row -> (row.parent as android.widget.AdapterView<*>).let { l -> l.performItemClick(row, l.getPositionForView(row), 0) } } }
+        chosen(a, R.string.reader_stress)
         waitFor("окно") { main { a.pronouncing.let { w -> w !== old && w!!.dialog.findViewById<ViewGroup>(R.id.stresses)!!.findRow(at)!!.children.first().performClick() } } }
         Thread.sleep(1500); assertEquals("Старый замок", words()); save()
         waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "Стар+ый з+амок" }

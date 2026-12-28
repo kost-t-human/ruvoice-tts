@@ -75,6 +75,18 @@ class LibraryIndexTest {
         assertTrue(i.search(" ", none).isEmpty())
     }
 
+    /** Слово из описания находит книгу наравне с названием; о том, что ее нашло описание, сказано в строке. */
+    @Test fun searchByAbout() {
+        val a = book("", "a.fb2", "Солярис", "Станислав Лем"); val b = book("", "b.fb2", "Мост"); val i = LibIndex(listOf(books), listOf(a, b))
+        val asked = ArrayList<String>(); val texts = mapOf(a.file to "планета и океан", b.file to "океан, елка")
+        fun find(q: String) = i.search(q, none, about = { w -> asked += w; texts.filter { w in it.value }.keys }).associate { it.title to it.byAbout }
+        assertEquals("слово в названии, слово в описании", mapOf("Солярис" to true), find("солярис Океан"))
+        assertEquals(mapOf("Солярис" to true, "Мост" to true), find("океан")); assertEquals(mapOf("Мост" to true), find("ёлка"))
+        assertEquals("хватило названия", mapOf("Мост" to false), find("мост")); asked.clear()
+        find("и"); assertEquals("короткое слово есть в каждом описании", emptyList<String>(), asked)
+        assertEquals(listOf("Солярис"), i.within(i.top, "планета") { w -> texts.filter { w in it.value }.keys }.map { it.title })
+    }
+
     @Test fun sameTitlesTellFile() {
         val i = LibIndex(listOf(books), listOf(book("", "b.epub", "Туман", "Петров"), book("", "a.fb2", "Туман", "Петров"), book("", "c.fb2", "Мост")))
         val s = LibState(LibStage.STARTED, 7)

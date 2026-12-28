@@ -452,6 +452,9 @@ class BooksActivity : AppCompatActivity() {
             if (e != null && e.position > 0) R.string.books_restart to {
                 PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }
             } else null,
+            if (lost || OwnText.mine(uri)) null else R.string.book_about to {
+                disk({ AboutDialog.read(this, Uri.parse(uri)) }) { h -> AboutDialog.show(this, h, if (e != null) title(e) else b!!.label, (e?.author ?: b?.author).orEmpty()) { ReaderActivity.open(this, Uri.parse(uri)) } }
+            },
             if (pins && !lost) R.string.books_pin to { pin(uri, if (e != null) title(e) else b!!.label, if (b != null) Covers.of(b) else Covers.of(uri)) } else null)
     }
 

@@ -155,7 +155,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             // где стоят, решает вся библиотека: фильтр ничего не нашел - из папки не выносит
             val p = i.settle(at); val to = Shown(p, q, only, by); val name = i.name(p)
             val some = i.only(only, read)
-            val want = if (q.isEmpty()) some.rows(p, read, by) else some.search(q, read, by)
+            val words = HashMap<String, Set<String>>(); val about = { w: String -> words.getOrPut(w) { Library.about(a).with(w) } }
+            val want = if (q.isEmpty()) some.rows(p, read, by) else some.search(q, read, by, about)
             val same = shown == to
             val new = if (same && !order) LibRules.calm(old, want) { it.key } else want
             // DiffUtil квадратичен по числу перемен: тысячи строк, которые переставились или появились разом, рисуются заново
@@ -172,7 +173,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
                 enter = false; left = null
             }
             // числа для меню - после строк, показ их не ждет
-            val counts = LibRules.counts(i.within(p, q), only, read)
+            val counts = LibRules.counts(i.within(p, q, about), only, read)
             root.post { if (me == turn) shelf.counts = counts }
         }
     }
@@ -183,16 +184,22 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         shelf.bar(search = !none, tools = i.books.isNotEmpty())
         root.findViewById<View>(R.id.libraryPath).visibility = if (inside) View.VISIBLE else View.GONE
         where.text = name
-        root.findViewById<View>(R.id.libraryUp).contentDescription = a.getString(if (p.by == LibBy.FOLDERS) R.string.library_up else R.string.library_up_stack, name)
+        root.findViewById<View>(R.id.libraryUp).run { contentDescription = a.getString(if (p.by == LibBy.FOLDERS) R.string.library_up else R.string.library_up_stack, name); tip() }
         if (enter) ViewCompat.setAccessibilityPaneTitle(list, name.ifEmpty { a.getString(R.string.library_tab) })   // чтец назовет, куда вошли
         back.isEnabled = visible && (q.isNotEmpty() || inside)
+        var bad = false
         val say = when {
             q.isNotEmpty() -> shelf.result(rows.size)
             Library.scanning && (waiting || i.books.isEmpty()) && !none -> a.getString(R.string.library_scanning)
             i.folders.any { it.tree == p.tree && it.lost } -> a.getString(R.string.library_lost)
             only && i.books.isNotEmpty() -> shelf.result(total())
             Library.full -> a.getString(R.string.library_full, books(i.books.size))
+            Library.failed.isNotEmpty() && !none -> Library.failed.size.let { n -> a.resources.getQuantityString(R.plurals.library_failed, n, n) }.also { bad = true }
             else -> ""
+        }
+        root.findViewById<TextView>(R.id.libraryStatus).run {
+            minHeight = if (bad) (48 * resources.displayMetrics.density).toInt() else 0
+            setOnClickListener(if (bad) View.OnClickListener { failed() } else null); isClickable = bad; isFocusable = bad
         }
         shelf.shown(total(), say, i.books.isNotEmpty())
         val bare = Library.loaded && rows.isEmpty() && q.isEmpty() && !Library.scanning && (!only || i.books.isEmpty())
@@ -238,6 +245,12 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         dialog = d.show()
     }
 
+    /** Какие папки не прочлись и что с этим делать. */
+    private fun failed() {
+        dialog = MaterialAlertDialogBuilder(a).setTitle(R.string.library_failed_title).setMessage(a.getString(R.string.library_failed_text) + "\n\n" + Library.failed.take(100).joinToString("\n"))
+            .setPositiveButton(R.string.library_refresh) { _, _ -> refresh() }.setNegativeButton(R.string.close, null).show()
+    }
+
     private fun askRemove(f: LibFolder) {
         dialog = MaterialAlertDialogBuilder(a).setTitle(a.getString(R.string.library_remove_ask, f.name)).setMessage(R.string.library_remove_text)
             .setPositiveButton(R.string.library_remove) { _, _ -> Library.remove(a, f.tree) }.setNegativeButton(R.string.cancel, null).show()
@@ -272,7 +285,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.author.text = r.author; h.author.visibility = if (r.author.isBlank()) View.GONE else View.VISIBLE
             val meta = if (dir != null) listOfNotNull(a.getString(when (dir.by) { LibBy.FOLDERS -> R.string.library_folder; LibBy.SERIES -> R.string.library_series; LibBy.AUTHORS -> R.string.library_author }),
                 books(r.count), if (r.lost) a.getString(R.string.library_lost_row) else null)
-                else listOfNotNull(b?.series?.ifEmpty { null }?.let { s -> b.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s },
+                else listOfNotNull(b?.series?.ifEmpty { null }?.let { s -> b.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s }, if (r.byAbout) a.getString(R.string.library_by_about) else null,
                     live?.takeIf { it.first == b?.file }?.let { BooksActivity.sound(a, it.second) }, BooksActivity.state(a, r.state), r.where.ifEmpty { null })
             h.meta.text = meta.joinToString(" · "); h.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
             h.row.setOnClickListener { if (dir != null) go(dir) else if (b != null) ReaderActivity.open(a, Library.uri(b)) }

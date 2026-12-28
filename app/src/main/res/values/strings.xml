@@ -870,6 +870,9 @@
     <string name="books_unmark">Снять отметку \"дочитана\"</string>
     <string name="books_restart">Начать сначала</string>
     <string name="books_pin">Ярлык на главный экран</string>
+    <string name="book_about">О книге</string>
+    <string name="book_about_none">В файле нет описания</string>
+    <string name="book_about_open">Открыть</string>
     <string name="books_pin_failed">Ярлык поставить не удалось</string>
     <string name="reader_pin_gone">Этой книги больше нет в списке, а её файл не открыть. Откройте книгу заново и поставьте новый ярлык</string>
     <string name="books_marked">Отмечена дочитанной</string>
@@ -928,6 +931,15 @@
     <string name="library_lost">Папка сейчас недоступна: вынута карта памяти, папку переименовали или телефон закрыл к ней доступ. Список прежний, места чтения целы.</string>
     <string name="library_lost_row">недоступна</string>
     <string name="library_full">Книг слишком много, показаны не все: %s</string>
+    <string name="library_by_about">есть в описании</string>
+    <string name="library_failed_title">Папки не прочлись</string>
+    <string name="library_failed_text">Телефон не отдал список книг из этих папок. Обновите библиотеку, а если не поможет, добавьте такую папку отдельно.</string>
+    <plurals name="library_failed">
+        <item quantity="one">Не прочлась %1$d папка</item>
+        <item quantity="few">Не прочлись %1$d папки</item>
+        <item quantity="many">Не прочлись %1$d папок</item>
+        <item quantity="other">Не прочлись %1$d папки</item>
+    </plurals>
     <string name="library_done">Библиотека обновлена, %s</string>
     <string name="library_done_lost">Недоступно: %s</string>
     <string name="library_remove_name">Убрать папку \"%s\"</string>
@@ -1164,6 +1176,12 @@
     <string name="reader_no_memory">Телефону не хватило памяти, чтение прервалось в %s</string>
     <string name="reader_battery">Настройки батареи</string>
     <!-- Что не читать, слово и закладки в другие программы -->
+    <string name="reader_head">Это заголовок главы</string>
+    <string name="reader_heads_none">Похожих заголовков в книге не нашлось.</string>
+    <string name="reader_heads_split">Разбить</string>
+    <string name="reader_heads_file">Главы из файла</string>
+    <string name="reader_heads_hint">Файл не поделен на главы. Чтобы разбить книгу, выделите в тексте заголовок и выберите \"Это заголовок главы\".</string>
+    <plurals name="reader_heads_found"><item quantity="one">Найдена %d глава</item><item quantity="few">Найдено %d главы</item><item quantity="many">Найдено %d глав</item><item quantity="other">Найдено %d главы</item></plurals>
     <string name="reader_skip">Не читать такое</string>
     <plurals name="reader_skip_line">
         <item quantity="one">Эту строку везде, в книге она %1$d раз</item>
@@ -1217,8 +1235,9 @@
     <string name="reader_no_lookup">На телефоне нет программы, которая ищет или переводит слова</string>
     <string name="reader_copy">Скопировать фразу</string>
     <string name="reader_select">Выделить текст</string>
+    <string name="reader_stress">Ударение</string>
     <string name="reader_signs">Прочитать по буквам</string>
-    <string name="reader_copied">Фраза скопирована</string>
+    <string name="reader_copied">Скопировано</string>
     <string name="reader_marks_send">Отправить текстом</string>
     <string name="reader_marks_cut">Закладки вошли не все: %1$d из %2$d</string>
     <string name="reader_battery_title">Чтобы книга не замолчала</string>
@@ -2028,7 +2047,7 @@
     <string name="ps_tap_center">Коснуться середины страницы</string>
     <string name="ps_tap_center_play">Читать и ставить на паузу</string>
     <string name="ps_tap_center_panel">Прятать и возвращать кнопки внизу</string>
-    <string name="ps_tap_center_word">Открыть меню слова, мимо слова - читать и пауза</string>
+    <string name="ps_tap_center_word">Выделить слово, мимо слова - читать и пауза</string>
     <string name="ps_tap_center_pause">Только пауза, читать - кнопкой внизу</string>
     <string name="ps_tap_center_twice">Дважды - читать, один раз - пауза</string>
     <string name="ps_tap_center_hint">Чтение запускается само от случайных касаний - выберите только паузу или пуск двумя касаниями. С экранным чтецом середина всегда читает и ставит на паузу.</string>
@@ -2054,8 +2073,8 @@
     <string name="ps_tap_band">Высота полос внизу и вверху</string>
     <string name="ps_tap_band_fifth">Пятая часть страницы</string>
     <string name="ps_hold_text">Удерживать слово</string>
-    <string name="ps_hold_menu">Открыть меню</string>
-    <string name="ps_hold_text_hint">Без меню скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\".</string>
+    <string name="ps_hold_menu">Выделить</string>
+    <string name="ps_hold_text_hint">Без выделения скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\". С экранным чтецом вместо выделения открывается меню слова.</string>
     <string name="ps_hold_ms">Сколько удерживать слово</string>
     <string name="ps_hold_phone">Как в телефоне</string>
     <string name="ps_hold_ms_hint">Чем меньше, тем быстрее оно сработает. Если поставить слишком мало, сработает и от обычного касания</string>
@@ -2189,7 +2208,7 @@
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_center">касания, зоны, случайно, запускается само, само играет, включается сама, кнопки, плеер</string>
-    <string name="ps_words_hold_text">долгое нажатие, меню слова, произношение, скопировать, словарь</string>
+    <string name="ps_words_hold_text">долгое нажатие, меню слова, выделить, выделение, произношение, скопировать, поделиться, словарь</string>
     <string name="ps_words_edges">жесты, свайп, случайно, назад, яркость, край, скрыть, выскакивает, выезжает</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
@@ -2310,7 +2329,7 @@
     <string name="help_band_top">Коснуться верха страницы</string>
     <string name="help_play">Читать вслух или пауза</string>
     <string name="help_panel">Скрыть или вернуть кнопки внизу</string>
-    <string name="help_tap_word">Меню слова, мимо слова - читать вслух или пауза</string>
+    <string name="help_tap_word">Выделить слово, мимо слова - читать вслух или пауза</string>
     <string name="help_nothing">Ничего не делает</string>
     <string name="help_pause">Пауза, если книга читает. Начать чтение - кнопкой внизу</string>
     <string name="help_start_twice">Коснуться дважды - читать вслух, один раз - пауза</string>
@@ -2325,7 +2344,7 @@
     <string name="help_top">Коснуться страницы у верхнего края</string>
     <string name="help_top_text">Вернуть спрятанные шапку и кнопки</string>
     <string name="help_hold">Удерживать слово</string>
-    <string name="help_hold_text">Меню: читать отсюда, исправить произношение и узнать, почему так читается, найти или перевести слово и скопировать фразу</string>
+    <string name="help_hold_text">Выделить. Тяните за края, у верха или низа страница перелистнётся. Панель над выделенным: читать отсюда, скопировать, поделиться, исправить ударение слова. С экранным чтецом - меню слова</string>
     <string name="help_hold_read">Читать вслух отсюда</string>
     <string name="help_hold_fix">Исправить его произношение или узнать, почему так читается</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
@@ -2409,7 +2428,7 @@
     <string name="fe_hint">Текст готовит RuVoice: числа, сокращения, омографы, ваши словари и замены. А читает его другой синтезатор, который есть на телефоне.</string>
     <string name="fe_hint_on">Голос RuVoice в памяти не держится и читает, только если другой движок не ответил.</string>
     <string name="fe_gone">Выбранного движка больше нет на телефоне, читает голос RuVoice. Выберите движок заново.</string>
-    <string name="fe_none">Других движков синтеза речи на телефоне нет. Установите любой, например Синтезатор речи Google, и включите переключатель снова.</string>
+    <string name="fe_none">Других движков синтеза речи на телефоне нет. Установите любой, например Синтезатор речи Google, и вернитесь сюда.</string>
     <string name="fe_confirm">Весь текст книг и приложений RuVoice будет передавать этому движку. Сам RuVoice работает без интернета, а другой движок может отправлять текст на свой сервер, если его голос не скачан на телефон.</string>
     <string name="fe_enable">Включить</string>
     <string name="fe_pick">Изменить</string>

@@ -26,6 +26,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -84,7 +85,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     /** Книга, из которой берутся layout страниц, номер и картинки. Ставится до [page]. */
     var book: BookPages? = null
-        set(v) { if (v !== field) { lastFocused = null; blocks.clear() }; field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
+        set(v) { if (v !== field) { lastFocused = null; blocks.clear() }; if (v?.doc !== field?.doc) deselect(); field?.onImageLoaded = null; field = v; v?.onImageLoaded = { invalidate() } }
 
     /**
      * Текущая страница. После BookPages.relayout старый Page недействителен (layoutFor построил бы главу уже по
@@ -452,6 +453,7 @@ class PageView(ctx: Context) : View(ctx) {
         paths(); sleptBar(); ribbons()
         refocus(moveFocus, last)
         invalidate()
+        if (leading) lead() else reselect()
     }
 
     /** Узлы сменились: фокус чтеца стоял на том, которого больше нет, - на новый, если страницу сменил человек. */
@@ -501,7 +503,7 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
     private fun paths() {
-        sentences(); fill(word, wordPath, WORD_LINE); mutes(); dots()
+        sentences(); fill(word, wordPath, WORD_LINE); mutes(); dots(); fill(selection, selectPath)
     }
     /** Для какой подсветки построены пути: черта под строкой - другая фигура. */
     private var marking = Marking.NORMAL
@@ -613,7 +615,7 @@ class PageView(ctx: Context) : View(ctx) {
     private fun ownEdges() {
         if (Build.VERSION.SDK_INT < 29) return
         val s = strip().toInt(); val h = height / 3
-        systemGestureExclusionRects = listOfNotNull(Rect(0, 0, s, h).takeIf { prefs.edgeLight == EdgeLight.BOTH || prefs.edgeLight == EdgeLight.LEFT },
+        systemGestureExclusionRects = listOfNotNull(handle(false), handle(true)).map { f -> Rect().also { f.roundOut(it) } } + listOfNotNull(Rect(0, 0, s, h).takeIf { prefs.edgeLight == EdgeLight.BOTH || prefs.edgeLight == EdgeLight.LEFT },
             Rect(width - s, 0, width, h).takeIf { prefs.edgeLight == EdgeLight.BOTH || prefs.edgeLight == EdgeLight.RIGHT })
     }
     /** Полоса под палец, а не под край стекла: 10 % ширины телефона - 6 мм, мимо них попадали через раз. */
@@ -727,7 +729,7 @@ class PageView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
-        flip?.let { flipped(canvas, it) } ?: paint(canvas)
+        flip?.let { flipped(canvas, it) } ?: run { paint(canvas); drawHandles(canvas) }
         drawNs = System.nanoTime() - t0
         onDrawn?.invoke()
     }
@@ -759,6 +761,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.strokeWidth = sentence * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = word * density; canvas.drawPath(wordPath, fill)
             }
+            if (!selectPath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(selectColor(t), if (t.outline) 56 else 96); canvas.drawPath(selectPath, fill) }
             if (t.outline) {  // подсветка рамкой, без полупрозрачной заливки (серого)
                 text(); drawImages(canvas, t); pale()
                 frame(1.5f * m.thick, 3f * m.thick)
@@ -920,7 +923,7 @@ class PageView(ctx: Context) : View(ctx) {
         if (visibility != VISIBLE) { release(cancelled = true); flip?.anim?.end() }
     }
 
-    override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); removeCallbacks(holding); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { dropFlip(); tapped = null; removeCallbacks(alone); removeCallbacks(holding); letGo(); super.onDetachedFromWindow() }
 
     /** Метка или сноска внизу; место касания у метки больше ее самой и заходит на сноску под ней и на соседнюю метку: из меток ближняя. */
     private fun noteAt(x: Float, y: Float): Node? = nodes.filter { it.note != null && it.bounds.contains(x, y) }.let { n ->
@@ -1005,12 +1008,13 @@ class PageView(ctx: Context) : View(ctx) {
             removeCallbacks(alone); if (second) tapped = null else alone.run()
             quick = movedAt > 0 && e.eventTime - movedAt < 400 + if (scroll || prefs.turnLook == TurnLook.NONE) 0 else prefs.turnMs
             swiped = false; pulled = false; lift = false; thrown = 0f; rolls = null; caught = flung; if (flung) stop()   // палец останавливает свиток, и это не касание
-            lit = (left || e.x > width - strip) && e.y < height * prefs.edgeThirds / 3f && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
+            lit = selection == null && (left || e.x > width - strip) && e.y < height * prefs.edgeThirds / 3f && when (prefs.edgeLight) { EdgeLight.BOTH -> true; EdgeLight.LEFT -> left; EdgeLight.RIGHT -> !left; EdgeLight.NONE -> false }
             return true
         }
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             if (caught) return true
-            if (second) offsetAt(e.x, e.y)?.let { onDoubleTap?.invoke(it, e.x, e.y) }
+            if (selection != null) deselect()   // касание мимо только снимает выделение
+            else if (second) offsetAt(e.x, e.y)?.let { onDoubleTap?.invoke(it, e.x, e.y) }
             else if (waits(e.x, e.y)) { tapped = PointF(e.x, e.y); postDelayed(alone, ViewConfiguration.getDoubleTapTimeout().toLong()) }
             else tap(e.x, e.y)
             return true
@@ -1032,9 +1036,9 @@ class PageView(ctx: Context) : View(ctx) {
             // начатое ведут до конца: большой палец идет дугой, и вбок уходит больше, чем вниз
             if (lit && e1 != null && (swiped || abs(e2.y - e1.y) > abs(e2.x - e1.x))) onEdgeSwipe?.let { swiped = true; it(-dy) }
             // только явно вертикальное движение: листают часто наискось
-            else if (!lit && !swiped && e1 != null && (e2.y - e1.y).let { it >= 64 * density && it > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(true) }
+            else if (!lit && !swiped && selection == null && e1 != null && (e2.y - e1.y).let { it >= 64 * density && it > 2 * abs(e2.x - e1.x) }) onMiddleSwipe?.let { swiped = true; it(true) }
             // вверх - длиннее, не от самого края и только когда палец сняли там же: кнопки выскакивали от случайного движения и от жеста "Домой"
-            lift = !lit && !swiped && e1 != null && min(e1.y, height - e1.y) > 32 * density && (e1.y - e2.y).let { it >= 96 * density && it > 2 * abs(e2.x - e1.x) }
+            lift = !lit && !swiped && selection == null && e1 != null && min(e1.y, height - e1.y) > 32 * density && (e1.y - e2.y).let { it >= 96 * density && it > 2 * abs(e2.x - e1.x) }
             return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
@@ -1049,6 +1053,8 @@ class PageView(ctx: Context) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")  // клик идет через tap -> performClick
     override fun onTouchEvent(e: MotionEvent): Boolean {
         held = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && selection != null && grab(e.x, e.y)) { holds = false; return true }
+        if (leading) { led(e); return true }
         // недотянутая возвращается: касание застает уже прежнюю страницу. А листнутая доезжает и под пальцем: оборванная на нажатии, она
         // стояла бы, пока палец не снимут, и листание подряд шло рывками
         if (e.actionMasked == MotionEvent.ACTION_DOWN) flip?.takeIf { it.back }?.anim?.end()
@@ -1081,8 +1087,8 @@ class PageView(ctx: Context) : View(ctx) {
         if (apart == 0f) {
             if (e.actionMasked != MotionEvent.ACTION_POINTER_DOWN) return false
             // телефон держат, положив палец на край, или уже ведут по странице: второй палец тогда случайный
-            pair = e.pointerCount == 2 && still(0) && e.eventTime - e.downTime < ViewConfiguration.getDoubleTapTimeout() && twoTaps()
-            if (!pair && !pinches()) return false
+            pair = e.pointerCount == 2 && still(0) && e.eventTime - e.downTime < ViewConfiguration.getDoubleTapTimeout() && selection == null && twoTaps()
+            if (!pair && (selection != null || !pinches())) return false
             lay(1)
             apart = span()
             MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; gestures.onTouchEvent(this); recycle() }
@@ -1093,6 +1099,138 @@ class PageView(ctx: Context) : View(ctx) {
             apart = -1f; if (tapped) onTwoTap?.invoke() else if (pinches()) onPinch?.invoke(by)
         } else if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) pair = false
         return true
+    }
+
+    // --- выделение ---
+
+    /** Выделенный кусок: сквозные места книги. Перелистывание, свиток и новая верстка его не трогают. */
+    var selection: IntRange? = null; private set
+    /** Выделение сменилось; [done] - палец сняли. null - его больше нет. */
+    var onSelect: ((IntRange?, done: Boolean) -> Unit)? = null
+    /** Край выделения держат у верха или низа страницы: листнуть. false - дальше некуда. */
+    var onEdge: ((Zone) -> Boolean)? = null
+    @VisibleForTesting internal val selectPath = Path()
+
+    /** Выделить слово у места [offset]; палец еще на экране - дальше выделение растет за ним. false - слова там нет. */
+    fun select(offset: Int): Boolean {
+        val r = PageSelection.word(book?.doc ?: return false, offset) ?: return false
+        letGo()
+        if (held) { root = r; gripX = 0f; gripY = 0f; fingerX = downX; fingerY = downY; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+        pick(r, done = !held)
+        return true
+    }
+    /** Выделение на экране переехало: панели и системе его новое место. */
+    private fun reselect() { if (selection != null && !leading) pick(selection, done = true) }
+    fun deselect() { letGo(); if (selection != null) pick(null, done = true) }
+    private fun pick(r: IntRange?, done: Boolean) {
+        val same = r == selection
+        if (!same) { selection = r; fill(r, selectPath); invalidate() }
+        if (done) ownEdges()
+        if (!same || done) onSelect?.invoke(r, done)
+    }
+
+    /** Видимая часть выделения с маркерами, в координатах View; null - на экране его нет. */
+    fun selectionRect(): Rect? {
+        if (selectPath.isEmpty) return null
+        val b = RectF().also { selectPath.computeBounds(it, true); it.offset(0f, -drift.toFloat()) }
+        if (!b.intersect(0f, 0f, width.toFloat(), height.toFloat())) return null
+        for (end in listOf(false, true)) handle(end)?.let { b.bottom = max(b.bottom, it.bottom) }
+        return Rect().also(b::roundOut)
+    }
+
+    /** Слово, с которого ведут, не отпуская пальца; или маркер в руке: true - конец. */
+    private var root: IntRange? = null; private var grip: Boolean? = null
+    private val leading get() = root != null || grip != null
+    /** Насколько палец в стороне от места, которое он ведет: маркер ниже своей строки. */
+    private var gripX = 0f; private var gripY = 0f; private var fingerX = 0f; private var fingerY = 0f
+    /** У какого края держат, и листали ли уже за это время. */
+    private var brink: Zone? = null; private var turned = false; private var rolledMs = 0L
+    private val edging: Runnable = Runnable {
+        val z = brink ?: return@Runnable
+        if (!scroll) { turned = true; if (onEdge?.invoke(z) == true) postDelayed(again, 900); return@Runnable }
+        val t = SystemClock.uptimeMillis(); val dy = (0.3f * density * (t - rolledMs).coerceIn(8, 40)).roundToInt(); rolledMs = t
+        byHand = true; rolls = true
+        if (roll(if (z == Zone.NEXT) dy else -dy) != 0) { lead(); postOnAnimation(again) }
+    }
+    private val again get() = edging   // себя по имени Runnable не видит, пока строится
+
+    private val handles by lazy {
+        val a = context.obtainStyledAttributes(intArrayOf(android.R.attr.textSelectHandleLeft, android.R.attr.textSelectHandleRight))
+        List(2) { a.getDrawable(it)!!.mutate() }.also { a.recycle() }
+    }
+    /** Край выделения на строке: x и низ строки. null - он не на этих строках. */
+    private fun edge(end: Boolean): PointF? {
+        val r = selection ?: return null; val at = if (end) r.last else r.first
+        for (s in segs) {
+            val c = s.c; val p = c.paras[s.para]; val n = p.text.length
+            if (at !in p.start..p.start + n) continue
+            if (p.kind.stub || n == 0) return PointF(if (end) (width - textRight).toFloat() else textLeft.toFloat(), s.bottom - drift)
+            val line = c.layouts[s.para].getLineForOffset((at - p.start).coerceAtMost(n - 1))
+            if (line in s.l0 until s.l1) return PointF(textLeft + c.x(s.para, line, (at - p.start + if (end) 1 else 0).coerceAtMost(n)), s.origin + c.lineBottom(s.para, line) - drift)
+        }
+        return null
+    }
+    /** Где нарисован маркер. Острие у левого на трех четвертях ширины, у правого на четверти: так рисует их система. */
+    @VisibleForTesting internal fun handle(end: Boolean): RectF? {
+        val e = edge(end)?.takeIf { it.y > 0 && it.y <= height + density } ?: return null
+        val d = handles[if (end) 1 else 0]; val w = d.intrinsicWidth.toFloat(); val h = d.intrinsicHeight.toFloat()
+        val x = e.x - w * if (end) 0.25f else 0.75f; val y = min(e.y, height - h)   // под последней строкой места бывает мало
+        return RectF(x, y, x + w, y + h)
+    }
+    private fun drawHandles(canvas: Canvas) {
+        if (selection == null) return
+        val color = theme().let { readableColor(selectColor(it), it.bg, 3.0) }
+        for (end in listOf(false, true)) handle(end)?.let { r -> handles[if (end) 1 else 0].run { setBounds(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt()); setTint(color); draw(canvas) } }
+    }
+    /** Цвет выделения: синий, а где синим уже отмечено читаемое - оранжевый. */
+    private fun selectColor(t: ThemeColors): Int {
+        if (t.outline) return t.text
+        val hsv = FloatArray(3); Color.colorToHSV(accent(t), hsv)
+        return if (hsv[1] > 0.2f && abs(hsv[0] - 215) < 50) 0xFFFB8C00.toInt() else 0xFF1E88E5.toInt()
+    }
+
+    private fun grab(x: Float, y: Float): Boolean {
+        if (flip != null || moving) return false
+        val near = 24 * density
+        val end = listOf(false, true).mapNotNull { e -> handle(e)?.let { e to hypot(it.centerX() - x, it.centerY() - y).takeIf { _ -> abs(it.centerX() - x) <= max(near, it.width() / 2) && abs(it.centerY() - y) <= max(near, it.height() / 2) } } }
+            .filter { it.second != null }.minByOrNull { it.second!! }?.first ?: return false
+        val e = edge(end)!!
+        grip = end; gripX = x - e.x; gripY = y - (e.y - 8 * density); fingerX = x; fingerY = y   // чуть выше низа строки: в ней при любом шрифте
+        return true
+    }
+    /** Палец ведет выделение. Второй палец его отпускает. */
+    private fun led(e: MotionEvent) {
+        if (e.actionMasked == MotionEvent.ACTION_MOVE) {
+            fingerX = e.x; fingerY = e.y
+            val was = selection; lead()
+            val z = if (e.y < 32 * density) Zone.PREV else if (e.y > height - 32 * density) Zone.NEXT else null
+            // пока буква под пальцем меняется, человек целится, а не ждет листания
+            if (z != brink || !turned && !scroll && selection != was) { removeCallbacks(edging); brink = z; turned = false; if (z != null) postDelayed(edging, if (scroll) 0L else 600L) }
+        } else if (!held || e.actionMasked == MotionEvent.ACTION_POINTER_UP) {
+            val rolled = rolls == true
+            letGo(); holds = held
+            MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; gestures.onTouchEvent(this); recycle() }
+            if (rolled) { rolls = null; rest(byHand = true) }
+            pick(selection, done = true)
+        }
+    }
+    private fun letGo() { root = null; grip = null; brink = null; turned = false; removeCallbacks(edging) }
+    private fun lead() {
+        val doc = book?.doc ?: return; val sel = selection ?: return
+        val to = between(fingerX - gripX, fingerY - gripY) ?: return
+        val end = grip
+        pick(if (end == null) PageSelection.grow(doc, root ?: return, to) else PageSelection.move(sel, end, to, doc.length).also { grip = it.second }.first, done = false)
+    }
+    /** Ближнее к точке место между буквами; выше, ниже и сбоку от текста - крайнее. */
+    private fun between(x: Float, y: Float): Int? {
+        val at = y.coerceIn(0f, height.toFloat()) + drift
+        val s = segs.filter { it.bottom > drift && it.top < drift + height }.minByOrNull { max(0f, max(it.top - at, at - it.bottom)) } ?: return null
+        val c = s.c; if (c.paras[s.para].kind.stub) return c.modelOffset(s.para, 0)
+        val l = c.layouts[s.para]; val line = lineOf(s, at.toInt()); val to = c.offsetAt(s.para, line, x - textLeft)
+        // за последнюю букву строки, разорванной переносом, система не пускает
+        val last = l.getLineEnd(line)
+        val over = to == last - 1 && l.getLineVisibleEnd(line) == last && x - textLeft > (c.x(s.para, line, to) + c.x(s.para, line, last)) / 2
+        return c.modelOffset(s.para, if (over) last else to)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1257,6 +1395,7 @@ class PageView(ctx: Context) : View(ctx) {
         onScroll?.invoke(byHand, true)
         this.byHand = false
         if (prefs.scrollWhole) invalidate()
+        reselect()
     }
 
     /** Поставить строку с местом [offset] к верхнему полю; [smooth] - близко доехать на глазах. Глава уже сверстана ([BookPages.layoutIfReady]). */

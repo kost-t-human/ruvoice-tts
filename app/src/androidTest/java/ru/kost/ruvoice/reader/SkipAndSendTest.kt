@@ -43,6 +43,8 @@ class SkipAndSendTest : BookScreen() {
         test(sc)
     }
     private fun press(para: Int, word: String) = main { pv.onLongPress!!(paras[para].start + paras[para].text.indexOf(word) + 1, pv.width / 2f, pv.height / 3f) }
+    /** Меню слова: его видит чтец. */
+    private fun menu(para: Int, word: String) = main { a.wordMenu(paras[para].start + paras[para].text.indexOf(word) + 1, pv.width / 2f, pv.height / 3f) }
     private fun node(text: String) = main { pv.nodeIds.first { pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(it)?.text?.toString()?.contains(text) == true } }
     private fun info(id: Int) = main { AccessibilityNodeInfoCompat.wrap(pv.accessibilityNodeProvider!!.createAccessibilityNodeInfo(id)!!) }
     private fun act(id: Int, action: Int) = assertTrue(main { pv.accessibilityNodeProvider!!.performAction(id, action, null) })
@@ -51,14 +53,14 @@ class SkipAndSendTest : BookScreen() {
 
     /** "Выделить текст": абзац целиком, и в нем выделяется любой кусок. */
     @Test fun selectsPartOfParagraph() = reader {
-        press(1, "Старик"); tapOn(withText(R.string.reader_select), isPlatformPopup())
+        menu(1, "Старик"); tapOn(withText(R.string.reader_select), isPlatformPopup())
         onView(withText(paras[1].text)).inRoot(isDialog()).check { v, _ -> assertTrue((v as android.widget.TextView).isTextSelectable) }
         tapOn(withText(R.string.close), isDialog())
     }
 
     @Test fun mutedLineAndBrackets() = reader {
         press(0, "хороших")
-        tapOn(withText(R.string.reader_skip), isPlatformPopup())
+        chosen(a, R.string.reader_skip)
         tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skip_line, 3, 3)), isDialog())
         waitFor("правило записано") { skips() == listOf(SkipRule.Line(site)) }
         waitFor("строка бледнее") { main { !pv.mutePath.isEmpty } }
@@ -149,7 +151,7 @@ class SkipAndSendTest : BookScreen() {
         ins.addMonitor(stop)
         try {
             press(3, "сад")
-            tapOn(withText(R.string.reader_lookup), isPlatformPopup())
+            chosen(a, R.string.reader_lookup)
             // программ для слова на телефоне может не быть, тогда об этом сказано, а наружу ничего не ушло
             Thread.sleep(500)
             asked.firstOrNull()?.let { i ->
@@ -184,7 +186,7 @@ class SkipAndSendTest : BookScreen() {
             }
             ins.addMonitor(stop)
             try {
-                press(3, "сад")
+                menu(3, "сад")
                 val name = withText(R.string.reader_word_apps)
                 waitFor("меню") { runCatching { onView(name).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
                 onView(withText(R.string.reader_lookup)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("два пункта об одном", v) }
@@ -210,8 +212,7 @@ class SkipAndSendTest : BookScreen() {
         fun count(n: Int) = shown(ctx.resources.getQuantityString(R.plurals.reader_terms, n, n))
         reader {
             assertFalse("чтецу без словарика", info(node("Старик")).actionList.any { it.id == R.id.reader_term })
-            press(3, "сад"); waitFor("меню") { runCatching { onView(withText(R.string.reader_copy)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
-            onView(withText(R.string.reader_term)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("словарика в книге нет", v) }
+            press(3, "сад"); assertFalse("словарика в книге нет", offers(a, R.string.reader_term))
         }
         reader(file("g.epub", epub("<h1>Глава</h1><p>Старик подошёл к престолу.</p><dl epub:type=\"glossary\"><dt>Алтарь</dt><dd>Часть храма.</dd><dt>Престол</dt><dd>Стол посреди алтаря.</dd></dl>"))) { sc ->
             main { a.findViewById<View>(R.id.menu).performClick() }
@@ -220,7 +221,7 @@ class SkipAndSendTest : BookScreen() {
             onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.query)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("собака"))
             shown(ctx.getString(R.string.reader_terms_none))
             tapOn(withText(R.string.close), isDialog())
-            press(0, "престолу"); tapOn(withText(R.string.reader_term), isPlatformPopup())
+            press(0, "престолу"); chosen(a, R.string.reader_term)
             count(1); shown("Стол посреди алтаря.")
             sc.recreate(); sc.onActivity { a = it }; waitFor("после поворота") { main { pv.page } != null }
             assertTrue("чтецу", info(node("Старик")).actionList.any { it.id == R.id.reader_term })
@@ -232,12 +233,11 @@ class SkipAndSendTest : BookScreen() {
         val sent = CopyOnWriteArrayList<String>()
         fun loop() = main { a.trial?.loop }
         fun offered() = R.id.reader_signs in info(node("Прибор")).actionList.map { it.id }
-        assertFalse("выключено", offered()); press(0, "0-01"); waitFor("меню") { runCatching { onView(withText(R.string.reader_copy)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isSuccess }
-        onView(withText(R.string.reader_signs)).inRoot(isPlatformPopup()).check { v, _ -> org.junit.Assert.assertNull("выключено", v) }; androidx.test.espresso.Espresso.pressBack()
+        assertFalse("выключено", offered()); press(0, "0-01"); assertFalse("выключено", offers(a, R.string.reader_signs)); main { pv.deselect() }
         ReadingPrefs(ctx).spellWord = true; assertTrue("в действиях чтеца", offered())
         PlayerPrefs(ctx).run { timerMinutes = 60; timerEveryStart = true; pauseBack = 0 }
         main { a.findViewById<View>(R.id.play).performClick() }; waitFor("читает", 90_000) { now.playing && now.wordEnd > now.offset }
-        press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup())
+        press(0, "0-01"); chosen(a, R.string.reader_signs)
         waitFor("книга ждет") { !now.playing }; val at = now.offset; assertTrue("${now.timerLeftMs}", now.timerLeftMs > 0)
         SynthJob.toModel = { sent += it.lowercase().replace("+", "") }
         tapUntil("А0-01"); waitFor("прозвучало", 60_000) { loop() == null }
@@ -247,7 +247,7 @@ class SkipAndSendTest : BookScreen() {
         val n = states.size; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
         assertEquals("с того же места", at, states.drop(n).first { it.playing }.offset); now.timerLeftMs.let { assertTrue("таймер идет: $it", it in 1..3_600_000L) }; assertTrue(store.all().single().edits.isEmpty())
         // имена букв полные до самой модели, и книга на x2 их не торопит
-        sent.clear(); PlayerPrefs(ctx).tempo = 2f; press(0, "стоит"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); waitFor("звучит") { loop() != null }
+        sent.clear(); PlayerPrefs(ctx).tempo = 2f; press(0, "стоит"); chosen(a, R.string.reader_signs); waitFor("звучит") { loop() != null }
         assertTrue(loop()!!.tempo <= 1f); waitFor("прозвучало", 60_000) { loop() == null }
         sent.joinToString(" ").let { assertTrue(it, "ээс" in it && "тээ" in it) }; tapOn(withText(R.string.close), isDialog()); waitFor("читает дальше") { now.playing }
         // чтецом: слова абзаца списком, как в книге
@@ -265,7 +265,7 @@ class SkipAndSendTest : BookScreen() {
             val slow = java.util.concurrent.CountDownLatch(1); ReaderActivity.io.execute { slow.await(60, java.util.concurrent.TimeUnit.SECONDS) }
             fun read() { slow.countDown(); ReaderActivity.io.submit {}.get(); Thread.sleep(500) }
             try {
-                press(0, "0-01"); tapOn(withText(R.string.reader_signs), isPlatformPopup()); tapUntil("А0-01"); sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                press(0, "0-01"); chosen(a, R.string.reader_signs); tapUntil("А0-01"); sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
                 if (!backFirst) { read(); assertEquals("окно молчит", null, loop()) }
                 sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
                 if (backFirst) read()

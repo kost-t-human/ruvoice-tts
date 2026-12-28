@@ -61,6 +61,7 @@ class ForeignTextTest {
         // сокращения читает сам движок: строчными только то, что точно не сокращение, - от трех слов заглавными подряд
         val own = ForeignText.Look(ForeignText.Sign.NONE, abbr = true); val off = rules.with("spell_cyr", false).with("spell_lat", false)
         assertEquals("МВД РФ сообщило.", all("МВД РФ сообщило.", own, off).joinToString(" "))
+        assertEquals("ГУ МВД РФ сообщило.", all("ГУ МВД РФ сообщило.", own, off).joinToString(" "))
         assertEquals("Кто это сделал?", all("КТО ЭТО СДЕЛАЛ?", own, off).joinToString(" "))
     }
 

@@ -850,6 +850,9 @@
     <string name="books_unmark">取消“已读完”标记</string>
     <string name="books_restart">从头开始</string>
     <string name="books_pin">添加到主屏幕</string>
+    <string name="book_about">关于本书</string>
+    <string name="book_about_none">文件中没有简介</string>
+    <string name="book_about_open">打开</string>
     <string name="books_pin_failed">无法添加快捷方式</string>
     <string name="reader_pin_gone">此书已不在列表中，文件也无法打开。请重新打开该书并添加新的快捷方式</string>
     <string name="books_marked">已标记为读完</string>
@@ -905,6 +908,12 @@
     <string name="library_lost">文件夹目前不可用：存储卡已取出、文件夹已改名，或手机关闭了访问权限。列表保持不变，阅读位置不会丢失。</string>
     <string name="library_lost_row">不可用</string>
     <string name="library_full">书籍过多，未全部显示：%s</string>
+    <string name="library_by_about">简介中有匹配</string>
+    <string name="library_failed_title">无法读取的文件夹</string>
+    <string name="library_failed_text">手机未返回这些文件夹中的书籍列表。请刷新书库，如果仍无效，请单独添加该文件夹。</string>
+    <plurals name="library_failed">
+        <item quantity="other">%1$d 个文件夹无法读取</item>
+    </plurals>
     <string name="library_done">书库已更新，%s</string>
     <string name="library_done_lost">不可用：%s</string>
     <string name="library_remove_name">移除文件夹“%s”</string>
@@ -1126,6 +1135,12 @@
     <string name="reader_no_memory">手机内存不足，朗读在 %s 中断</string>
     <string name="reader_battery">电池设置</string>
     <!-- 不朗读的内容，把单词和书签发送到其他应用 -->
+    <string name="reader_head">这是章节标题</string>
+    <string name="reader_heads_none">书中没有类似的标题。</string>
+    <string name="reader_heads_split">分章</string>
+    <string name="reader_heads_file">恢复文件章节</string>
+    <string name="reader_heads_hint">文件没有分章。要给本书分章，请在正文中选中一个标题，然后选择“这是章节标题”。</string>
+    <plurals name="reader_heads_found"><item quantity="other">找到 %d 章</item></plurals>
     <string name="reader_skip">不读这类内容</string>
     <plurals name="reader_skip_line">
         <item quantity="other">全书都不读这一行，共 %1$d 处</item>
@@ -1161,8 +1176,9 @@
     <string name="reader_no_lookup">手机上没有可以查词或翻译的应用</string>
     <string name="reader_copy">复制句子</string>
     <string name="reader_select">选择文本</string>
+    <string name="reader_stress">重音</string>
     <string name="reader_signs">逐字符朗读</string>
-    <string name="reader_copied">句子已复制</string>
+    <string name="reader_copied">已复制</string>
     <string name="reader_marks_send">以文本发送</string>
     <string name="reader_marks_cut">书签未全部包含：%1$d / %2$d</string>
     <string name="reader_battery_title">避免朗读中途停止</string>
@@ -1924,7 +1940,7 @@
     <string name="ps_tap_center">点按页面中间</string>
     <string name="ps_tap_center_play">朗读和暂停</string>
     <string name="ps_tap_center_panel">隐藏和显示底部按钮</string>
-    <string name="ps_tap_center_word">打开词语菜单，点在词语外则朗读和暂停</string>
+    <string name="ps_tap_center_word">选中词语，点在词语外则朗读和暂停</string>
     <string name="ps_tap_center_pause">仅暂停，用底部按钮开始朗读</string>
     <string name="ps_tap_center_twice">双击朗读，单击暂停</string>
     <string name="ps_tap_center_hint">如果误触会启动朗读，请选择仅暂停或双击开始。使用屏幕阅读器时，中间始终为朗读和暂停。</string>
@@ -1950,8 +1966,8 @@
     <string name="ps_tap_band">底部和顶部区域的高度</string>
     <string name="ps_tap_band_fifth">页面的五分之一</string>
     <string name="ps_hold_text">长按词语</string>
-    <string name="ps_hold_menu">打开菜单</string>
-    <string name="ps_hold_text_hint">不用此菜单时，可在图书菜单的“当前语句”中复制句子或查词。</string>
+    <string name="ps_hold_menu">选中</string>
+    <string name="ps_hold_text_hint">不选中时，可在图书菜单的“当前语句”中复制句子或查词。使用屏幕阅读器时会改为打开词语菜单。</string>
     <string name="ps_hold_ms">长按词语的时长</string>
     <string name="ps_hold_phone">与手机一致</string>
     <string name="ps_hold_ms_hint">时间越短，触发越快。设得太短时，普通点按也会触发</string>
@@ -2079,7 +2095,7 @@
     <string name="ps_words_volume">音量键, 翻页</string>
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
     <string name="ps_words_center">点按, 区域, 误触, 自动播放, 自动朗读, 按钮, 播放器</string>
-    <string name="ps_words_hold_text">长按, 菜单, 读音, 复制, 词典</string>
+    <string name="ps_words_hold_text">长按, 菜单, 选中, 选择, 读音, 复制, 分享, 词典</string>
     <string name="ps_words_edges">手势, 滑动, 误触, 返回, 亮度, 隐藏, 弹出</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
@@ -2189,7 +2205,7 @@
     <string name="help_band_top">点按页面顶部</string>
     <string name="help_play">朗读或暂停</string>
     <string name="help_panel">隐藏或显示底部按钮</string>
-    <string name="help_tap_word">词语菜单，点在词语外则朗读或暂停</string>
+    <string name="help_tap_word">选中词语，点在词语外则朗读或暂停</string>
     <string name="help_nothing">无操作</string>
     <string name="help_pause">正在朗读时暂停。用底部按钮开始朗读</string>
     <string name="help_start_twice">双击开始朗读，单击暂停</string>
@@ -2204,7 +2220,7 @@
     <string name="help_top">点按页面顶部边缘</string>
     <string name="help_top_text">恢复已隐藏的顶栏和按钮</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">菜单：从这里朗读、修正读音并查看原因、查找或翻译词语、复制句子</string>
+    <string name="help_hold_text">选中词语。拖动两端可扩大范围，拖到页面顶部或底部会翻页。选区上方的工具栏：从这里朗读、复制、分享、修正词语重音。使用屏幕阅读器时打开词语菜单</string>
     <string name="help_hold_read">从这里朗读</string>
     <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>
@@ -2284,7 +2300,7 @@
     <string name="fe_hint">RuVoice 负责处理文本：数字、缩写、同形异音词、您的词典和替换。由手机上的另一个语音引擎朗读。</string>
     <string name="fe_hint_on">RuVoice 语音不占用内存，仅在其他引擎没有响应时朗读。</string>
     <string name="fe_gone">所选引擎已不在手机上，现由 RuVoice 语音朗读。请重新选择引擎。</string>
-    <string name="fe_none">手机上没有其他语音引擎。请安装一个，例如 Google 语音服务，然后再次打开开关。</string>
+    <string name="fe_none">手机上没有其他语音引擎。请安装一个，例如 Google 语音服务，然后回到这里。</string>
     <string name="fe_confirm">RuVoice 会把书籍和应用的全部文本交给该引擎。RuVoice 本身离线工作，但如果其他引擎的语音没有下载到手机，它可能会把文本发送到自己的服务器。</string>
     <string name="fe_enable">开启</string>
     <string name="fe_pick">更改</string>

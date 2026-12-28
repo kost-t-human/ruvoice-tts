@@ -339,7 +339,7 @@ class ReaderActivityTest : BookScreen() {
             tap(0.5f); waitFor("вернулась") { !toggled() }; Thread.sleep(500)
             tap(0.5f); tap(0.5f)
             seen(withText(R.string.reader_read_from_here), androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()); assertFalse("кнопки на месте", toggled()); assertFalse(now.playing)
-            main { a.closeWindows() }; waitFor("меню закрыто") { main { a.hasWindowFocus() } }; Thread.sleep(400); assertFalse(toggled())
+            main { pv.deselect() }; waitFor("панель закрыта") { main { a.selectBar.mode == null && a.hasWindowFocus() } }; Thread.sleep(400); assertFalse(toggled())
             val at = main { pv.page!!.startOffset }
             tap(0.5f); tap(0.95f); waitFor("оба касания") { toggled() && main { pv.page!!.startOffset } > at }
         }
@@ -354,7 +354,7 @@ class ReaderActivityTest : BookScreen() {
             waitFor("сверстано") { !main { pv.book!!.estimated() } }
             for (x in listOf(0.5f, 0.12f)) {
                 tap(x); seen(withText(R.string.reader_read_from_here), menu); assertFalse(now.playing)
-                main { a.closeWindows() }; waitFor("меню закрыто") { main { a.hasWindowFocus() } }
+                main { pv.deselect() }; waitFor("панель закрыта") { main { a.selectBar.mode == null && a.hasWindowFocus() } }
             }
             assertNull("на поле слова нет", main { pv.textAt(1f, pv.height / 2f) })
             main { pv.onLongPress!!(pv.page!!.startOffset + 1, pv.width / 2f, pv.height / 2f) }; playing()
@@ -1160,6 +1160,7 @@ class ReaderActivityTest : BookScreen() {
             tapOn(withText("Раньше был красный флаг."), isDialog())
             waitFor("показано") { page!!.startOffset == 0 }; assertEquals("место чтения прежнее", doc.chapters[1].start, now.offset); assertFalse(now.playing)
             goBack(); waitFor("снова у голоса") { now.offset in page!!.run { startOffset until endOffset } }; assertFalse(main { a.isFinishing })
+            goBack(); waitFor("откуда прыгнули во вторую главу") { now.offset == 0 && now.back == null }; assertFalse(main { a.isFinishing })
             goBack(); waitFor("вышли") { main { a.isFinishing } }
         }
     }
@@ -1474,7 +1475,8 @@ class ReaderActivityTest : BookScreen() {
             toc(); goBack(); waitFor("прежнее место") { now.back == null && now.offset == 0 && page!!.startOffset == 0 }; assertFalse(main { a.isFinishing })
             toc(); swipeDown(); waitFor("спрятаны") { !shown(R.id.header) }; goBack(); waitFor("кнопки") { shown(R.id.header) }; assertTrue(now.offset >= doc.chapters[2].start)
             goBack(); waitFor("прежнее место") { now.offset == 0 }
-            goBack(); waitFor("вышли") { main { a.isFinishing } }
+            // читать начали с выбранного места: "Назад" это не отменяет
+            toc(); main { pv.onReadHere!!(doc.chapters[1].start) }; waitFor("читает") { now.playing && now.offset < doc.chapters[2].start }; goBack(); waitFor("вышли") { main { a.isFinishing } }
         }
         r.panelHidden = false; PlayerPrefs(ctx).returnMin = 0
         reader { toc(); goBack(); waitFor("вышли") { main { a.isFinishing } } }
@@ -1909,7 +1911,7 @@ class ReaderActivityTest : BookScreen() {
         val said = java.util.concurrent.CopyOnWriteArrayList<String>(); val gone = str(R.string.reader_mark_removed)
         ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
         try {
-            val t = main { TocDialog(a, doc, {}, null, { "" }, {}, {}, {}, { asked += it }, {}, {}).also { it.entry = e } }
+            val t = main { TocDialog(a, doc, {}, null, { "" }, {}, {}, {}, { asked += it }, {}, {}, {}).also { it.entry = e } }
             main { t.dialog.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!!.run { selectTab(getTabAt(1)) } }
             fun remove() { val n = asked.size; waitFor("удаление") { main { t.dialog.findViewById<RecyclerView>(R.id.lines)!!.getChildAt(0)?.findViewById<View>(R.id.remove)?.performClick() }; asked.size > n } }
             remove(); main { t.entry = e.copy(bookmarks = e.bookmarks.map { it.copy(note = "Сторож") }) }

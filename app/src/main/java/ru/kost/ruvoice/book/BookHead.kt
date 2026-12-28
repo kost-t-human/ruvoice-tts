@@ -14,8 +14,10 @@ import java.util.zip.GZIPInputStream
  * здесь только решается, сколько читать. Поток читается вперед, лишнее пропускается через skip: у файла на диске это не чтение.
  */
 object BookHead {
-    /** [series] "" - серии нет, [number] null - книга в ней без номера. */
-    data class Head(val title: String, val author: String, val series: String = "", val number: Double? = null)
+    /** [series] "" - серии нет, [number] null - книга в ней без номера. [about] - описание абзацами, "" - его нет. */
+    data class Head(val title: String, val author: String, val series: String = "", val number: Double? = null, val about: String = "")
+    /** Описание длиннее обрезается. */
+    const val ABOUT = 4000
 
     /** Сначала читается столько, потом вчетверо больше. */
     private const val STEP = 16 shl 10
@@ -82,7 +84,7 @@ object BookHead {
         }
     }
 
-    private fun of(h: Head): Head? = if (h.title.isBlank()) null else h.copy(title = h.title.trim().take(1000), author = h.author.trim().take(1000), series = h.series.take(1000))
+    private fun of(h: Head): Head? = if (h.title.isBlank()) null else h.copy(title = h.title.trim().take(1000), author = h.author.trim().take(1000), series = h.series.take(1000), about = h.about.take(ABOUT))
     /** Эти разборщики читают файл: начало книги на время кладется в него. Обрезанный архив они читают подряд. */
     private fun temp(b: ByteArray, names: (File) -> Pair<String, String>): Head? { val f = BookZip.toTemp(null) { it.write(b) }; return try { names(f).let { of(Head(it.first, it.second)) } } finally { f.delete() } }
 

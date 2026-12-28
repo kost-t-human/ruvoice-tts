@@ -81,7 +81,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             val edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST); val skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST)
             // время без самой правки значило бы, что ее сняли
             fun <K, V> times(all: Fixes<K, V>, kept: Set<K>) = (all.at - (all.set.keys - kept)).toList().takeLast(2 * MAX_LIST).toMap()
-            return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
+            return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), heads = e.heads.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
                 places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), removed = places(e.removed, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] }, anchor = e.anchor?.let { places(listOf(it), 1)[0] }, timerAt = e.timerAt?.let { places(listOf(it), 1)[0] },
                 edits = edits, editsAt = times(e.edits(), edits.mapTo(HashSet()) { it.key }), skips = skips, skipsAt = times(e.skips(), skips.toSet()))
         }

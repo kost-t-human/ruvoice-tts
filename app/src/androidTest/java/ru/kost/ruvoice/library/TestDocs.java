@@ -19,6 +19,8 @@ public class TestDocs extends DocumentsProvider {
     /** Список папки еще не пришел. */
     static volatile boolean loading;
     static volatile int queries;
+    /** Папку с этим именем провайдер не отдает. */
+    static volatile String shut;
     /** Провайдер не умеет переименовывать. */
     static volatile boolean plain;
     /** Временный файл записать дают, а заменить им прежний нет: тот обрезан. */
@@ -46,6 +48,7 @@ public class TestDocs extends DocumentsProvider {
     @Override public Cursor queryChildDocuments(String id, String[] p, String sort) throws FileNotFoundException {
         queries++;
         MatrixCursor c = new MatrixCursor(COLS); File[] all = file(id).listFiles();
+        if (file(id).getName().equals(shut)) throw new IllegalStateException(id);
         if (loading) { android.os.Bundle x = new android.os.Bundle(); x.putBoolean(android.provider.DocumentsContract.EXTRA_LOADING, true); c.setExtras(x); return c; }
         if (all != null) for (File f : all) row(c, id.endsWith(":") ? id + f.getName() : id + "/" + f.getName(), f);
         return c;

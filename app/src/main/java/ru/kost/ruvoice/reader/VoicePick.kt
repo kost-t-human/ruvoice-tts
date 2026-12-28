@@ -79,7 +79,7 @@ class VoicePick(private val a: Activity, private val change: (() -> Unit) -> Uni
             .setView(a.choices(a.getText(if (all.isEmpty()) R.string.fe_none else R.string.fe_confirm), listOf(a.getString(R.string.app_name)) + all.map { it.label }, i) { i = it })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val e = all.getOrNull(i - 1)
-                change { if (e != null) chooseForeign(a, prefs, e, { !a.isDestroyed }) { change {}; PlayerService.recheck() }; prefs.fgOn = e != null }
+                change { if (e != null) chooseForeign(a, prefs, e, { !a.isDestroyed }, { shown(it, null) }) { change {}; PlayerService.recheck() }; prefs.fgOn = e != null }
                 PlayerService.recheck()
             }
             .setNegativeButton(R.string.cancel, null)

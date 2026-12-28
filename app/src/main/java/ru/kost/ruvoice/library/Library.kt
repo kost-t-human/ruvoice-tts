@@ -46,6 +46,8 @@ object Library {
     @Volatile var scanning = false; private set
     /** Книг больше [LibRules.MAX], взяты не все. */
     @Volatile var full = false; private set
+    /** Вложенные папки, которые последний обход не прочел, с именем выбранной впереди. */
+    @Volatile var failed = emptyList<String>(); private set
     /** Папка на экране: названия ее книг читаются первыми. */
     @Volatile var near = LibPlace("")
 
@@ -106,7 +108,7 @@ object Library {
         io.execute {
             read(app)
             val f = index.folders.firstOrNull { it.tree == tree } ?: return@execute
-            index = index.remove(tree); save(app)
+            val was = index; index = index.remove(tree); save(app); forget(app, was)
             // и права на папки внутри нее, которые она забрала ([LibIndex.add]): до этого по ним открывались последние книги.
             // Право папки, добавленной отдельно, остается у нее, а той, куда пишется книга, - у записи, пока та не закончена
             for (t in granted(app)) { val id = DocumentsContract.getTreeDocumentId(t)
@@ -148,13 +150,13 @@ object Library {
         val was = index
         try {
             scanning = true; full = false; tell()
-            var left = LibRules.MAX
+            var left = LibRules.MAX; val bad = ArrayList<String>()
             for (f in was.folders) {
                 val found = scan(app.contentResolver, f, left, s)
-                left -= found.books.size; full = left <= 0
+                found.failed.mapTo(bad) { "${f.name}/$it" }; failed = bad.toList(); left -= found.books.size; full = left <= 0
                 index = index.merge(f.tree, found); tell()
             }
-            if (was.folders.isNotEmpty()) save(app)
+            if (was.folders.isNotEmpty()) { save(app); forget(app, was) }
         } finally { scanning = false; tell() }
         val news = was.books.mapTo(HashSet()) { it.file } != index.books.mapTo(HashSet()) { it.file } || was.folders != index.folders
         main.post { val a = asked; asked = false; watchers.toList().forEach { it.onScanned(a || news) } }
@@ -221,7 +223,7 @@ object Library {
                         checkStop()   // прерванный ответ не запоминать
                         if (shut) broken += b.file else heads[b.file] = h   // не прочелся (вынули карту) - в другой раз
                     }
-                } finally { if (heads.isNotEmpty()) { index = index.titled(heads); dirty = true; tell() } }
+                } finally { if (heads.isNotEmpty()) { about(app).put(heads.mapValues { it.value?.about.orEmpty() }); index = index.titled(heads); dirty = true; tell() } }
                 if (SystemClock.elapsedRealtime() - saved > 15_000) { save(app); saved = SystemClock.elapsedRealtime(); dirty = false }
             }
         } finally { if (dirty) save(app) }
@@ -234,6 +236,12 @@ object Library {
 
     /** noBackupFilesDir: названия книг и папок человека в облачную копию не идут. */
     private fun disk(app: Context) = fileForTest ?: File(app.noBackupFilesDir, "library.txt")
+
+    private var abouts: LibAbout? = null
+    /** Описания книг. Не на главном потоке. */
+    fun about(ctx: Context): LibAbout = synchronized(rights) { abouts ?: LibAbout(File(disk(ctx.applicationContext).path + ".about")).also { abouts = it } }
+    /** Книг, которые были в [was], больше нет - и описания их не нужны. */
+    private fun forget(app: Context, was: LibIndex) { val now = index.books.mapTo(HashSet()) { it.file }; about(app).drop(was.books.mapNotNullTo(HashSet()) { b -> b.file.takeIf { it !in now } }) }
 
     private fun read(app: Context) { synchronized(rights) {
         if (loaded) return
@@ -255,6 +263,6 @@ object Library {
     /** Начать с индекса [file], будто процесс новый; null - настоящий. Ждет, пока кончится прежняя работа. */
     @VisibleForTesting fun resetForTest(file: File?) {
         FutureTask { stop() }.also(main::post).get()
-        io.submit { fileForTest = file; index = LibIndex(); loaded = false; full = false }.get()
+        io.submit { synchronized(rights) { abouts?.close(); abouts = null }; fileForTest = file; index = LibIndex(); loaded = false; full = false; failed = emptyList() }.get()
     }
 }

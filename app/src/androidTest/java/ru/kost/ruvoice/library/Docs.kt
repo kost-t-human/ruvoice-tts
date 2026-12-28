@@ -31,6 +31,8 @@ class Docs(private val ctx: Context) {
     fun many(dir: String, n: Int, text: String) { call("many", dir, Bundle().apply { putInt("n", n); putString("text", text) }) }
     fun delete(path: String) { call("delete", path) }
     fun card(there: Boolean) { call("down", null, Bundle().apply { putBoolean("on", !there) }) }
+    /** Папка с именем [name] не читается; null - читаются все. */
+    fun shut(name: String?) { call("shut", name) }
     /** Списки папок пусты и помечены как неполные. */
     fun loading(on: Boolean) { call("loading", null, Bundle().apply { putBoolean("on", on) }) }
     /** Провайдер без переименования. */
@@ -53,7 +55,7 @@ class Docs(private val ctx: Context) {
         const val BIG = 4466
         fun big(text: String = "Поздним вечером смотритель запер ворота.") = fb2("Книга NN", "Автор PP", text, "<sequence name=\"Серия PP\" number=\"NN\"/>")
         const val AUTHORITY = "ru.kost.ruvoice.test.docs"
-        fun fb2(title: String, author: String = "Петров", text: String = "Поздним вечером смотритель запер ворота.", series: String = "") = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info>" +
-            "<author><last-name>$author</last-name></author><book-title>$title</book-title><lang>ru</lang>$series</title-info></description><body><section><p>$text</p></section></body></FictionBook>"
+        fun fb2(title: String, author: String = "Петров", text: String = "Поздним вечером смотритель запер ворота.", series: String = "", about: String = "") = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info>" +
+            "<author><last-name>$author</last-name></author><book-title>$title</book-title><lang>ru</lang>$series<annotation>$about</annotation></title-info></description><body><section><p>$text</p></section></body></FictionBook>"
     }
 }

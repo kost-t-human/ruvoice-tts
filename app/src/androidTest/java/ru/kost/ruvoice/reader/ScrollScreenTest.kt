@@ -74,6 +74,19 @@ class ScrollScreenTest : BookScreen() {
     private fun shot(): Bitmap = main { Bitmap.createBitmap(pv.width, pv.height, Bitmap.Config.ARGB_8888).also { pv.draw(Canvas(it)) } }
     private fun rebuild() = main { PageView::class.java.getDeclaredMethod("build").run { isAccessible = true; invoke(pv) } }
 
+    /** Маркер у низа: текст едет под ним, выделение растет; отпустили - стоит. Касание мимо снимает и ничего не двигает. */
+    @Test fun edgeRollsWhileSelecting() = reader {
+        val at = page!!.startOffset; main { assertTrue(pv.select(at + 1)) }; val start = main { pv.selection }!!.first; val h = main { pv.handle(true)!! }
+        val t = SystemClock.uptimeMillis(); val x = 0.5f; val low = pv.height - 4f
+        event(MotionEvent.ACTION_DOWN, t, 0, h.centerX() / pv.width, h.centerY()); event(MotionEvent.ACTION_MOVE, t, 20, x, low); val end = main { pv.selection }!!.last
+        waitFor("едет", 5_000) { page!!.startOffset > end }
+        event(MotionEvent.ACTION_UP, t, 3000, x, low); settled(); val stood = page
+        main { pv.selection!!.let { assertEquals(start, it.first); assertTrue("$it $stood", it.last in stood!!.startOffset - 200..stood.endOffset + 200) } }
+        Thread.sleep(400); assertEquals("стоит", stood, page); assertNull("начало за экраном", main { pv.handle(false) })
+        drag(pv.height / 4); settled(); assertNotNull("свиток ведут и с выделением", main { pv.selection }); val moved = page; assertTrue(moved!!.startOffset < stood!!.startOffset)
+        tap(0.5f, 0.3f); assertNull(main { pv.selection }); settled(); assertEquals(moved, page); assertFalse(now.playing)
+    }
+
     /** Палец ведет текст, вбок и вниз - ничего другого; сдвинутый холст рисует то же, что построенный заново. */
     @Test fun fingerScrolls() = reader {
         val first = page!!; val h = main { pv.height }

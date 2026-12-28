@@ -1293,13 +1293,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private fun pickChapterSound() {
         fun find() = try { soundPicker.launch(arrayOf("audio/*", "application/ogg")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
         if (ChapterSound.list(sounds).isEmpty()) return find()
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; var ask: AlertDialog? = null
         val d = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_chapter).setView(ScrollView(this).apply { addView(list) })
-            .setNegativeButton(R.string.cancel, null).setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() }.setOnDismissListener { sounding?.stop() }.create()
+            .setNegativeButton(R.string.cancel, null).setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() }.setOnDismissListener { sounding?.stop(); ask?.dismiss() }.create()
         fun fill() {
             list.removeAllViews()
             val all = ChapterSound.list(sounds)
-            for (f in listOf("", ChapterSound.ALL).take(if (all.size > 1) 2 else 1) + all) {
+            for (f in listOf("", ChapterSound.ALL).take(if (all.size > 1 || player.chapterSound == ChapterSound.ALL) 2 else 1) + all) {
                 val v = layoutInflater.inflate(R.layout.item_sound, list, false).also(list::addView); val name = ChapterSound.name(f); val own = f in all
                 v.findViewById<RadioButton>(R.id.soundName).run {
                     text = if (own) name else getString(if (f.isEmpty()) R.string.ps_warn_none else R.string.ps_chapter_turns)
@@ -1309,7 +1309,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 v.findViewById<View>(R.id.soundDelete).run {
                     isVisible = own; contentDescription = getString(R.string.ps_chapter_delete, name); tip()
                     setOnClickListener {
-                        MaterialAlertDialogBuilder(this@PlayerSettingsActivity).setMessage(getString(R.string.ps_chapter_delete_ask, name)).setNegativeButton(R.string.cancel, null)
+                        ask = MaterialAlertDialogBuilder(this@PlayerSettingsActivity).setMessage(getString(R.string.ps_chapter_delete_ask, name)).setNegativeButton(R.string.cancel, null)
                             .setPositiveButton(R.string.delete) { _, _ ->
                                 sounding?.stop(); ChapterSound.delete(sounds, f)
                                 change { if (player.chapterSound == f || ChapterSound.list(sounds).isEmpty()) player.chapterSound = "" }
@@ -1341,12 +1341,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     /** Звучит по кнопке "Прослушать". */
     @VisibleForTesting internal var sounding: SoundTrial? = null
+    private var heard: File? = null
     private fun hearChapterSound(f: File) {
-        sounding?.let { it.stop(); return }   // второе нажатие обрывает
+        sounding?.let { it.stop(); if (heard == f) return }   // второе нажатие обрывает
         val m = MediaPlayer(); lateinit var t: SoundTrial
         t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { m.release(); sounding = null; t.close(); t.goOn() }
         if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
-        sounding = t
+        sounding = t; heard = f
         fun broken() { t.stop(); snack(getString(R.string.ps_chapter_bad)) }
         m.setOnCompletionListener { t.stop() }; m.setOnErrorListener { _, _, _ -> broken(); true }
         try {

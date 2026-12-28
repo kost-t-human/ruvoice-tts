@@ -31,6 +31,8 @@ import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -88,7 +90,9 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.HeadLike
 import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.clearActions
@@ -283,7 +287,7 @@ class ReaderActivity : AppCompatActivity() {
         pv = PageView(this); pv.scroll = prefs.scroll
         findViewById<ViewGroup>(R.id.page).addView(pv, 0)
         paint(); wire(); fullScreen(); headerPlace()
-        onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, returning); onBackPressedDispatcher.addCallback(this, controlsBack)   // последний - первый
+        onBackPressedDispatcher.addCallback(this, leaving); onBackPressedDispatcher.addCallback(this, returning); onBackPressedDispatcher.addCallback(this, controlsBack); onBackPressedDispatcher.addCallback(this, selectBack)   // последний - первый
         window.decorView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post(::sheet) }
         window.decorView.post(::sheet)   // экрану после recreate() система отдает прежнее окно, его размер уже не сменится
         // срок кнопок возврата идет и через поворот
@@ -591,7 +595,7 @@ class ReaderActivity : AppCompatActivity() {
             val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
             if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
             val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
-            word?.let { wordMenu(it, x, y) }
+            word?.let { selectWord(it, x, y) }
             // второе касание подряд: пускает, если первое застало тишину, а если оно остановило - не пускает обратно
             val t = SystemClock.uptimeMillis(); val was = tapWas
             val again = does == TapCenter.TWICE && was != null && t - tapAt < ViewConfiguration.getDoubleTapTimeout() && hypot(was.x - x, was.y - y) < ViewConfiguration.get(this).scaledDoubleTapSlop
@@ -606,6 +610,8 @@ class ReaderActivity : AppCompatActivity() {
         pv.onImage = ::showPicture
         pv.onReadHere = { jump(it, play = true) }
         pv.onLongPress = ::pressed
+        pv.onSelect = { r, done -> selectBack.isEnabled = r != null; selectBar.show(r, done); if (r == null) followVoice(ReaderRules.place(now)) }
+        pv.onEdge = { z -> val p = pv.page; val b = kept.pages; turnByHand(z); p != null && b != null && if (z == Zone.NEXT) p.endOffset < b.length else p.startOffset > 0 }
         pv.onDoubleTap = ::pressed
         pv.doubleTaps = { prefs.doubleTap && prefs.tapCenter != TapCenter.WORD && prefs.tapCenter != TapCenter.TWICE && !ScreenReaders.anyActive(this) }
         pv.onPronounce = { at, words -> pickWord(at, words) }
@@ -661,17 +667,19 @@ class ReaderActivity : AppCompatActivity() {
     private fun command(name: String, value: Int) = sameBook { it.send(name, value) }
 
     /** Явный переход: страница снова идет за чтением; с [land] на паузе и фокус чтеца встанет на новое место. */
-    private fun follow(land: Boolean = false) { keepFocus(); pv.halt(); rolledAt = 0; kept.follow = true; landing = land && !now.playing; spot = null }
+    private fun follow(land: Boolean = false) { pv.deselect(); keepFocus(); pv.halt(); rolledAt = 0; kept.follow = true; landing = land && !now.playing; spot = null }
 
+    /** Последний прыжок - чтение с выбранного места, а не взгляд в сторону: "Назад" его не отменяет. */
+    private var reads = false
     /** Перейти к месту [offset]; звук только с [play]. */
     private fun jump(offset: Int, play: Boolean = false) {
-        follow(land = !play); sameSeries()
+        follow(land = !play); sameSeries(); reads = play; if (play) kept.jumpedAt = 0
         if (!play) command(PlayerService.SEEK, offset)
         // читать - когда место уже сменилось: на перемотку плеер отвечает прежней причиной тишины, и она сошла бы за новый отказ
         else sameBook { it.send(PlayerService.SEEK, offset).addListener({ if (!isDestroyed) sameBook { read() } }, ContextCompat.getMainExecutor(this)) }
     }
 
-    private fun chapter(step: Int) { follow(); sameSeries(); command(PlayerService.CHAPTER, step) }
+    private fun chapter(step: Int) { follow(); sameSeries(); reads = false; command(PlayerService.CHAPTER, step) }
     /** Шаг [a] (из [HeadsetAct.SIDES]) вперед или, если не [on], назад. */
     private fun step(a: HeadsetAct, on: Boolean) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
         when (a) {
@@ -766,7 +774,7 @@ class ReaderActivity : AppCompatActivity() {
             kept.left = null
             if (s.playing && !old.playing && old.uri != null) { kept.follow = true; rolledAt = 0 }   // включили голос: страница к нему
         }
-        if (old.uri == s.uri && s.back != null && s.back !== old.back) offerBack()
+        if (old.uri == s.uri && s.back != null && s.back !== old.back) { offerBack(); if (reads) kept.jumpedAt = 0; reads = false }
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
@@ -778,7 +786,7 @@ class ReaderActivity : AppCompatActivity() {
             forget()
             // та же книга, прочитанная заново: окна откроются с тем, что в них было
             kept.wording = kept.wording?.takeIf { kept.uri == s.uri && ReaderRules.para(doc, it.place.para.start) == it.place.para }
-            if (kept.uri != s.uri) saveDraft()   // пачка перешла к следующему файлу, пока писали
+            if (kept.uri != s.uri) { saveDraft(); kept.jumpedAt = 0 }   // пачка перешла к следующему файлу, пока писали
             kept.doc = doc; kept.uri = s.uri; kept.follow = true; kept.left = null; kept.view = null; kept.part = null; declined = null; kept.takes = null; kept.takesTold = false
             controls()
             val said = if (PlayerService.tellDamaged()) getString(R.string.book_damaged) else PlayerService.tellGap()?.let { getString(R.string.book_gap, it.first, it.second) }
@@ -841,6 +849,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */
     private fun followVoice(at: Int) {
+        if (pv.selection != null) return   // из-под пальца не уводить; снимут выделение - позовут снова
         if (pv.scroll && want == null && (pv.moving || pv.touching)) return
         val calm = !pv.scroll || !now.playing || SystemClock.uptimeMillis() - rolledAt > 3000   // только что вели пальцем: из-под глаз не увозить
         if (want == null && pv.page?.let { ReaderRules.onPage(it, now) } == true) {
@@ -1162,7 +1171,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Показать найденное место [offset], как если бы до него долистали: голос и место чтения прежние, "Назад" вернет к ним. */
     private fun look(offset: Int) {
-        byHand(); pv.halt()
+        PlayerService.awake(); byHand(); pv.halt()
         kept.follow = false; spot = offset   // свиток сообщает о новом месте сразу, и без этого уехал бы обратно к голосу
         show(offset, byVoice = false)
         shownByHand(); kept.looked = !kept.follow
@@ -1315,6 +1324,7 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
     private fun returns() = kept.doc != null && !hidden && ReaderRules.returns(kept.jumpedAt, SystemClock.elapsedRealtime(), kept.looked, now.back != null, player.returnMin)
+    private val selectBack = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = pv.deselect() }
     /** Спрятано все: первое "Назад" возвращает кнопки. */
     private val controlsBack = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = hidePanel(false) }
 
@@ -1502,7 +1512,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun chapterNow() = ReaderRules.tocIndex(ReaderRules.toc(kept.doc!!), ReaderRules.place(now))
 
-    private fun contents() {
+    @VisibleForTesting internal fun contents() {
         val doc = kept.doc ?: return
         val uri = now.uri ?: return; val store = PlayerService.store(this)
         // ответ диска и закрытие приходят позже: к тому времени открытым может быть уже другое оглавление
@@ -1510,7 +1520,7 @@ class ReaderActivity : AppCompatActivity() {
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
             if (prefs.markNotes) { p -> editNote(p, p.note) {} } else null,
-            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { heads("") }, { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
@@ -1628,6 +1638,7 @@ class ReaderActivity : AppCompatActivity() {
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
+        if (doc != null) kept.uri?.takeIf { !OwnText.mine(it) }?.let { u -> item(R.string.book_about) { val refocus = returning(); disk({ AboutDialog.read(this@ReaderActivity, Uri.parse(u)) }) { h -> if (kept.doc === doc) AboutDialog.show(this@ReaderActivity, h, doc.title, doc.author).own().setOnDismissListener { refocus() } } } }
         item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         show(); dimPopup(prefs)
     }
@@ -2030,7 +2041,7 @@ class ReaderActivity : AppCompatActivity() {
         kept.inPicture = true; ImageActivity.open(this, doc, at)
     }
 
-    /** Долгое нажатие на текст или двойное касание: меню у пальца или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
+    /** Долгое нажатие на текст или двойное касание: выделить или сразу то, что выбрали ([ReadingPrefs.holdText]). Слова под пальцем нет - меню. */
     private fun pressed(offset: Int, x: Float, y: Float) {
         when (prefs.holdText) {
             HoldText.MENU -> {}
@@ -2038,13 +2049,38 @@ class ReaderActivity : AppCompatActivity() {
             HoldText.PLAY -> { play.performClick(); return }
             HoldText.FIX -> wordAt(offset)?.let { pronounce(it); return }
         }
-        wordMenu(offset, x, y)
+        selectWord(offset, x, y)
     }
+    /** Чтецу выделение не вести: ему меню слова, как и на картинке. */
+    private fun selectWord(offset: Int, x: Float, y: Float) { if (ScreenReaders.anyActive(this) || !pv.select(offset)) wordMenu(offset, x, y) }
+
+    @VisibleForTesting internal val selectBar by lazy { SelectionBar(pv, ::selectItems) }
+    private fun selectItems(menu: Menu, r: IntRange) {
+        val doc = kept.doc ?: return
+        /** [main] - на самой панели, остальное в "Еще". Выделение свое дело сделало и снимается. */
+        fun item(title: Int, main: Boolean = false, act: () -> Unit) = menu.add(0, title, 0, title).setOnMenuItemClickListener { pv.deselect(); act(); true }
+            .setShowAsAction(if (main) MenuItem.SHOW_AS_ACTION_IF_ROOM else MenuItem.SHOW_AS_ACTION_NEVER)
+        val word = if (PageSelection.single(doc, r)) wordAt(r.first) else null
+        fun text() = PageSelection.text(doc, r)
+        item(R.string.reader_read_from_here, main = true) { jump(r.first, play = true) }
+        item(android.R.string.copy, main = true) { copy(text()) }
+        item(R.string.rec_share, main = true) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text()), null)) }
+        word?.let { w -> item(R.string.reader_stress, main = true) { pronounce(w) } }
+        item(lookupName()) { lookup(word?.word ?: text()) }
+        word?.let { w ->
+            item(R.string.reader_was) { was(w) }
+            if (hasTerms()) item(R.string.reader_term) { glossary(w.word) }
+        }
+        if (prefs.spellWord) ReaderRules.para(doc, r.first).let { p -> SignBySign.at(p.text, r.first - p.start)?.takeIf { r.last - p.start in it }?.let { s -> item(R.string.reader_signs) { bySigns(p.text.substring(s)) } } }
+        if (SkipRules.at(doc, r.first, r.last).any(::canSkip)) item(R.string.reader_skip) { askSkip(r.first, r.last + 1) }
+        headAt(r)?.let { p -> item(R.string.reader_head) { askHeads(p) } }
+    }
+    private fun was(w: Pronounce) { kept.doc?.let { SearchDialog(this, it, w.para.start + w.range.first, w.word, ::hitPlace, ::look).dialog.own() } }
 
     private fun wordAt(offset: Int): Pronounce? = kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }
         ?.let { p -> Pronounce.wordAt(p.text, offset - p.start)?.let { Pronounce(p, it) } }
 
-    private fun wordMenu(offset: Int, x: Float, y: Float) {
+    @VisibleForTesting internal fun wordMenu(offset: Int, x: Float, y: Float) {
         val host = findViewById<ViewGroup>(R.id.page)
         val at = View(this).apply { translationX = x; translationY = y }
         host.addView(at, 1, 1)
@@ -2056,12 +2092,13 @@ class ReaderActivity : AppCompatActivity() {
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }
                 word?.let { w -> menu.add(getString(R.string.pron_word, w.word)).setOnMenuItemClickListener { pronounce(w); true } }
                 if (!prefs.wordApps) lookup()
-                word?.let { w -> menu.add(R.string.reader_was).setOnMenuItemClickListener { kept.doc?.let { doc -> SearchDialog(this@ReaderActivity, doc, p.start + w.range.first, w.word, ::hitPlace, ::look).dialog.own() }; true } }
+                word?.let { w -> menu.add(R.string.reader_was).setOnMenuItemClickListener { was(w); true } }
                 if (hasTerms()) word?.let { w -> menu.add(R.string.reader_term).setOnMenuItemClickListener { glossary(w.word); true } }
                 menu.add(R.string.reader_copy).setOnMenuItemClickListener { copyPhrase(offset, offset + 1); true }
                 menu.add(R.string.reader_select).setOnMenuItemClickListener { textWindow(R.string.reader_select, p.start..p.start + p.text.length, offset); true }
                 if (prefs.spellWord) SignBySign.at(p.text, offset - p.start)?.let { r -> menu.add(R.string.reader_signs).setOnMenuItemClickListener { bySigns(p.text.substring(r)); true } }
                 if (SkipRules.at(kept.doc!!, offset).any(::canSkip)) menu.add(R.string.reader_skip).setOnMenuItemClickListener { askSkip(offset, offset + 1); true }
+                headAt(offset..offset)?.let { menu.add(R.string.reader_head).setOnMenuItemClickListener { _ -> askHeads(it); true } }
                 if (prefs.wordApps) lookup()
             }
             setOnDismissListener { host.removeView(at) }
@@ -2092,14 +2129,15 @@ class ReaderActivity : AppCompatActivity() {
         catch (e: SecurityException) { Toast.makeText(this, R.string.reader_no_lookup, Toast.LENGTH_LONG).show() }   // чужое окно закрыто разрешением
     }
 
+    private fun copy(s: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(kept.doc?.title, s))
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.reader_copied, Toast.LENGTH_SHORT).show()   // новее говорит сама система
+    }
+
     /** Скопировать предложение; если в куске с [from] до [to] их несколько - спросить, какое. */
     private fun copyPhrase(from: Int, to: Int) {
         val doc = kept.doc ?: return
         val all = PlayerService.phrases(from, to).ifEmpty { ReaderRules.para(doc, from).let { listOf(it.start until it.start + it.text.length) } }.map { ReaderRules.text(doc, it) }.filter { it.isNotEmpty() }
-        fun copy(s: String) {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(doc.title, s))
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.reader_copied, Toast.LENGTH_SHORT).show()   // новее говорит сама система
-        }
         if (all.size < 2) { all.firstOrNull()?.let(::copy); return }
         val refocus = returning()
         MaterialAlertDialogBuilder(this).setTitle(R.string.reader_copy).setItems(all.toTypedArray()) { _, i -> copy(all[i]); refocus() }
@@ -2163,6 +2201,27 @@ class ReaderActivity : AppCompatActivity() {
             skips({ it - rule + rule }) { bar = snack(findViewById(R.id.root), getString(R.string.reader_skip_done)) { low().setTextMaxLines(8).patient().setAction(R.string.undo) { skips({ it - rule }) } } }
             refocus()
         }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
+    }
+
+    /** Абзац вокруг [r], если это может быть заголовок: один и короткий. */
+    private fun headAt(r: IntRange): Para? = kept.doc?.let { ReaderRules.para(it, r.first) }?.takeIf { !it.kind.stub && it.text.trim().length in 1..HeadLike.MAX && r.last <= it.start + it.text.length }
+
+    /** По образцу [p] нашлись другие заголовки: показать их и разделить книгу. */
+    private fun askHeads(p: Para) {
+        val doc = kept.doc ?: return; val refocus = returning()
+        disk({ HeadLike.find(doc, p.text).map { ReaderRules.para(doc, it).text.trim() } }) { all ->
+            if (kept.doc !== doc) return@disk
+            val b = MaterialAlertDialogBuilder(this)
+            if (all.size < 2) b.setTitle(R.string.reader_head).setMessage(R.string.reader_heads_none).setPositiveButton(R.string.close) { _, _ -> refocus() }
+            else b.setTitle(resources.getQuantityString(R.plurals.reader_heads_found, all.size, all.size)).setMessage(all.take(20).joinToString("\n") + if (all.size > 20) "\n…" else "")
+                .setPositiveButton(R.string.reader_heads_split) { _, _ -> heads(p.text) }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }
+            b.setOnCancelListener { refocus() }.show().own()
+        }
+    }
+    /** Поделить книгу на главы по образцу [sample], "" - как в файле. Она откроется заново на том же месте, и чтение пойдет дальше. */
+    private fun heads(sample: String) {
+        val uri = kept.uri ?: return; val store = PlayerService.store(this)
+        disk({ store.update(uri) { it.copy(heads = sample) } }) { PlayerService.reopen() }
     }
 
     /** Сменить правила книги; остаток ее плеер считает заново. */

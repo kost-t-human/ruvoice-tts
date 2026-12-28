@@ -53,6 +53,25 @@ class LibraryDeviceTest {
         assertEquals(want, books); assertTrue(Library.index.books.all { it.read })
     }
 
+    /** Имена папок с точкой, буквами разных языков и пробелами обходятся; одна не читается - остальные на месте, о ней известно. */
+    @Test fun oddNamesAndShutFolder() {
+        for ((i, d) in listOf("12.05", "Фантастика", "ABC/где/то", "а-я (1)", "Ё %20 #1").withIndex()) docs.write("Books/$d/$i.fb2", Docs.fb2("Книга $i"))
+        add("mem:Books"); assertEquals(5, books.size); assertTrue(Library.failed.isEmpty())
+        docs.write("Books/12.05/new.fb2", Docs.fb2("Новая")); docs.shut("ABC"); refresh()
+        assertEquals("прежние книги непрочитанной папки остаются", 6, books.size); assertEquals(listOf("Books/ABC"), Library.failed)
+        docs.shut(null); refresh(); assertTrue(Library.failed.isEmpty()); assertEquals(6, books.size)
+    }
+
+    /** Описание ищется вместе с книгой и уходит вместе с ней. */
+    @Test fun aboutFollowsBook() {
+        docs.write("Books/a.fb2", Docs.fb2("Первая", about = "<p>Планета и ОКЕАН.</p>")); docs.write("Books/b.fb2", Docs.fb2("Вторая", about = "<p>Ёлка</p>"))
+        add("mem:Books"); titled(); fun with(w: String) = Library.about(ctx).with(w).map { it.substringAfterLast('/') }
+        assertEquals(listOf("a.fb2"), with("океан")); assertEquals(listOf("b.fb2"), with("елка"))
+        docs.delete("Books/a.fb2"); refresh(); assertEquals(emptyList<String>(), with("океан"))
+        docs.restart(); assertEquals("после перезапуска", listOf("b.fb2"), with("елка"))
+        ins.runOnMainSync { Library.load(ctx) }; waitFor("с диска") { Library.loaded }; ins.runOnMainSync { Library.remove(ctx, Library.index.folders.single().tree) }; waitFor("убрана") { Library.index.folders.isEmpty() && with("елка").isEmpty() }
+    }
+
     /** Карту вынули - книги и названия остаются; вернули - пропавшее ушло, новое и измененное прочлось. */
     @Test fun cardOutKeepsIndex() {
         docs.write("Books/a.fb2", Docs.fb2("Первая")); docs.write("Books/b.fb2", Docs.fb2("Вторая"))

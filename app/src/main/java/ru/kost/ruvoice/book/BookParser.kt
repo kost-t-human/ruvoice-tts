@@ -9,7 +9,7 @@ import java.io.RandomAccessFile
 
 object BookParser {
     /** Поднимать при любом изменении вывода разбора (кэш BookCache со старой версией отбрасывается). */
-    const val VERSION = 22
+    const val VERSION = 23
     const val MAX_PARA = 2000
     const val MAX_CHAPTER = 60_000
     /** Обложка больше не берется: она в памяти все время, пока открыта книга. */
@@ -115,7 +115,7 @@ object BookParser {
         return out
     }
 
-    private fun splitChapter(c: Chapter): List<Chapter> {
+    internal fun splitChapter(c: Chapter): List<Chapter> {
         val parts = ArrayList<MutableList<Para>>(); var size = 0
         for (p in c.paras) {
             if (parts.isEmpty() || size + p.text.length + 1 > MAX_CHAPTER) { parts.add(ArrayList()); size = 0 }
@@ -188,7 +188,7 @@ object BookParser {
         val (shown, found) = if (pics == null || refs.isEmpty()) refs to null else silence(chapters.flatMap { it.paras }, refs, pics, own == null)
         var off = 0; var ri = 0; val images = LinkedHashMap<Int, ImageRef>()
         val chs = chapters.flatMap(::splitChapter).map { c -> c.copy(paras = c.paras.map { p -> p.copy(start = off).also { if (p.kind == ParaKind.IMAGE) images[off] = shown[ri++]; off += p.text.length + 1 } }) }
-        return BookDoc(title, author, langCode(lang).ifEmpty { "ru" }, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images, printed(pages, chs))
+        return BookDoc(title, author, langCode(lang).ifEmpty { "ru" }, chs, notes, own ?: found?.let { pics!!.bytes(it) }, images, printed(pages, chs)).let(HeadLike::auto)
     }
 
     /** Места страниц в готовой книге: на первом знаке страницы, а не на пробеле перед ним и не в хвосте прошлого абзаца. */
@@ -311,14 +311,14 @@ object BookParser {
     internal fun epubNames(opf: String): BookHead.Head {
         val metas = opfMetaRe.findAll(opf).map { it.groupValues[1] to it.groupValues[2] }.toList()
         fun named(n: String) = metas.firstOrNull { Book.attr(it.first, "name") == n }?.let { Book.attr(it.first, "content") }
-        fun head(series: String, number: String?) = BookHead.Head(dc(opf, "title"), dc(opf, "creator"), series, seriesNumber(number))
+        fun head(series: String, number: String?) = BookHead.Head(dc(opf, "title"), dc(opf, "creator"), series, seriesNumber(number), about(tag(opf, "dc:description")))
         seriesName(named("calibre:series")).let { if (it.isNotEmpty()) return head(it, named("calibre:series_index")) }
         // epub 3: набор ("Все романы") книга называет так же, как серию, их различает collection-type
-        fun about(m: Pair<String, String>, p: String) = Book.attr(m.first, "id")?.let { id -> metas.firstOrNull { Book.attr(it.first, "refines") == "#$id" && Book.attr(it.first, "property") == p }?.second?.trim() }
+        fun refined(m: Pair<String, String>, p: String) = Book.attr(m.first, "id")?.let { id -> metas.firstOrNull { Book.attr(it.first, "refines") == "#$id" && Book.attr(it.first, "property") == p }?.second?.trim() }
         val all = metas.filter { Book.attr(it.first, "property") == "belongs-to-collection" && it.second.isNotBlank() }
-        val series = all.filter { about(it, "collection-type") == "series" }
-        val c = series.firstOrNull { seriesNumber(about(it, "group-position")) != null } ?: series.firstOrNull() ?: all.firstOrNull() ?: return head("", null)
-        return head(seriesName(c.second), about(c, "group-position"))
+        val series = all.filter { refined(it, "collection-type") == "series" }
+        val c = series.firstOrNull { seriesNumber(refined(it, "group-position")) != null } ?: series.firstOrNull() ?: all.firstOrNull() ?: return head("", null)
+        return head(seriesName(c.second), refined(c, "group-position"))
     }
     private val opfMetaRe = Regex("<(?:\\w+:)?meta\\b([^<>]*)>([^<]*)")
 
@@ -862,8 +862,16 @@ object BookParser {
         // с номером, а нет такой - просто первая. Издательская лежит в publish-info
         val all = seqRe.findAll(info).map { it.value }.filter { seriesName(Book.attr(it, "name")).isNotEmpty() }.toList()
         val seq = all.firstOrNull { seriesNumber(Book.attr(it, "number")) != null } ?: all.firstOrNull()
-        return BookHead.Head(title, author, seriesName(seq?.let { Book.attr(it, "name") }), seriesNumber(seq?.let { Book.attr(it, "number") }))
+        return BookHead.Head(title, author, seriesName(seq?.let { Book.attr(it, "name") }), seriesNumber(seq?.let { Book.attr(it, "number") }), about(tag(info, "annotation")))
     }
+    /** Описание книги абзацами. У epub разметка в нем бывает записана знаками (&lt;p&gt;) или лежит в CDATA. */
+    private fun about(s: String?): String {
+        val t = s?.replace("<![CDATA[", "")?.replace("]]>", "") ?: return ""
+        return (if (hiddenTagRe.containsMatchIn(t)) entities(t) else t).split(lineRe).map { plain(it).replace(gapsRe, " ") }.filter { it.isNotBlank() }.joinToString("\n")
+    }
+    private val hiddenTagRe = Regex("&lt;/?[a-zA-Z]+[^<>]*?&gt;")
+    private val lineRe = Regex("\\n|</?(?:p|div|br|li|ul|ol|h[1-6]|v|stanza|subtitle|empty-line|tr|blockquote)\\b[^<>]*>", RegexOption.IGNORE_CASE)
+    private val gapsRe = Regex("[ \\t\\r\u00A0]+")
     private val seqRe = Regex("<sequence\\b[^<>]*>")
     private fun seriesName(s: String?) = s?.let(::plain)?.replace(spacesRe, " ").orEmpty()
     private val seriesNumberRe = Regex("[0-9]{1,9}([.,][0-9]{1,9})?")

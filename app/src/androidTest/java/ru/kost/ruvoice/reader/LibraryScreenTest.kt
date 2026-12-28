@@ -104,6 +104,33 @@ class LibraryScreenTest : BookScreen() {
         }
     }
 
+    /** Слово есть только в описании: книга найдена, и сказано почему; "О книге" показывает описание, в меню и у чтеца. */
+    @Test fun aboutBook() {
+        docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем", series = "<sequence name=\"Мир\" number=\"2\"/>", about = "<p>Планета и океан.</p><p>Второй абзац.</p>")); docs.write("Books/b.fb2", Docs.fb2("Мост"))
+        screen {
+            pick("mem:Books"); waitFor("книги") { titles().toSet() == setOf("Мост", "Солярис") }
+            main { v<EditText>(R.id.shelfQuery).setText("океан") }; waitFor("по описанию") { titles() == listOf("Солярис") && ctx.getString(R.string.library_by_about) in rows()[0].second }
+            main { v<EditText>(R.id.shelfQuery).setText("солярис") }; waitFor("по названию") { titles() == listOf("Солярис") && ctx.getString(R.string.library_by_about) !in rows()[0].second }
+            val name = ctx.getString(R.string.book_about)
+            assertTrue("у чтеца", main { ViewCompat.getAccessibilityDelegate(row("Солярис")); row("Солярис").createAccessibilityNodeInfo().actionList.any { it.label?.toString() == name } })
+            main { (row("Солярис").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
+            seen(withText("Лем\nМир, книга 2\n\nПланета и океан.\n\nВторой абзац."), isDialog()); tapOn(withText(R.string.close), isDialog())
+            back(); waitFor("все") { titles().size == 2 }; main { (row("Мост").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
+            seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring(ctx.getString(R.string.book_about_none)), isDialog()); tapOn(withText(R.string.close), isDialog())
+        }
+    }
+
+    /** Папка не прочлась: под поиском строка, по нажатию - какая. */
+    @Test fun tellsUnreadFolders() {
+        docs.write("Books/ABC/a.fb2", Docs.fb2("Первая")); docs.write("Books/b.fb2", Docs.fb2("Вторая")); docs.shut("ABC")
+        screen {
+            pick("mem:Books"); val said = ctx.resources.getQuantityString(R.plurals.library_failed, 1, 1); fun line() = main { v<TextView>(R.id.libraryStatus).run { if (isShown) text.toString() else "" } }
+            waitFor("сказано") { titles() == listOf("Вторая") && line() == said }
+            main { v<View>(R.id.libraryStatus).performClick() }; seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring("Books/ABC"), isDialog())
+            docs.shut(null); tapOn(withText(R.string.library_refresh), isDialog()); waitFor("прочлась") { titles() == listOf("ABC", "Вторая") && line() == "" }
+        }
+    }
+
     /** Ушли с экрана и вернулись. */
     private fun away(sc: ActivityScenario<BooksActivity>) { sc.moveToState(Lifecycle.State.CREATED); sc.moveToState(Lifecycle.State.RESUMED) }
     private fun again() = waitFor("экран заново") { (main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() } as? BooksActivity)?.takeIf { it !== a }?.also { a = it } != null }

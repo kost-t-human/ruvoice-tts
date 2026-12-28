@@ -155,8 +155,9 @@ class BookStoreTest {
     @Test fun voiceKeptAndOldFilesRead() {
         val f = tmp.newFile("books.json"); val s = BookStore(f)
         s.put(entry("content://a", 1).copy(voice = "pak/golos")); assertEquals("pak/golos", s.get("content://a")!!.voice)
+        assertEquals("", s.get("content://a")!!.heads); s.put(entry("content://a", 1).copy(voice = "pak/golos", heads = "Глава 1")); assertEquals("Глава 1", s.get("content://a")!!.heads)
         val o = org.json.JSONArray(f.readText()).getJSONObject(0)
-        assertEquals("pak/golos", o.remove("voice")); f.writeText("[$o]")
+        assertEquals("pak/golos", o.remove("voice")); assertEquals("Глава 1", o.remove("heads")); f.writeText("[$o]")
         assertEquals("запись без поля", entry("content://a", 1), s.get("content://a"))
     }
 

@@ -539,7 +539,7 @@ object PlayerRules {
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
                 else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = fixes.edits, editsAt = fixes.editsAt, skips = fixes.skips, skipsAt = fixes.skipsAt, signs = if (auto != null) here.signs else here.signs.or(there.signs),
-            offered = here.offered || there.offered)
+            offered = here.offered || there.offered, heads = if (auto != null) here.heads else here.heads.ifEmpty { there.heads })
         return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 

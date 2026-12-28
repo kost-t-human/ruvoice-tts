@@ -29,10 +29,10 @@ import java.util.Date
  * книги, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
  * обновляется), [note] - открыть заметку закладки (null - заметок в списке нет), [remove] - удалить закладку, [send] - отправить
- * закладки текстом. */
+ * закладки текстом, [own] - вернуть главы, как в файле. */
 class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
-                private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, onClose: () -> Unit) {
+                private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, private val own: () -> Unit, onClose: () -> Unit) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
     private class Line(val text: String, val offset: Int?, val mark: Place? = null)
 
@@ -77,7 +77,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         fill()
         val gap = (16 * ctx.resources.displayMetrics.density).toInt()
         dialog = MaterialAlertDialogBuilder(ctx).setTitle(if (low) null else ctx.getString(R.string.reader_contents)).setView(view).setNegativeButton(R.string.close, null)
-            .setNeutralButton(R.string.reader_marks_send) { _, _ -> send(entry?.bookmarks.orEmpty()) }
+            .setNeutralButton(R.string.reader_marks_send) { _, _ -> if (tabs.selectedTabPosition == 0) own() else send(entry?.bookmarks.orEmpty()) }
             .setOnDismissListener { stay(); ask?.dismiss(); onClose() }
             .setBackgroundInsetTop(gap).setBackgroundInsetBottom(gap).show()
         offerSend()
@@ -85,7 +85,15 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         dialog.window?.setTitle(ctx.getString(R.string.reader_contents))   // имя окна для чтеца
     }
 
-    private fun offerSend() { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (tabs.selectedTabPosition == 1 && !entry?.bookmarks.isNullOrEmpty()) View.VISIBLE else View.GONE; dialog.keepButtons() }
+    /** Нижняя кнопка у каждого списка своя: главам - вернуть их из файла, закладкам - отправить. */
+    private fun offerSend() {
+        val heads = tabs.selectedTabPosition == 0
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).run {
+            setText(if (heads) R.string.reader_heads_file else R.string.reader_marks_send)
+            visibility = if (if (heads) !entry?.heads.isNullOrEmpty() else tabs.selectedTabPosition == 1 && !entry?.bookmarks.isNullOrEmpty()) View.VISIBLE else View.GONE
+        }
+        dialog.keepButtons()
+    }
 
     private fun top() = (current - if (low) 0 else 2).coerceAtLeast(0)
 
@@ -100,7 +108,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
                 e?.places.orEmpty().asReversed().distinctBy { it.offset }
                     .filter { p -> listOfNotNull(e?.sessionStart?.offset, timerAt?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) } }
-            else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) }
+            else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) } + if (chapters.size > 1) emptyList() else listOf(Line(ctx.getString(R.string.reader_heads_hint), null))
         }
         list.adapter!!.notifyDataSetChanged()
     }

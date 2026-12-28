@@ -94,6 +94,17 @@ class BookHeadTest {
             assertEquals("'$s'", "С" to n, series(fb2(info = seq("С", s)), "a.fb2"))
     }
 
+    @Test fun about() {
+        fun fb2About(a: String) = BookHead.read({ fb2(info = "<annotation>$a</annotation>").inputStream() }, "a.fb2")!!.about
+        assertEquals("Старый дом & река.\nСсылка внутри.", fb2About("<p>Старый  дом &amp; река.</p>\n<empty-line/><p><a l:href=\"#x\">Ссылка</a> <emphasis>внутри</emphasis>.</p>"))
+        assertEquals("", fb2About("<p> </p>")); assertEquals("без описания", "", BookHead.read({ fb2().inputStream() }, "a.fb2")!!.about)
+        assertEquals(BookHead.ABOUT, fb2About("<p>${"Слово ".repeat(1700)}</p>").length)
+        fun epubAbout(d: String) = BookHead.read({ zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to String(opf()).replace("</metadata>", "<dc:description>$d</dc:description></metadata>").toByteArray()).inputStream() }, "a.epub")!!.about
+        assertEquals("разметка внутри текста", "Первый абзац.\nВторой & третий.", epubAbout("&lt;div&gt;&lt;p class=\"x\"&gt;Первый абзац.&lt;/p&gt;&lt;p&gt;Второй &amp;amp; третий.&lt;/p&gt;&lt;/div&gt;"))
+        assertEquals("CDATA", "Раз.\nДва.", epubAbout("<![CDATA[<p>Раз.</p><p>Два.</p>]]>"))
+        assertEquals("простой текст, и знак меньше - не разметка", "Раз. 2 < 3\nДва.", epubAbout("Раз. 2 &lt; 3\nДва."))
+    }
+
     @Test fun epubSeries() {
         fun book(meta: String) = zip("mimetype" to "application/epub+zip".toByteArray(), "a.opf" to String(opf()).replace("</metadata>", "$meta</metadata>").toByteArray())
         assertEquals("Лес & поле" to 2.5, series(book("<meta name=\"calibre:series\" content=\"Лес &amp; поле\"/><meta content='2.5' name='calibre:series_index'/>"), "a.epub"))

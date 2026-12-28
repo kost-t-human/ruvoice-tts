@@ -248,7 +248,8 @@ class ChapterLayout(
         val add = stretch(para, line)
         var back = 0f
         if (add > 0) for (i in l.getLineStart(line) until l.getLineVisibleEnd(line)) if (l.text[i] == ' ') {
-            if (x < l.getPrimaryHorizontal(i) + back) break
+            val at = l.getPrimaryHorizontal(i); if (x < at + back) break
+            if (x < at + back + add) { back = x - at; break }   // в самом раздвинутом пробеле: это он, а не буквы слева
             back += add
         }
         return l.getOffsetForHorizontal(line, x - back)
