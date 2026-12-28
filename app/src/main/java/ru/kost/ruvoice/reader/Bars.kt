@@ -21,9 +21,10 @@ import com.google.android.material.button.MaterialButton
 import ru.kost.ruvoice.R
 import kotlin.math.ceil
 
-/** Быстрое действие в книге: кнопка шапки [id], она же значок быстрого меню. Порядок тут - порядок невыбранных в настройках. */
+/** Быстрое действие в книге: кнопка шапки [id], она же значок быстрого меню. Порядок тут - порядок невыбранных в настройках.
+ * [DICT] открывал словари и записан у людей под этим именем. */
 enum class BookAct(@StringRes val label: Int, @DrawableRes val icon: Int, @IdRes val id: Int) {
-    VOICE(R.string.act_voice, R.drawable.ic_voice, R.id.tempo), TIMER(R.string.act_timer, R.drawable.ic_timer, R.id.timer), DICT(R.string.act_dict, R.drawable.ic_dict, R.id.dicts),
+    VOICE(R.string.act_voice, R.drawable.ic_voice, R.id.tempo), TIMER(R.string.act_timer, R.drawable.ic_timer, R.id.timer), DICT(R.string.act_engine, R.drawable.ic_settings, R.id.dicts),
     MARK(R.string.player_mark, R.drawable.ic_bookmark_add, R.id.mark), CONTENTS(R.string.reader_contents, R.drawable.ic_toc, R.id.contents),
     FIND(R.string.reader_search, R.drawable.ic_search, R.id.find), FONT(R.string.ps_size, R.drawable.ic_font, R.id.font), BRIGHT(R.string.ps_bright, R.drawable.ic_bright, R.id.bright),
     NIGHT(R.string.reader_night, R.drawable.ic_night, R.id.night), FULL(R.string.ps_full, R.drawable.ic_full, R.id.full), QUICK(R.string.quick_title, R.drawable.ic_quick, R.id.quick);

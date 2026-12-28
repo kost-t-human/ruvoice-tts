@@ -222,7 +222,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "paperDay" to "", "paperNight" to "", "paperTile" to false, "paperVeil" to 70,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),
-            "headSize" to 16, "headBold" to false, "headOwn" to false, "headButtons" to BookAct.join(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS)),
+            "headSize" to 16, "headBold" to false, "headOwn" to false, "headButtons" to BookAct.join(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.CONTENTS)),
             "quick" to BookAct.join(listOf(BookAct.VOICE, BookAct.DICT, BookAct.TIMER, BookAct.MARK, BookAct.FIND, BookAct.FONT, BookAct.BRIGHT, BookAct.FULL)),
             "footPlace" to FootPlace.BOTTOM.name, "footAlways" to false, "footSize" to 12, "footBold" to false, "footLine" to FootLine.PROGRESS.name, "foot" to FootPart.join(listOf(FootPart.TIME, FootPart.BATTERY, FootPart.NAME, FootPart.PAGE)),
             "orientation" to ScreenOrientation.SYSTEM.name, "keepScreenOn" to KeepScreenOn.WHILE_READING.name, "screenMinutes" to 0, "volumeKeysTurnPages" to true, "volumeKeysAloud" to VolumeAloud.VOLUME.name, "volumeKeysWithReader" to false, "dimImagesAtNight" to true, "pageNotes" to false, "noteSize" to 80, "tidySpaces" to false, "sleptBar" to true, "markNotes" to false, "markFixes" to false, "wordApps" to false, "spellWord" to false, "fixScope" to 0, "panelHidden" to false, "headings" to Headings.NORMAL.name, "pinchFont" to false, "panelHidden" to false, "panelTold" to false, "helpTold" to false, "tapAsked" to false, "tapZonesMirrored" to false)

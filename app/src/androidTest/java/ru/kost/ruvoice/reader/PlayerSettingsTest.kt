@@ -705,9 +705,10 @@ class PlayerSettingsTest : BookScreen() {
         assertTrue(marked(R.string.ps_head_page)); assertFalse(marked(R.string.ps_head_percent)); assertFalse("855" in sample()); assertTrue("12" in sample())
         flip(R.string.ps_head_percent); flip(R.string.ps_head_chapter); assertEquals(emptyList<HeadPart>(), r.head)
         val was = main { a.findViewById<TextView>(R.id.pageNumber).textSize }; flip(R.string.ps_head_page); slide(R.string.ps_bar_size, 12f); assertEquals(12, r.headSize); assertTrue(main { a.findViewById<TextView>(R.id.pageNumber).textSize } < was)
-        assertEquals(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS), r.headButtons)
+        assertEquals(listOf(BookAct.VOICE, BookAct.TIMER, BookAct.CONTENTS), r.headButtons)
         fun up(act: BookAct) = main { all(row(R.string.ps_buttons), View::class.java).single { it.contentDescription == str(R.string.ps_act_up, str(act.label)) }.performClick() }
         fun switch(act: BookAct) = main { (all(row(R.string.ps_buttons), TextView::class.java).single { it.text == str(act.label) }.parent.parent as View).performClick() }
+        switch(BookAct.DICT); up(BookAct.DICT)
         up(BookAct.DICT); assertEquals(listOf(BookAct.VOICE, BookAct.DICT, BookAct.TIMER, BookAct.CONTENTS), r.headButtons)
         switch(BookAct.FIND); switch(BookAct.TIMER); assertEquals(listOf(BookAct.VOICE, BookAct.DICT, BookAct.CONTENTS, BookAct.FIND), r.headButtons); assertTrue(marked(R.string.ps_buttons))
         ins.waitForIdleSync(); assertEquals("в образце те же", listOf(R.id.tempo, R.id.dicts, R.id.contents, R.id.find, R.id.menu), main { (a.findViewById<View>(R.id.pageNumber).parent as ViewGroup).let { g -> (1 until g.childCount).map(g::getChildAt).filter { it.isShown }.map { it.id } } })

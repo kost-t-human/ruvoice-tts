@@ -67,8 +67,8 @@
         android:id="@+id/dicts"
         style="@style/ReaderIcon"
         android:visibility="gone"
-        android:contentDescription="@string/act_dict"
-        app:icon="@drawable/ic_dict"
+        android:contentDescription="@string/act_engine"
+        app:icon="@drawable/ic_settings"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
     <com.google.android.material.button.MaterialButton

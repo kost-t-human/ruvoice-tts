@@ -230,10 +230,11 @@ class ReadingPrefsTest {
 
     /** Кнопки шапки: порядок свой, незнакомая пропущена, прежний выбор закладки среди подписей остается. */
     @Test fun headButtons() {
-        val usual = listOf(BookAct.VOICE, BookAct.TIMER, BookAct.DICT, BookAct.CONTENTS)
+        val usual = listOf(BookAct.VOICE, BookAct.TIMER, BookAct.CONTENTS)
         val p = prefs(); assertEquals(usual, p.headButtons); p.headButtons = listOf(BookAct.FIND, BookAct.VOICE); assertEquals(listOf(BookAct.FIND, BookAct.VOICE), p.headButtons)
         p.headButtons = emptyList(); assertEquals(emptyList<BookAct>(), p.headButtons)
         val old = prefs(mapOf("head" to "PAGE,MARK")); assertEquals(usual.dropLast(1) + BookAct.MARK + BookAct.CONTENTS, old.headButtons); old.headButtons = usual; assertEquals(usual, old.headButtons)
+        assertEquals("выбранное прежде остается", listOf(BookAct.VOICE, BookAct.DICT), prefs(mapOf("headButtons" to "VOICE,DICT")).headButtons)
         assertEquals(listOf(BookAct.TIMER), prefs(mapOf("headButtons" to "TELEPORT,TIMER,TIMER")).headButtons)
         assertFalse(BookAct.QUICK in prefs(mapOf("quick" to "QUICK,FIND")).quick)
         assertEquals(listOf(FootPart.TIME, FootPart.PAGE), prefs(mapOf("foot" to "PAGE,WEATHER,TIME")).foot)

@@ -1319,7 +1319,7 @@ class ReaderActivity : AppCompatActivity() {
         when (a) {
             BookAct.VOICE -> ReaderSheets.voice(this, now.tempo) { v -> link.run { it.setPlaybackSpeed(v) } }.own()
             BookAct.TIMER -> timerSheet()
-            BookAct.DICT -> startActivity(SettingsActivity.dicts(this))
+            BookAct.DICT -> startActivity(Intent(this, SettingsActivity::class.java))
             BookAct.MARK -> mark()
             BookAct.CONTENTS -> contents()
             BookAct.FIND -> SearchDialog(this, kept.doc!!, ReaderRules.place(now)) { jump(it) }.dialog.own()

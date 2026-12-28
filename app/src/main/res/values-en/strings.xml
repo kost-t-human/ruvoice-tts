@@ -2378,6 +2378,7 @@
     <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
     <string name="act_voice">Tempo and voice</string>
     <string name="act_timer">Sleep timer</string>
+    <string name="act_engine">Engine settings</string>
     <string name="act_dict">Dictionaries</string>
     <string name="quick_title">Quick menu</string>
     <string name="voice_all">All voice settings</string>

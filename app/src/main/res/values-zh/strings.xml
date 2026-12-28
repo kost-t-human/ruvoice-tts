@@ -2341,6 +2341,7 @@
     <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
     <string name="act_voice">速度和语音</string>
     <string name="act_timer">睡眠定时器</string>
+    <string name="act_engine">引擎设置</string>
     <string name="act_dict">词典</string>
     <string name="quick_title">快捷菜单</string>
     <string name="voice_all">所有语音设置</string>

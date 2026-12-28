@@ -2470,6 +2470,7 @@
     <!-- Шапка, колонтитул, лист "Голос" и быстрое меню -->
     <string name="act_voice">Темп и голос</string>
     <string name="act_timer">Таймер сна</string>
+    <string name="act_engine">Настройки движка</string>
     <string name="act_dict">Словари</string>
     <string name="quick_title">Быстрое меню</string>
     <string name="voice_all">Все настройки голоса</string>
