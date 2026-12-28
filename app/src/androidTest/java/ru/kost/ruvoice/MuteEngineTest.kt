@@ -98,6 +98,19 @@ class MuteEngineTest {
         }
     }
 
+    /** Голос сменили в самом движке, пока книга стояла: готовое прежним голосом выброшено, предложение спрошено заново. Голос, выбранный у нас, не трогаем. */
+    @Test fun voiceChangedInEngine() {
+        val l = SpeechLoop(ctx, SoundTrial.one(book, "ru"), PlayerPrefs(ctx), { emptyList() }, Rec()).apply { volume = 0f }
+        prefs.fgEngine = pkg; prefs.fgOn = true; prefs.fgAloud = false; prefs.fgVoice = ""; mark = state("gives").getStringArray("said")!!.size
+        fun asked() = state("gives").getStringArray("said")!!.drop(mark).size
+        try {
+            l.play(0); until("посчитано") { asked() >= 3 && l.aheadMs > 0 }; l.pause(); SystemClock.sleep(500); var n = asked()
+            assertTrue(l.resume()); SystemClock.sleep(700); assertEquals("просто пауза: готовое цело", n, asked()); l.pause()
+            l.renew(); until("спрошено заново") { asked() > n }; assertTrue(l.waiting); SystemClock.sleep(1000); n = asked()
+            prefs.fgVoice = "свой"; l.renew(); SystemClock.sleep(700); assertEquals(n, asked())
+        } finally { l.stop() }
+    }
+
     /** Переход на ходу: прежнее обрывается, новое начинается один раз. */
     @Test fun seekAloud() {
         val rec = Rec()

@@ -481,6 +481,7 @@ class ReaderActivity : AppCompatActivity() {
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
+            PlayerService.leaving()
             pronouncing?.leave(); trial?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
             val uri = now.uri

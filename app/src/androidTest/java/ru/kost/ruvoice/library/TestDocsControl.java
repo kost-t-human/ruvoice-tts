@@ -24,7 +24,7 @@ public class TestDocsControl extends ContentProvider {
                 // много одинаковых книг: папки по сотне. NN в тексте - номер книги, PP - номер семерки, к которой она относится
                 case "many": for (int i = 0; i < x.getInt("n"); i++) write(new File(f, "Полка " + i / 100 + "/Книга " + i + ".fb2"), x.getString("text").replace("NN", "" + i).replace("PP", "" + i / 7).getBytes("UTF-8")); break;
                 case "delete": delete(f); break;
-                case "tts": out.putInt("asked", ru.kost.ruvoice.MuteTts.asked); out.putBoolean("playing", ru.kost.ruvoice.MuteTts.playing); ru.kost.ruvoice.MuteTts.fails = "fails".equals(arg); ru.kost.ruvoice.MuteTts.speaks = "speaks".equals(arg); out.putStringArray("said", ru.kost.ruvoice.MuteTts.said.toArray(new String[0])); break;
+                case "tts": out.putInt("asked", ru.kost.ruvoice.MuteTts.asked); out.putBoolean("playing", ru.kost.ruvoice.MuteTts.playing); ru.kost.ruvoice.MuteTts.fails = "fails".equals(arg); ru.kost.ruvoice.MuteTts.speaks = "speaks".equals(arg); ru.kost.ruvoice.MuteTts.gives = "gives".equals(arg); out.putStringArray("said", ru.kost.ruvoice.MuteTts.said.toArray(new String[0])); break;
                 case "age": f.setLastModified(x.getLong("at")); break;
                 case "shut": TestDocs.shut = arg; break;
                 case "down": TestDocs.down = x.getBoolean("on"); break;

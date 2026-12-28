@@ -1045,7 +1045,9 @@ class PlayerService : MediaLibraryService() {
 
     // --- команды человека ---
 
-    internal fun userPlay() { play(); awakeMark(); changed() }
+    internal fun userPlay() { if (away && !playing) { away = false; loop?.renew() }; play(); awakeMark(); changed() }
+    /** Человек ушел из книги в другое приложение ([leaving]). */
+    private var away = false
     internal fun userPause() { awakeMark(); pause() }
     internal fun userStop() { awakeMark(); stop() }
     /** Что записать книге, когда читают на [tempo]: общий свой темп книги не затирает. */
@@ -1913,6 +1915,9 @@ class PlayerService : MediaLibraryService() {
 
         /** Главы открытой книги поделили иначе ([BookEntry.heads] уже записано): прочесть ее заново, с того же места. */
         fun reopen() = onMain { self?.run { book?.let { b -> val go = playing; closeBook(); openBook(Request(b.uri, null, go, same = true)) } } }
+
+        /** С экрана книги ушли в другое приложение, а не погасили экран. */
+        fun leaving() = onMain { self?.run { away = getSystemService(PowerManager::class.java).isInteractive || away } }
 
         /** Касание экрана книги: человек не спит. */
         fun awake() = onMain { self?.run { touched(PlayerRules.touchExtends(prefs.timerTouch, warned || firing)) } }

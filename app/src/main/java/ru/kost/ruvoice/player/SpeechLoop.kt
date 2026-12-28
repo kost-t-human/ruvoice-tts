@@ -246,6 +246,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     fun seekTo(offset: Int) = restart(offset)
     /** Голос, правки или сноски сменились: посчитанное не годится. */
     fun refresh() = restart(anchor(), anew = true)
+    /** На паузе уходили в другое приложение: голос чужого движка "как в нем самом" там могли сменить, а движок об этом не говорит. Посчитанное
+     * прежним голосом выбрасываем, дальше читает нынешний. */
+    fun renew() { if (waiting && engine.fgVoice.isEmpty() && EnglishProxy.reader(app, engine, true) != null) refresh() }
 
     private fun anchor(): Int = if (paras.isEmpty()) 0 else synchronized(lock) {
         session?.takeIf { it.paused }?.pauseSentence ?: autoResume.takeIf { it >= 0 } ?: sentenceStart(heardOffset.coerceAtLeast(0))

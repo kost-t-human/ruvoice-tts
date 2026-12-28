@@ -393,7 +393,7 @@ class EnglishProxy private constructor(private val context: Context, private val
         private val heard: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
         fun silent(pkg: String) = pkg in mutes
         /** Его выбрали или проверяют заново: и минуту после сбоя не ждем. */
-        fun unmute(pkg: String) { mutes -= pkg; synchronized(whole) { whole.values.toList() }.forEach { if (it.failedPkg == pkg) it.fail(null) } }
+        fun unmute(pkg: String) { mutes -= pkg; heard -= pkg; synchronized(whole) { whole.values.toList() }.forEach { if (it.failedPkg == pkg) it.fail(null) } }
         /** Пометка запроса к другому движку. Пришла к нам самим - круг, читать не надо. */
         const val MARK = "ruvoice.other"
         const val SR_TIMEOUT_DEFAULT = 2_500
