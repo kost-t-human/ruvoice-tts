@@ -521,6 +521,14 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * с провалом громкости — слышно «я-я». С тире перед куском «+» 4–5 кадров, начало мягкое, остальное ±1–4 кадра
      * (10.10.2026; symb_durs тут не годится — делает из кадров тишину, «я» начинается с обрыва). */
     fun yaOnset(spoken: String) = noLeadDash(spoken).let { if (yaStartRe.containsMatchIn(it)) "– $it" else it }
+    /** Начало куска для голоса с основой [base] (Speaker.base). kseniya двоит «я» так же, как aidar: «Я, признаться» и еще 10 фраз из 13
+     * с провалом громкости внутри «я», с тире 3 (28.12.2026, подтверждено на слух). У eugene, baya и xenia «я» на слух чистое. */
+    fun onset(spoken: String, base: String) = when (base) {
+        "aidar" -> yaOnset(spoken)
+        "kseniya" -> yaOnset(spoken).let { if (it.startsWith('–')) it else clusterOnset(it) }
+        "eugene" -> clusterOnset(spoken)
+        else -> spoken
+    }
     /** Тире посреди фразы («не я – они») модель предвидит и комкает последний слог перед ним: «+я» 3–5 кадров против 6–10
      * без тире, на слух «не – они» (жалоба 21.12.2026; v5_5, пауза тире 150 мс: aidar 7/10, kseniya 5/8, eugene 4/6).
      * Запятая вместо тире у kseniya и eugene комкает так же. Лечится темпом слога (durs_rate) — [rates] по индексам seq,

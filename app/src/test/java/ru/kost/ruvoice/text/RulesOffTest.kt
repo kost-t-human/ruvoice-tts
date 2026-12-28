@@ -215,6 +215,18 @@ class RulesOffTest {
         assertEquals("– с т+ех п+ор.", stress.clusterOnset("– с т+ех п+ор."))
     }
 
+    /** Кому из голосов что ставится в начале куска. kseniya двоит «я», как aidar («Я, признаться», 28.12.2026). */
+    @Test fun onsetByVoice() {
+        val stress = Stress(d, firstVowel, rules = off("homo", "gram"))
+        val ya = "+я, призн+аться."; val two = "с т+ех п+ор."
+        for (b in listOf("aidar", "kseniya")) assertEquals(b, "– $ya", stress.onset(ya, b))
+        for (b in listOf("eugene", "baya", "xenia", "свой")) assertEquals(b, ya, stress.onset(ya, b))
+        for (b in listOf("kseniya", "eugene")) assertEquals(b, "– $two", stress.onset(two, b))
+        for (b in listOf("aidar", "baya", "xenia")) assertEquals(b, two, stress.onset(two, b))
+        for (b in listOf("aidar", "kseniya", "eugene")) assertEquals(b, "+эй!", stress.onset("– +эй!", b))
+        for (b in listOf("baya", "xenia")) assertEquals(b, "– +эй!", stress.onset("– +эй!", b))
+    }
+
     /** Реплика из одного короткого слова на гласную: гласная сдвоена, всё остальное как есть. */
     @Test fun shortWordStretched() {
         val stress = Stress(d, firstVowel, rules = off("homo", "gram"))
