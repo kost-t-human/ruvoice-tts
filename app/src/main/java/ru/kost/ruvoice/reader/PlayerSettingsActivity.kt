@@ -1382,11 +1382,13 @@ class PlayerSettingsActivity : AppCompatActivity() {
         for (v in head.children) { v.isClickable = false; v.isFocusable = false }
         frame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { box.addView(it) }
         barHead = HeadBar(head, look); barFoot = FootView(this, look)
-        head.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post { barHead!!.fit() } }
+        barHead!!.number.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post { barHead!!.run { fit(); timeSample(); fit() } } }
     }
     private var frame: LinearLayout? = null
     private var barHead: HeadBar? = null
     private var barFoot: FootView? = null
+    /** Таймер в образце заведен: с ним в шапке теснее всего. */
+    private fun timeSample() = barHead!!.time(25 * 60_000L, player.timerSeconds, "≈2712 / 2712")
 
     /** Шапка или колонтитул образца на своем месте у страницы. */
     private fun barSample() {
@@ -1398,6 +1400,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         head[BookAct.VOICE].text = "×${number(player.tempo)}"
         head.image(true)
         head.show(look.head.mapNotNull { when (it) { HeadPart.PERCENT -> percent; HeadPart.PAGE -> page; HeadPart.CHAPTER -> chapter; HeadPart.BOOK -> book; HeadPart.MARK -> null } }.map { it.replace(' ', '\u00a0') })
+        timeSample()
         foot.style(t.text)
         val f = look.foot; fun on(p: FootPart, s: String) = if (p in f) s else null
         foot.show(listOfNotNull(on(FootPart.TIME, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())), on(FootPart.BATTERY, getString(R.string.books_percent, 83))).joinToString("  "),

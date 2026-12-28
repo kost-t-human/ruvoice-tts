@@ -19,6 +19,7 @@ import androidx.core.view.children
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.player.PlayerRules.TO_MARK
 import kotlin.math.ceil
 
 /** Быстрое действие в книге: кнопка шапки [id], она же значок быстрого меню. Порядок тут - порядок невыбранных в настройках.
@@ -93,6 +94,27 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
 
     /** [on] - картинка на странице есть. Значок теснит кнопки: им считать место заново. */
     fun image(on: Boolean) { val see = on && prefs.headImage; if (picture.isVisible != see) { picture.isVisible = see; fit() } }
+
+    /** Остаток таймера на кнопке ([LiveState.timerLeftMs]), короче, если тесно. [page] - самый длинный номер страницы, null - страниц еще нет. */
+    fun time(left: Long, seconds: Boolean, page: String?) {
+        val ctx = row.context
+        // помещается ли, чтобы и номер страницы остался в свою строку обычным шрифтом
+        fun roomy(text: String): Boolean {
+            if (timer.parent !== row) return true
+            fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
+            if (page == null) return false
+            val need = if (HeadPart.PAGE in prefs.head) wide(page) else parts.take(2).maxOfOrNull(::wide) ?: 0f
+            return number.width - number.paddingLeft - number.paddingRight + wide(timer.text) - wide(text) >= need
+        }
+        val text = when {
+            left == TO_MARK.toLong() -> ctx.getString(R.string.reader_timer_mk).takeIf(::roomy) ?: "…"
+            left == -1L -> ctx.getString(R.string.reader_timer_ch)
+            left < 0 -> ctx.getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}"
+            left == 0L -> ""
+            else -> ReaderSheets.timerLeft(ctx, left, seconds).takeIf(::roomy) ?: if (seconds) "${ReaderRules.minutes(left)}" else ReaderRules.clockMin(left)
+        }
+        if (timer.text.toString() != text) timer.text = text
+    }
 
     /** После новой ширины: сначала кнопки, потом номер. */
     fun fit() { fitButtons(); fitNumber() }

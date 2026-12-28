@@ -715,6 +715,15 @@ class PlayerSettingsTest : BookScreen() {
         ins.waitForIdleSync(); assertEquals("в образце те же", listOf(R.id.picture, R.id.tempo, R.id.dicts, R.id.contents, R.id.find, R.id.menu), main { (a.findViewById<View>(R.id.pageNumber).parent as ViewGroup).let { g -> (1 until g.childCount).map(g::getChildAt).filter { it.isShown }.map { it.id } } })
     }
 
+    /** В образце шапки таймер заведен: остаток минутами или с секундами, как выбрано. */
+    @Test fun headerTimer() {
+        fun timer() = main { a.findViewById<TextView>(R.id.timer).text.toString() }
+        r.head = listOf(HeadPart.PERCENT)
+        for ((on, text) in listOf(true to "25:00", false to str(R.string.reader_timer_min, "25"))) { p.timerSeconds = on; bars(0) { waitFor(text) { timer() == text } } }
+        // тесно: подпись уступает номеру страницы, как в книге
+        r.head = HeadPart.entries; r.headSize = 24; r.headButtons = BookAct.entries; bars(0) { waitFor("коротко") { timer() == "25" } }
+    }
+
     /** Шапка, колонтитул и быстрое меню: вкладка целиком возвращается к исходному, соседнюю не трогает; "Отменить" - как было. */
     @Test fun barsGoBack() {
         fun set() = r.run { headerPlace = HeaderPlace.BELOW; hideHeader = true; headSize = 20; headBold = true; headOwn = true; head = listOf(HeadPart.BOOK); headButtons = listOf(BookAct.FIND, BookAct.QUICK)

@@ -937,22 +937,11 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             timer.removeCallbacks(this)
             val left = timerLeft(); val min = ReaderRules.minutes(left); val seconds = player.timerSeconds
-            val text = if (left == TO_MARK.toLong()) getString(R.string.reader_timer_mk).takeIf(::roomy) ?: "…" else if (left == -1L) getString(R.string.reader_timer_ch) else if (left < 0) getString(R.string.reader_timer_chs, -left).takeIf(::roomy) ?: "${-left}" else if (left == 0L) ""
-                else ReaderSheets.timerLeft(this@ReaderActivity, left, seconds).takeIf(::roomy) ?: if (seconds) "$min" else ReaderRules.clockMin(left)
-            if (timer.text.toString() != text) timer.text = text
+            heading.time(left, seconds, kept.pages?.number(0)?.second?.let { "≈$it / $it" })
             timer.contentDescription = if (left < 0) ReaderSheets.chapters(this@ReaderActivity, left) else if (min > 0) getString(R.string.reader_timer_desc_left, min) else getString(R.string.reader_timer_desc_off)
             timerSheet?.let { if (it.isShowing) ReaderSheets.timerTitle(it, left, seconds) else timerSheet = null }
             if (unwatch != null && now.playing && left > 1) timer.postDelayed(this, ReaderRules.nextTick(left, seconds))
         }
-    }
-
-    /** Помещается ли [text] на кнопке таймера, чтобы и номер страницы остался в свою строку обычным шрифтом. */
-    private fun roomy(text: String): Boolean {
-        if (timer.parent === panel) return true
-        val all = kept.pages?.number(0)?.second ?: return false
-        fun wide(s: CharSequence) = timer.paint.measureText(s.toString())
-        val need = if (HeadPart.PAGE in headParts) wide("≈$all / $all") else heading.parts.take(2).maxOfOrNull(::wide) ?: 0f
-        return pageNumber.width - pageNumber.paddingLeft - pageNumber.paddingRight + wide(timer.text) - wide(text) >= need
     }
 
     /** Сбой, о котором уже сказали: строка лежит поверх текста и долго его не закрывает. Во время чтения уходит сама, на
