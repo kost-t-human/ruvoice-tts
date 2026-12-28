@@ -1119,7 +1119,7 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">Вернуться к стр.&#160;%1$d</string>
     <string name="reader_back_place">Вернуться: %s</string>
-    <string name="reader_back_close">Убрать кнопку возврата</string>
+    <string name="reader_back_close">Скрыть кнопку возврата</string>
     <string name="reader_marked">Закладка. %1$s: %2$s</string>
     <string name="reader_mark_failed">Закладка не сохранена</string>
     <string name="reader_mark_full">Закладка не сохранена: память телефона заполнена</string>
@@ -2113,7 +2113,7 @@
     <string name="ps_back_shown">Сколько видна кнопка возврата</string>
     <string name="ps_back_shown_hint">Появляется после перехода по книге, потом возврат остаётся в меню</string>
     <string name="ps_back_shown_spoken">Появляется после перехода по книге. С экранным чтецом видна не меньше 30 секунд</string>
-    <string name="ps_back_stays">Пока не закрою</string>
+    <string name="ps_back_stays">Пока не скрою</string>
     <string name="ps_return">Кнопка \"Назад\" возвращает после перехода</string>
     <string name="ps_return_hint">Из оглавления, закладки или по ссылке сначала на прежнее место, и только потом из книги. Из поиска возвращает к чтению всегда</string>
     <string name="reader_hit_place">%1$s, стр. %2$s</string>
@@ -2546,4 +2546,15 @@
     <string name="help_quick">Открывает быстрое меню</string>
     <string name="help_fingers_quick">Короткое касание открывает быстрое меню.</string>
     <string name="ps_words_foot">низ, строка, часы, время, заряд, батарея, глава, статус, меню, значки</string>
+    <string name="act_prev">Предыдущая книга</string>
+    <string name="act_prev_none">Других книг вы ещё не открывали</string>
+    <string name="marks_order">Порядок: %s</string>
+    <string name="marks_book">По ходу книги</string>
+    <string name="marks_back">С конца книги</string>
+    <string name="marks_new">Сначала новые</string>
+    <string name="marks_old">Сначала старые</string>
+    <string name="help_foot">Коснуться названия книги в колонтитуле</string>
+    <string name="help_foot_text">Описание книги из её файла</string>
+    <string name="help_foot_chapter">Коснуться названия главы в колонтитуле</string>
+    <string name="ps_marks_order">Порядок закладок</string>
 </resources>

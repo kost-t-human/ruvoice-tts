@@ -544,6 +544,7 @@ class ReaderActivity : AppCompatActivity() {
         pageNumber.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) v.post { heading.fit(); countdown.run(); heading.fit() } }
         if (prefs.footPlace != FootPlace.OFF) (header.parent as ViewGroup).run {
             foot.style(t.text); foot.visibility = View.GONE
+            foot.setOnClickListener { act(if (FootPart.TITLE in prefs.foot) BookAct.ABOUT else BookAct.CONTENTS) }
             addView(foot, indexOfChild(findViewById(R.id.middle)) + if (prefs.footPlace == FootPlace.TOP) 0 else 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
@@ -583,7 +584,7 @@ class ReaderActivity : AppCompatActivity() {
         for (a in BookAct.entries) heading[a].setOnClickListener { act(a) }
         timer.setOnLongClickListener { if (timerKind(now) in -1..1 && now.timerLeftMs != 0L) more() else timerSheet(); true }
         for (a in BookAct.entries) if (a != BookAct.TIMER) heading[a].tip(getString(a.label))
-        for (b in listOf(play, findViewById(R.id.menu), pillClose, noteClose)) b.tip()
+        for (b in listOf(play, findViewById(R.id.menu), noteClose)) b.tip()
         findViewById<View>(R.id.menu).setOnClickListener { menu(it) }
         picture.setOnClickListener { now.image?.let(::showPicture) }
         pillClose.setOnClickListener { dropBack(); pill() }
@@ -674,13 +675,13 @@ class ReaderActivity : AppCompatActivity() {
     private var reads = false
     /** Перейти к месту [offset]; звук только с [play]. */
     private fun jump(offset: Int, play: Boolean = false) {
-        follow(land = !play); sameSeries(); reads = play; if (play) kept.jumpedAt = 0
+        follow(land = !play); reads = play; if (play) kept.jumpedAt = 0
         if (!play) command(PlayerService.SEEK, offset)
         // читать - когда место уже сменилось: на перемотку плеер отвечает прежней причиной тишины, и она сошла бы за новый отказ
         else sameBook { it.send(PlayerService.SEEK, offset).addListener({ if (!isDestroyed) sameBook { read() } }, ContextCompat.getMainExecutor(this)) }
     }
 
-    private fun chapter(step: Int) { follow(); sameSeries(); reads = false; command(PlayerService.CHAPTER, step) }
+    private fun chapter(step: Int) { follow(); reads = false; command(PlayerService.CHAPTER, step) }
     /** Шаг [a] (из [HeadsetAct.SIDES]) вперед или, если не [on], назад. */
     private fun step(a: HeadsetAct, on: Boolean) = if (a == HeadsetAct.NEXT_CHAPTER) chapter(if (on) 1 else -1) else { follow(); sameBook { c ->
         when (a) {
@@ -689,8 +690,6 @@ class ReaderActivity : AppCompatActivity() {
             else -> c.send(PlayerService.DO + if (on) a else a.backward, 0)
         }
     } }
-    /** Еще один прыжок той же серии: точка возврата прежняя, кнопка держится дальше. */
-    private fun sameSeries() { if (backShown()) offerBack() }
 
     /** С какого места читать видимую страницу: первое предложение, которое на ней началось. */
     private fun pageStart(): Int? = pv.page?.let { p -> PlayerService.sentenceFrom(p.startOffset).takeIf { it < p.endOffset } ?: p.startOffset }
@@ -776,6 +775,8 @@ class ReaderActivity : AppCompatActivity() {
             if (s.playing && !old.playing && old.uri != null) { kept.follow = true; rolledAt = 0 }   // включили голос: страница к нему
         }
         if (old.uri == s.uri && s.back != null && s.back !== old.back) { offerBack(); if (reads) kept.jumpedAt = 0; reads = false }
+        // прыгнули в пределах страницы или уже дочитали до прежнего места: возвращаться некуда
+        if (doc === kept.doc && s.back != null && (backShown() || kept.jumpedAt > 0) && kept.pages?.onePage(ReaderRules.place(s), s.back.offset) == true) { dropBack(); kept.jumpedAt = 0 }
         controls()
         if (old.playing && !s.playing && hasWindowFocus()) batteryHint()
         if (doc == null || s.uri == null) { noteCard(null); if (hidden) pill(); return }
@@ -1359,8 +1360,20 @@ class ReaderActivity : AppCompatActivity() {
             BookAct.BRIGHT -> PlayerSettingsActivity.open(this, R.string.ps_bright_system)
             BookAct.NIGHT -> { prefs.toggleNight(systemNight()); recreate() }
             BookAct.FULL -> { prefs.fullScreen = !prefs.fullScreen; fullScreen() }
+            BookAct.PREV -> previous()
+            BookAct.ABOUT -> about()
+            BookAct.BOOKS -> toBooks()
             BookAct.QUICK -> ReaderSheets.quick(this, prefs.quick, { PlayerSettingsActivity.open(this, R.string.ps_quick) }, ::act).own()
         }
+    }
+
+    private fun about() {
+        val doc = kept.doc ?: return; val u = kept.uri ?: return; val refocus = returning()
+        disk({ if (OwnText.mine(u)) null else AboutDialog.read(this, Uri.parse(u)) }) { h -> if (kept.doc === doc) AboutDialog.show(this, h, doc.title, doc.author).own().setOnDismissListener { refocus() } }
+    }
+    /** К книге, которую открывали перед этой; оттуда - обратно сюда. */
+    private fun previous() = disk({ PlayerService.store(this).last(now.uri) }) { e ->
+        if (e == null) bar = snack(findViewById(R.id.root), getString(R.string.act_prev_none)) { low() } else takeFile(Uri.parse(e.uri), play = false)
     }
 
     /** Спрятать или вернуть кнопки внизу: жест по странице, пункт меню. */
@@ -1628,7 +1641,8 @@ class ReaderActivity : AppCompatActivity() {
         PlayerService.mute.size.let { n -> if (n > 0 && kept.doc != null) menu.add(resources.getQuantityString(R.plurals.reader_skips, n, n)).setOnMenuItemClickListener { skipList(); true } }
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
-        if (doc != null) kept.uri?.takeIf { !OwnText.mine(it) }?.let { u -> item(R.string.book_about) { val refocus = returning(); disk({ AboutDialog.read(this@ReaderActivity, Uri.parse(u)) }) { h -> if (kept.doc === doc) AboutDialog.show(this@ReaderActivity, h, doc.title, doc.author).own().setOnDismissListener { refocus() } } } }
+        if (doc != null && !OwnText.mine(kept.uri.orEmpty())) item(R.string.book_about, ::about)
+        item(R.string.act_prev, ::previous)
         item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         show(); dimPopup(prefs)
     }

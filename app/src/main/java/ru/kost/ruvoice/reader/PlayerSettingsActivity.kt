@@ -1039,6 +1039,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         pick(R.string.places_folder, { PlacesFolder.name(this) ?: getString(R.string.ps_places_off) }, null, note = { PlacesFolder.trouble?.let(::getString) ?: getString(R.string.ps_places_hint) }) { places.show() }
         section(R.string.ps_group_words)
+        choice(R.string.ps_marks_order, MarkOrder.entries.map { it.label }, look::markOrder) { look.markOrder = it }
         toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
         toggle(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint, look::markFixes) { look.markFixes = it }
         toggle(R.string.reader_word_apps, R.string.ps_word_apps_hint, look::wordApps) { look.wordApps = it }

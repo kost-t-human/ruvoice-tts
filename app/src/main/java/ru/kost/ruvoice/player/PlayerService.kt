@@ -700,7 +700,7 @@ class PlayerService : MediaLibraryService() {
         if (jumpedAt.let { it == null || now - it > JUMPS_MS }) {
             back = BackPoint(from, playing)
             placeAt(from).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }
-        }
+        } else back = back?.copy()   // точка та же, а прыжок новый: экран узнает о нем
         jumpedAt = now
     }
 

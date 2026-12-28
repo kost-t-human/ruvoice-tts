@@ -57,6 +57,15 @@
         <com.google.android.material.tabs.TabItem android:text="@string/reader_tab_places"
             android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </com.google.android.material.tabs.TabLayout>
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/marksOrder"
+        style="@style/Widget.Material3.Button.TextButton.Icon"
+        android:layout_marginHorizontal="12dp"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        app:icon="@drawable/ic_swap_vert"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/lines"
         android:layout_width="match_parent"

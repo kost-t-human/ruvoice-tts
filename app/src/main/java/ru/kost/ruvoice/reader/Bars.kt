@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -28,10 +29,11 @@ enum class BookAct(@StringRes val label: Int, @DrawableRes val icon: Int, @IdRes
     VOICE(R.string.act_voice, R.drawable.ic_voice, R.id.tempo), TIMER(R.string.act_timer, R.drawable.ic_timer, R.id.timer), DICT(R.string.act_engine, R.drawable.ic_settings, R.id.dicts),
     MARK(R.string.player_mark, R.drawable.ic_bookmark_add, R.id.mark), CONTENTS(R.string.reader_contents, R.drawable.ic_toc, R.id.contents),
     FIND(R.string.reader_search, R.drawable.ic_search, R.id.find), FONT(R.string.ps_size, R.drawable.ic_font, R.id.font), BRIGHT(R.string.ps_bright, R.drawable.ic_bright, R.id.bright),
-    NIGHT(R.string.reader_night, R.drawable.ic_night, R.id.night), FULL(R.string.ps_full, R.drawable.ic_full, R.id.full), QUICK(R.string.quick_title, R.drawable.ic_quick, R.id.quick);
+    NIGHT(R.string.reader_night, R.drawable.ic_night, R.id.night), FULL(R.string.ps_full, R.drawable.ic_full, R.id.full), QUICK(R.string.quick_title, R.drawable.ic_quick, R.id.quick),
+    PREV(R.string.act_prev, R.drawable.ic_history, R.id.prevBook), ABOUT(R.string.book_about, R.drawable.ic_info, R.id.about), BOOKS(R.string.reader_books, R.drawable.ic_books, R.id.books);
 
     /** Без открытой книги делать нечего. */
-    val needsBook get() = this == MARK || this == CONTENTS || this == FIND
+    val needsBook get() = this == MARK || this == CONTENTS || this == FIND || this == ABOUT
 
     companion object {
         fun join(all: List<BookAct>): String = all.distinct().joinToString(",") { it.name }
@@ -146,8 +148,8 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
     }
 }
 
-/** Колонтитул: одна строка мелким и черта между ней и текстом. Размер в dp: ни шрифт системы, ни шрифт книги его не меняют. Это не кнопка, и чтецу его
- * нет: то же говорят шапка и "Где я". */
+/** Колонтитул: одна строка мелким и черта между ней и текстом. Размер в dp: ни шрифт системы, ни шрифт книги его не меняют. Нажать можно только
+ * середину с названием (setOnClickListener), чтецу его нет: то же говорят шапка, "Где я" и меню книги. */
 @SuppressLint("ViewConstructor")
 class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
     private val dp = resources.displayMetrics.density
@@ -155,6 +157,7 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
     private val line = Paint()
     private var color = 0
     private var left = ""; private var mid = ""; private var right = emptyList<String>(); private var done = 0f
+    private var midFrom = 0f; private var midTo = 0f
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; style(0) }
 
@@ -175,6 +178,7 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ceil(rule + 6 * dp + ink.fontMetrics.run { descent - ascent }).toInt())
 
     override fun onDraw(c: Canvas) {
+        midTo = 0f
         val top = prefs.footPlace == FootPlace.TOP; val a = 16 * dp; val z = width - 16 * dp; if (z <= a) return
         fun shade(alpha: Int) = color and 0xFFFFFF or (alpha shl 24)
         if (rule > 0) {
@@ -193,6 +197,10 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
         val from = if (left.isEmpty()) a else a + ink.measureText(left) + gap; val room = (if (parts.isEmpty()) z else r - gap) - from
         if (mid.isEmpty() || room < 3 * ink.textSize) return
         val name = TextUtils.ellipsize(mid, ink, room, TextUtils.TruncateAt.END).toString()
-        c.drawText(name, if (left.isEmpty()) from else from + (room - ink.measureText(name)) / 2, y, ink)
+        midFrom = if (left.isEmpty()) from else from + (room - ink.measureText(name)) / 2; midTo = midFrom + ink.measureText(name)
+        c.drawText(name, midFrom, y, ink)
     }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean = (e.actionMasked != MotionEvent.ACTION_DOWN || e.x in midFrom..midTo) && super.onTouchEvent(e)
 }

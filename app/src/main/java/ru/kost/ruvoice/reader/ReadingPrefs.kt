@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.BooksFile
+import ru.kost.ruvoice.player.Place
 import java.io.File
 
 /** Цвета страницы: готовой темы или своей ([ReadingPrefs.colors]). [paper] - картинка вместо ровного фона, [bg] тогда ее цвет в среднем. */
@@ -63,6 +64,12 @@ enum class Headings(val title: Float, val subtitle: Float) { NORMAL(1.3f, 1.1f),
 
 /** Как видно читаемое: заливка предложения и слова (из 255), у тем с контуром - во сколько раз он толще. У [STRONG] заливка обычная, а
  *  сверху рамка: гуще заливка - на темных темах слова под ней не прочесть. [LINE] - черта под строками вместо заливки. */
+/** Порядок закладок в оглавлении: по ходу книги, с конца, сначала новые, сначала старые. */
+enum class MarkOrder(@StringRes val label: Int) {
+    BOOK(R.string.marks_book), BACK(R.string.marks_back), NEW(R.string.marks_new), OLD(R.string.marks_old);
+
+    fun sort(all: List<Place>): List<Place> = when (this) { BOOK -> all.sortedBy { it.offset }; BACK -> all.sortedByDescending { it.offset }; NEW -> all.sortedByDescending { it.at }; OLD -> all.sortedBy { it.at } }
+}
 enum class Marking(val sentence: Int, val word: Int, val thick: Float) { WEAK(20, 51, 0.67f), NORMAL(38, 89, 1f), STRONG(38, 89, 1.6f), LINE(0, 0, 1f) }
 
 /** Что стоит в шапке книги: вместо номера страницы подписи в этом порядке, а [MARK] - кнопка справа. */
@@ -235,6 +242,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
     var markingDay: Marking get() = enumOf("markingDay"); set(v) { sp.edit().putString("markingDay", v.name).apply() }
     var markingNight: Marking get() = enumOf("markingNight"); set(v) { sp.edit().putString("markingNight", v.name).apply() }
+    var markOrder: MarkOrder get() = enumOf("markOrder"); set(v) { sp.edit().putString("markOrder", v.name).apply() }
     fun marking(dark: Boolean) = if (dark) markingNight else markingDay
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при

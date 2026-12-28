@@ -1084,7 +1084,7 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">返回第 %1$d 页</string>
     <string name="reader_back_place">返回：%s</string>
-    <string name="reader_back_close">移除返回按钮</string>
+    <string name="reader_back_close">隐藏返回按钮</string>
     <string name="reader_marked">书签。%1$s：%2$s</string>
     <string name="reader_mark_failed">书签未保存</string>
     <string name="reader_mark_full">书签未保存：手机存储空间已满</string>
@@ -2006,7 +2006,7 @@
     <string name="ps_back_shown">返回按钮显示多久</string>
     <string name="ps_back_shown_hint">在书中跳转后出现，之后仍可从菜单返回</string>
     <string name="ps_back_shown_spoken">在书中跳转后出现。使用屏幕阅读器时至少显示 30 秒</string>
-    <string name="ps_back_stays">直到我关闭</string>
+    <string name="ps_back_stays">直到我隐藏</string>
     <string name="ps_return">跳转后返回键先回到原处</string>
     <string name="ps_return_hint">从目录、书签或链接跳转后，先回到之前的位置，再退出图书。从搜索结果则始终返回朗读处</string>
     <string name="reader_hit_place">%1$s，第 %2$s 页</string>
@@ -2414,4 +2414,15 @@
     <string name="help_quick">打开快捷菜单</string>
     <string name="help_fingers_quick">短触可打开快捷菜单。</string>
     <string name="ps_words_foot">底部，时钟，时间，电池，章节，状态，菜单，图标</string>
+    <string name="act_prev">上一本书</string>
+    <string name="act_prev_none">您还没有打开过其他书</string>
+    <string name="marks_order">顺序：%s</string>
+    <string name="marks_book">按书中位置</string>
+    <string name="marks_back">从书末开始</string>
+    <string name="marks_new">最新的在前</string>
+    <string name="marks_old">最早的在前</string>
+    <string name="help_foot">点按页脚中的书名</string>
+    <string name="help_foot_text">显示文件中的图书简介</string>
+    <string name="help_foot_chapter">点按页脚中的章节名</string>
+    <string name="ps_marks_order">书签顺序</string>
 </resources>

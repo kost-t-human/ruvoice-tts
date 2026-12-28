@@ -120,6 +120,30 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/prevBook"
+        style="@style/ReaderIcon"
+        android:visibility="gone"
+        android:contentDescription="@string/act_prev"
+        app:icon="@drawable/ic_history"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/about"
+        style="@style/ReaderIcon"
+        android:visibility="gone"
+        android:contentDescription="@string/book_about"
+        app:icon="@drawable/ic_info"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/books"
+        style="@style/ReaderIcon"
+        android:visibility="gone"
+        android:contentDescription="@string/reader_books"
+        app:icon="@drawable/ic_books"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/menu"
         style="@style/ReaderIcon"
         android:contentDescription="@string/reader_menu"

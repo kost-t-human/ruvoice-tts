@@ -84,6 +84,7 @@ object Help {
                 TwoFingers.NOTHING -> ctx.getString(R.string.help_fingers_off, ctx.getString(R.string.ps_tab_control), ctx.getString(R.string.ps_more), ctx.getString(R.string.ps_two))
                 TwoFingers.FULL -> ctx.getString(R.string.help_fingers_full); TwoFingers.CONTROLS -> ctx.getString(R.string.help_fingers_controls); TwoFingers.BOTH -> ctx.getString(R.string.help_fingers_both); TwoFingers.QUICK -> ctx.getString(R.string.help_fingers_quick)
             },
+            if (r.footPlace == FootPlace.OFF || spoken) null else if (FootPart.TITLE in r.foot) row(R.string.help_foot, R.string.help_foot_text) else if (FootPart.NAME in r.foot) row(R.string.help_foot_chapter, R.string.reader_contents) else null,
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, if (r.sleptBar) row(R.string.help_slept, R.string.help_slept_text) else null, row(R.string.help_image, R.string.help_image_text),
             volume.ifEmpty { null }?.let { R.string.help_volume to it })

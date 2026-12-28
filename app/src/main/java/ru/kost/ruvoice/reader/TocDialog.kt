@@ -11,8 +11,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.PopupMenu
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
@@ -24,10 +26,11 @@ import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Skipped
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.uiLocale
 import java.util.Date
 
-/** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки по ходу
- * книги, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
+/** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки в выбранном
+ * порядке, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
  * обновляется), [note] - открыть заметку закладки (null - заметок в списке нет), [remove] - удалить закладку, [send] - отправить
  * закладки текстом, [own] - вернуть главы, как в файле, [splits] - книгу без глав можно разбить. */
@@ -42,6 +45,8 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private val where: TextView = view.findViewById(R.id.where)
     private val list: RecyclerView = view.findViewById(R.id.lines)
     private val tabs: TabLayout = view.findViewById(R.id.tabs)
+    private val order: MaterialButton = view.findViewById(R.id.marksOrder)
+    private val prefs = ReadingPrefs(ctx)
     private var lines = emptyList<Line>()
     private var current = -1
     /** Телефон лежит или шрифт крупный: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
@@ -69,6 +74,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         view.findViewById<View>(R.id.prevChapter).setOnClickListener { step(-1) }
         view.findViewById<View>(R.id.nextChapter).setOnClickListener { step(1) }
         view.findViewById<View>(R.id.toPage).setOnClickListener { toPage() }
+        order.setOnClickListener { askOrder() }
         if (low) where.visibility = View.GONE   // то же говорит номер страницы в шапке
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) { fill(); offerSend(); list.scrollToPosition(if (t.position == 0) top() else 0) }
@@ -102,7 +108,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         stay()   // номер строки был из прежнего списка
         val e = entry
         lines = when (tabs.selectedTabPosition) {
-            1 -> e?.bookmarks.orEmpty().sortedBy { it.offset }.map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(it.text + "\n" + ctx.getString(R.string.reader_mark_line, p.note), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
+            1 -> prefs.markOrder.sort(e?.bookmarks.orEmpty()).map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(it.text + "\n" + ctx.getString(R.string.reader_mark_line, p.note), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
             2 -> { val timerAt = e?.timerAt?.takeUnless { t -> e.sessionStart?.let { ReaderRules.sameSentence(doc, it.offset, t.offset) } == true }; (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
                 e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
                 timerAt?.let { Line(ctx.getString(R.string.reader_timer_start, time(it.at)) + "\n" + words(it), it.offset) },
@@ -111,7 +117,15 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                     .filter { p -> listOfNotNull(e?.sessionStart?.offset, timerAt?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) } }
             else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) } + if (chapters.size > 1 || !splits) emptyList() else listOf(Line(ctx.getString(R.string.reader_heads_hint), null))
         }
+        order.visibility = if (tabs.selectedTabPosition == 1 && e?.bookmarks.orEmpty().size > 1) View.VISIBLE else View.GONE
+        order.text = ctx.getString(R.string.marks_order, ctx.getString(prefs.markOrder.label).replaceFirstChar { it.lowercase(ctx.uiLocale) })
         list.adapter!!.notifyDataSetChanged()
+    }
+
+    private fun askOrder() = PopupMenu(ctx, order).run {
+        for (o in MarkOrder.entries) menu.add(1, 0, 0, ctx.getString(o.label)).setChecked(o == prefs.markOrder).setOnMenuItemClickListener { prefs.markOrder = o; fill(); list.scrollToPosition(0); true }
+        menu.setGroupCheckable(1, true, true)
+        show(); dimPopup(prefs)
     }
 
     /** Слов нет в записи о своем тексте (OwnText): они берутся из него самого. */

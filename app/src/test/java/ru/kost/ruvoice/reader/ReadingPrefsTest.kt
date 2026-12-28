@@ -197,6 +197,11 @@ class ReadingPrefsTest {
         assertEquals(18f, p.fontSizeSp)
     }
 
+    @Test fun markOrders() {
+        val all = listOf(20 to 3L, 5 to 9L, 70 to 1L).map { (o, at) -> ru.kost.ruvoice.player.Place(o, at, "") }
+        assertEquals(listOf(listOf(5, 20, 70), listOf(70, 20, 5), listOf(5, 20, 70), listOf(70, 20, 5)), MarkOrder.entries.map { o -> o.sort(all).map { it.offset } })
+    }
+
     /** Прежние один цвет и одна сила достаются и светлым, и темным темам, один раз; то же из старого файла настроек. */
     @Test fun highlightSplit() {
         val p = prefs(mapOf("highlightColor" to 2, "marking" to "STRONG"))

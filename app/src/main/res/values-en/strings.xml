@@ -1092,7 +1092,7 @@
     <!-- Возврат, закладки, недавние места, время до конца, сбои -->
     <string name="reader_back_page">Back to p. %1$d</string>
     <string name="reader_back_place">Back to: %s</string>
-    <string name="reader_back_close">Remove the return button</string>
+    <string name="reader_back_close">Hide the return button</string>
     <string name="reader_marked">Bookmark. %1$s: %2$s</string>
     <string name="reader_mark_failed">Bookmark not saved</string>
     <string name="reader_mark_full">Bookmark not saved: the phone storage is full</string>
@@ -2037,7 +2037,7 @@
     <string name="ps_back_shown">How long the return button stays</string>
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
-    <string name="ps_back_stays">Until I close it</string>
+    <string name="ps_back_stays">Until I hide it</string>
     <string name="ps_return">The Back button returns after a jump</string>
     <string name="ps_return_hint">From the contents, a bookmark or a link it first goes to the previous place, and only then leaves the book. From search it always returns to reading</string>
     <string name="reader_hit_place">%1$s, p. %2$s</string>
@@ -2452,4 +2452,15 @@
     <string name="help_quick">Opens the quick menu</string>
     <string name="help_fingers_quick">A short tap opens the quick menu.</string>
     <string name="ps_words_foot">bottom, line, clock, time, battery, chapter, status, menu, icons</string>
+    <string name="act_prev">Previous book</string>
+    <string name="act_prev_none">You have not opened any other book yet</string>
+    <string name="marks_order">Order: %s</string>
+    <string name="marks_book">As in the book</string>
+    <string name="marks_back">From the end of the book</string>
+    <string name="marks_new">Newest first</string>
+    <string name="marks_old">Oldest first</string>
+    <string name="help_foot">Touch the book title in the footer</string>
+    <string name="help_foot_text">The book\'s description from its file</string>
+    <string name="help_foot_chapter">Touch the chapter title in the footer</string>
+    <string name="ps_marks_order">Bookmark order</string>
 </resources>

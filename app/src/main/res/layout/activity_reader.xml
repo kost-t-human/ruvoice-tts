@@ -78,7 +78,7 @@
             android:accessibilityTraversalBefore="@id/header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <!-- Кнопка возврата, а когда она стоит без срока, рядом крестик; вес - чтобы длинная подпись ужалась и крестик остался. -->
+            <!-- Кнопка возврата, а когда она стоит без срока, рядом "Скрыть"; вес - чтобы длинная подпись ужалась и "Скрыть" осталось. -->
             <LinearLayout
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
@@ -94,12 +94,13 @@
                     android:layout_height="wrap_content" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/pillClose"
-                    style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:text="@string/rec_hide"
                     android:contentDescription="@string/reader_back_close"
+                    android:minHeight="56dp"
                     android:layout_marginBottom="8dp"
                     android:layout_marginStart="4dp"
                     android:visibility="gone"
-                    app:icon="@drawable/ic_close"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
             </LinearLayout>

@@ -300,6 +300,12 @@ class BookPages(
      *  верхняя строка свитка в это время бывает и на прошлой. */
     fun number(p: Page): Pair<Int, Int>? = number(if (p.endOffset >= doc.length) (doc.length - 1).coerceAtLeast(0) else p.startOffset)
 
+    /** Места [a] и [b] на одной странице. Глава еще не сверстана - нет. */
+    fun onePage(a: Int, b: Int): Boolean {
+        val c = chapterOf(a); val pages = pagesBy[c] ?: return false
+        return c == chapterOf(b) && pages.indexOfLast { it.startOffset <= a } == pages.indexOfLast { it.startOffset <= b }
+    }
+
     /** Номер страницы с местом [offset]; фокус верстки не меняет, в отличие от [pageAt]. */
     fun number(offset: Int): Pair<Int, Int>? {
         if (!estimated()) {

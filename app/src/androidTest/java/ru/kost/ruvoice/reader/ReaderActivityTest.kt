@@ -1421,6 +1421,48 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** "Предыдущая книга" меняет две последние местами, а с единственной говорит, что других нет. */
+    @Test fun previousBook() {
+        ReadingPrefs(ctx).quick = listOf(BookAct.PREV); ReadingPrefs(ctx).headButtons = listOf(BookAct.QUICK)
+        fun prev() { press(R.id.quick); tapOn(withText(R.string.act_prev), isDialog()); waitFor("лист закрыт") { main { a.hasWindowFocus() } } }
+        reader { prev(); waitFor("других нет") { runCatching { onView(withText(R.string.act_prev_none)).check(matches(isDisplayed())) }.isSuccess } }
+        reader(file("b.fb2", fb2("Другая", listOf(paras(12))))) {
+            waitFor("другая") { doc.title == "Другая" }
+            prev(); waitFor("прежняя") { doc.title == "Старый мост" && page != null }
+            prev(); waitFor("обратно") { doc.title == "Другая" && page != null }
+        }
+    }
+
+    /** Касание названия в колонтитуле - "О книге", главы - оглавление, мимо них ничего. */
+    @Test fun footerTitleTap() {
+        val r = ReadingPrefs(ctx); r.footAlways = true; r.foot = listOf(FootPart.TIME, FootPart.TITLE, FootPart.PAGE)
+        fun touch(x: Float) = main { a.findViewById<android.view.ViewGroup>(R.id.root).let { g -> (0 until g.childCount).map(g::getChildAt) }.first { it is FootView }.let { v -> val t = SystemClock.uptimeMillis()
+            for (k in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(t, t + 30, k, v.width * x, v.height / 2f, 0).let { v.dispatchTouchEvent(it); it.recycle() } } }
+        reader {
+            waitFor("колонтитул") { text(R.id.pageNumber).isNotEmpty() }; Thread.sleep(500)
+            touch(0.05f); touch(0.97f); Thread.sleep(500); assertTrue("мимо названия", main { a.hasWindowFocus() })
+            touch(0.5f); waitFor("о книге") { runCatching { onView(withText(R.string.book_about_none)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess || runCatching { onView(withText(containsString(str(R.string.book_about_none)))).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+        }
+        r.foot = listOf(FootPart.TIME, FootPart.NAME, FootPart.PAGE)
+        reader { waitFor("колонтитул") { text(R.id.pageNumber).isNotEmpty() }; Thread.sleep(500); touch(0.5f); waitFor("оглавление") { main { a.toc } != null } }
+    }
+
+    /** Порядок закладок выбирают в самом списке, он запоминается; с одной закладкой выбирать нечего. */
+    @Test fun marksOrder() = reader {
+        val e = store.all().single(); val c = doc.chapters.map { it.start }
+        fun put(vararg p: Pair<Int, Long>) = store.put(e.copy(bookmarks = p.map { (o, at) -> Place(o, at, "Место $o") }))
+        fun open() { press(R.id.contents); waitFor("закладки") { main { a.toc?.entry } != null }; tapOn(withText(R.string.reader_tab_marks), isDialog()); ins.waitForIdleSync() }
+        fun rows() = dv<androidx.recyclerview.widget.RecyclerView>(R.id.lines).let { l -> main { (0 until l.childCount).map { l.getChildAt(it).findViewById<TextView>(R.id.line).text.toString().substringAfter("Место ").substringBefore("\n").toInt() } } }
+        put(c[1] to 5L); open(); assertFalse("одна", main { a.toc!!.dialog.findViewById<View>(R.id.marksOrder)!!.isShown }); tapOn(withText(R.string.close), isDialog())
+        put(c[1] to 5L, c[0] to 9L, c[2] to 7L); open()
+        assertEquals(listOf(c[0], c[1], c[2]), rows())
+        for ((o, want) in listOf(MarkOrder.BACK to listOf(c[2], c[1], c[0]), MarkOrder.NEW to listOf(c[0], c[2], c[1]))) {
+            tapOn(withId(R.id.marksOrder), isDialog()); tapOn(withText(o.label), isPlatformPopup())
+            waitFor("порядок $o") { rows() == want }
+        }
+        tapOn(withText(R.string.close), isDialog()); open(); assertEquals(listOf(c[0], c[2], c[1]), rows())
+    }
+
     /** Лист "Голос": высота и громкость пишутся туда, что сейчас действует, и строки названы. */
     @Test fun voiceSheet() {
         val engine = ru.kost.ruvoice.Prefs(ctx); val pitch = engine.pitch; val player = PlayerPrefs(ctx)
@@ -1492,12 +1534,12 @@ class ReaderActivityTest : BookScreen() {
         reader { toc(); goBack(); waitFor("вышли") { main { a.isFinishing } } }
     }
 
-    /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */
+    /** Возврат без срока: рядом "Скрыть", поворот кнопку не теряет, "Скрыть" убирает, а в меню возврат остается. */
     @Test fun backStaysUntilClosed() = reader { sc ->
         PlayerPrefs(ctx).backSeconds = -1
         PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
-        assertFalse("крестик без кнопки", shown(R.id.pillClose))
+        assertFalse("\"Скрыть\" без кнопки", shown(R.id.pillClose))
         fun jump() { press(R.id.contents); tapOn(withText("Глава 3"), isDialog()); waitFor("кнопка возврата") { shown(R.id.pill) } }
         jump(); assertTrue(shown(R.id.pillClose))
         recreate(sc); waitFor("после поворота") { shown(R.id.pill) && shown(R.id.pillClose) }
@@ -1505,6 +1547,20 @@ class ReaderActivityTest : BookScreen() {
         assertNotNull("возврат в меню", now.back)
         val n = main { pv.book!!.number(now.back!!.offset)!!.first }
         press(R.id.menu); tapOn(withText(str(R.string.reader_back_page, n)), isPlatformPopup()); waitFor("вернулись") { now.back == null }
+    }
+
+    /** Прыжок в пределах страницы кнопки возврата не дает и "Назад" не занимает; следующий прыжок той же серии дает, а с приходом на прежнюю страницу она уходит. */
+    @Test fun noReturnToSamePage() = reader {
+        PlayerPrefs(ctx).run { backSeconds = -1; backOver = 0 }
+        val link = main { ru.kost.ruvoice.reader.PlayerLink(ctx) }
+        fun leap(to: Int) = main { link.run { it.sendCustomCommand(androidx.media3.session.SessionCommand(PlayerService.SEEK, android.os.Bundle.EMPTY), android.os.Bundle().apply { putInt(PlayerService.ARG, to) }) } }
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        val near = main { PlayerService.sentenceFrom(page!!.endOffset / 2) }; assertTrue(near in 1 until page!!.endOffset)
+        leap(near); waitFor("прыжок") { now.back?.offset == 0 && now.offset == near }; Thread.sleep(300); assertFalse("та же страница", shown(R.id.pill))
+        leap(doc.chapters[2].start); waitFor("другая страница") { shown(R.id.pill) && shown(R.id.pillClose) }
+        assertEquals(str(R.string.rec_hide), text(R.id.pillClose)); assertEquals(str(R.string.reader_back_close), said(R.id.pillClose))
+        leap(near); waitFor("снова та же") { now.offset == near && !shown(R.id.pill) && !shown(R.id.pillClose) }
+        goBack(); waitFor("вышли") { main { a.isFinishing } }; main { link.release() }
     }
 
     /** Кнопка возврата поверх текста: по умолчанию только пока книга читает; "всегда" - и на паузе; "никогда" - и при чтении, а меню возвращает. */
@@ -1516,8 +1572,8 @@ class ReaderActivityTest : BookScreen() {
         jump(3); assertTrue("всплыла на молчащей книге", none())
         press(R.id.play); playing(); waitFor("пошло чтение, срок не вышел") { shown(R.id.pill) }
         press(R.id.play); waitFor("пауза") { !now.playing }; waitFor("на паузе убрана") { none() }
-        p.backOver = 0; jump(1); assertTrue("всегда", shown(R.id.pill) && shown(R.id.pillClose))
-        p.backOver = 2; press(R.id.play); playing(); jump(2); assertTrue("никогда", none())
+        p.backOver = 0; jump(2); assertTrue("всегда", shown(R.id.pill) && shown(R.id.pillClose))
+        p.backOver = 2; press(R.id.play); playing(); jump(1); assertTrue("никогда", none())
         tap(0.95f); assertTrue("и \"К чтению\"", none()); assertFalse(now.offset in page!!.run { startOffset until endOffset })
         press(R.id.menu); tapOn(withText(R.string.reader_to_reading), isPlatformPopup()); waitFor("у голоса") { now.offset in page!!.run { startOffset until endOffset } }
         assertTrue(now.playing); assertNotNull(now.back)
