@@ -24,7 +24,7 @@ class LibAboutTest {
         assertEquals(setOf("a", "c"), with("ЁЛКА")); assertEquals(setOf("a"), with("50%")); assertEquals("не любые знаки", emptySet<String>(), with("е%а")); assertEquals(setOf("b"), with("о'нил")); assertEquals(setOf("b"), with("\"кот\""))
         about.drop(setOf("c")); assertEquals(setOf("a"), with("елка")); about.put(mapOf("a" to "Другое", "b" to "")); assertEquals(emptySet<String>(), with("елка") + with("кот")); assertEquals(setOf("a"), with("другое"))
         about.close(); assertEquals("записано", setOf("a"), with("другое"))
-        assertTrue("файл новый", about.lost()); assertFalse(about.lost())
+        assertTrue("файл новый", about.lost()); about.again(); about.close(); assertFalse(about.lost())
         about.close(); file.writeText("не база ".repeat(1000)); assertEquals(emptySet<String>(), with("другое")); about.put(mapOf("a" to "Снова")); assertEquals("испорченный файл заменен", setOf("a"), with("снова"))
         assertTrue("описания пропали", about.lost())
     }

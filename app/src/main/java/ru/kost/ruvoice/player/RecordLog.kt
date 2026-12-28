@@ -16,13 +16,13 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
     /** [first]..[last] - главы [RecordRequest.chapters]; [rate] - частота звука; [content] - хеш файла книги, [parser] -
      * BookParser.VERSION: места в книге от разбора; [parts] - сколько файлов выйдет; [folder] - папка книги, когда по главам;
      * [blank] - файл [target] выбрали пустым: непустой в нем уже чужой; [kbps] - качество звука; [from] - место книги, с которого
-     * запись начинается, у дневника без него - после всех; [toc] - как книга поделена на главы ([tocOf]), номера глав от этого, null - дневник этого не знает; [fg] - другой движок и его голоса, "" - читал RuVoice, null - дневник этого не знает. */
+     * запись начинается, у дневника без него - после всех; [toc] - как книга поделена на главы ([tocOf]), номера глав от этого; [fg] - другой движок и его голоса, "" - читал RuVoice, null - дневник этого не знает. */
     data class Head(val uri: String, val first: Int, val last: Int, val split: RecordSplit, val tempo: Float, val target: String, val title: String, val author: String,
                     val voice: String?, val rate: Int, val content: String, val parser: Int, val parts: Int, val folder: String? = null, val blank: Boolean = false, val kbps: Int = AacFile.USUAL,
-                    val from: Int = Int.MAX_VALUE, val fg: String? = null, val toc: Int? = null) {
+                    val from: Int = Int.MAX_VALUE, val fg: String? = null, val toc: Int = 0) {
         /** Звук той же книги, тех же глав, тем же голосом и темпом: можно дописывать. Частоту и качество берут прежние, а место любое. Другой
          * движок сверяют, когда до него дойдет: вернуть его можно. */
-        fun fits(now: Head) = copy(target = now.target, title = now.title, rate = now.rate, folder = now.folder, blank = now.blank, kbps = now.kbps, from = now.from, fg = now.fg, toc = toc ?: now.toc) == now
+        fun fits(now: Head) = copy(target = now.target, title = now.title, rate = now.rate, folder = now.folder, blank = now.blank, kbps = now.kbps, from = now.from, fg = now.fg) == now
         /** Места в книге те же. */
         fun sameBook(h: Head) = uri == h.uri && content == h.content && parser == h.parser
         fun request() = RecordRequest(uri, first..last, split, tempo, Uri.parse(target), title, kbps)
@@ -101,7 +101,7 @@ class RecordLog private constructor(private val file: File, val head: Head, priv
             val lines = try { f.readText() } catch (e: IOException) { return null }.split('\n').dropLast(1)   // после последнего перевода строки - недописанное
             val head = try { JSONObject(lines.firstOrNull() ?: return null).run {
                 Head(getString("uri"), getInt("first"), getInt("last"), RecordSplit.valueOf(getString("split")), getDouble("tempo").toFloat(), getString("target"), getString("title"), getString("author"),
-                    if (has("voice")) getString("voice") else null, getInt("rate"), getString("content"), getInt("parser"), getInt("parts"), if (has("folder")) getString("folder") else null, getBoolean("blank"), optInt("kbps", AacFile.USUAL), optInt("from", Int.MAX_VALUE), if (has("fg")) getString("fg") else null, if (has("toc")) getInt("toc") else null)   // в дневниках до 1.2 качества нет
+                    if (has("voice")) getString("voice") else null, getInt("rate"), getString("content"), getInt("parser"), getInt("parts"), if (has("folder")) getString("folder") else null, getBoolean("blank"), optInt("kbps", AacFile.USUAL), optInt("from", Int.MAX_VALUE), if (has("fg")) getString("fg") else null, optInt("toc"))   // в дневниках до 1.2 качества нет
             } } catch (e: JSONException) { return null } catch (e: IllegalArgumentException) { return null }
             val marks = ArrayList<Mark>()
             for (s in lines.drop(1)) marks += mark(s, marks.lastOrNull()?.lost.orEmpty()) ?: break

@@ -203,7 +203,7 @@ object Library {
     /** Дочитать названия книг, у которых их еще не искали. */
     private fun titles(app: Context) {
         val broken = HashSet<String>(); var saved = SystemClock.elapsedRealtime(); var dirty = false
-        if (about(app).lost()) index = index.unread()
+        if (about(app).lost()) { index = index.unread(); if (save(app)) about(app).again() }
         try {
             while (true) {
                 val at = near
@@ -254,10 +254,10 @@ object Library {
         loaded = true
     } }
 
-    private fun save(app: Context) {
+    private fun save(app: Context): Boolean {
         val f = disk(app); val tmp = File(f.path + ".tmp")
-        try { tmp.outputStream().use { it.write(index.text().toByteArray()); it.fd.sync() }; if (!tmp.renameTo(f)) throw IOException("rename") }
-        catch (e: IOException) { tmp.delete(); Log.e(SileroModels.TAG, "библиотека: индекс не записан: ${e.javaClass.simpleName}") }   // в тексте ошибки бывает путь
+        try { tmp.outputStream().use { it.write(index.text().toByteArray()); it.fd.sync() }; if (!tmp.renameTo(f)) throw IOException("rename"); return true }
+        catch (e: IOException) { tmp.delete(); Log.e(SileroModels.TAG, "библиотека: индекс не записан: ${e.javaClass.simpleName}"); return false }   // в тексте ошибки бывает путь
     }
 
     private var fileForTest: File? = null

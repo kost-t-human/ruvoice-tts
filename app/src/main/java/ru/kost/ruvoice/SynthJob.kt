@@ -365,7 +365,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 .let { Marks.blank(it) }
             // смещения — в тексте клиента: подставленное из TtsSpan слово указывает на свой знак
             val srcWords = nonSpace.findAll(srcText).map { Triple(Marks.key(it.value), spoken.orig(it.range.first), spoken.orig(it.range.last) + 1) }.toList()
-            val ours = listOf("quote_note" to listOf(rules.quoteOpen, rules.quoteClose), "bracket_note" to listOf(rules.bracketOpen, rules.bracketClose), "caps_note" to listOf(rules.caps, rules.capsPart))
+            val ours = listOf("quote_note" to listOf(rules.quoteOpen, rules.quoteClose), "bracket_note" to listOf(rules.bracketOpen, rules.bracketClose), "caps_note" to listOf(rules.caps),
+                "caps_part" to listOf(rules.capsPart, "заглавной буквой"))   // второе CapsNote говорит об одной букве
                 .filter { rules.on(it.first) }.flatMap { it.second }.flatMap { it.split(' ').map(Marks::key) }.toSet()
             val matcher = Marks.Matcher(srcWords.map { it.first }, ours = ours)
             // начало сегмента для плеера: по словам самого сегмента, до чтения чисел словами (matcher идет по словам модели)
