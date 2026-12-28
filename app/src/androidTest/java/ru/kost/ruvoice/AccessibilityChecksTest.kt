@@ -106,15 +106,15 @@ class AccessibilityChecksTest {
     /** То же у заглавных внутри слова; у кавычек пустое поле остается пустым - об этой кавычке молчать. */
     @Test fun capsPartAndQuoteFields() {
         val prefs = Prefs(ctx); val was = Triple(prefs.capsPart, prefs.quoteOpen, prefs.quoteClose); val br = prefs.bracketOpen to prefs.bracketClose
-        fun leave(find: String, vararg fields: Pair<Int, String>) = ActivityScenario.launch(RulesActivity::class.java).use {
-            onView(withId(R.id.rulesFilter)).perform(replaceText(find), closeSoftKeyboard())
+        fun leave(find: Int, vararg fields: Pair<Int, String>) = ActivityScenario.launch(RulesActivity::class.java).use {
+            onView(withId(R.id.rulesFilter)).perform(replaceText(ctx.getString(find)), closeSoftKeyboard())
             for ((id, text) in fields) onView(withId(id)).perform(scrollTo(), replaceText(text), closeSoftKeyboard())
         }
         try {
-            leave("заглавных внутри", R.id.capsPart to " буквы *  большие "); assertEquals("буквы * большие", prefs.rules().capsPart)
-            leave("заглавных внутри", R.id.capsPart to " "); assertEquals(ru.kost.ruvoice.text.Rules().capsPart, prefs.capsPart)
-            leave("о кавычках", R.id.quoteOpen to "открыть, ", R.id.quoteClose to ""); assertEquals("открыть" to "", prefs.rules().run { quoteOpen to quoteClose })
-            leave("о скобках", R.id.bracketOpen to "скобка, ", R.id.bracketClose to ""); assertEquals("скобка" to "", prefs.rules().run { bracketOpen to bracketClose })
+            leave(R.string.rule_caps_part, R.id.capsPart to " буквы *  большие "); assertEquals("буквы * большие", prefs.rules().capsPart)
+            leave(R.string.rule_caps_part, R.id.capsPart to " "); assertEquals(ru.kost.ruvoice.text.Rules().capsPart, prefs.capsPart)
+            leave(R.string.rule_quote_note, R.id.quoteOpen to "открыть, ", R.id.quoteClose to ""); assertEquals("открыть" to "", prefs.rules().run { quoteOpen to quoteClose })
+            leave(R.string.rule_bracket_note, R.id.bracketOpen to "скобка, ", R.id.bracketClose to ""); assertEquals("скобка" to "", prefs.rules().run { bracketOpen to bracketClose })
         } finally { prefs.capsPart = was.first; prefs.quoteOpen = was.second; prefs.quoteClose = was.third; prefs.bracketOpen = br.first; prefs.bracketClose = br.second }
     }
 
@@ -122,7 +122,7 @@ class AccessibilityChecksTest {
     @Test fun capsNoteField() {
         val prefs = Prefs(ctx); val was = prefs.capsNote
         fun leave(text: String) = ActivityScenario.launch(RulesActivity::class.java).use {
-            onView(withId(R.id.rulesFilter)).perform(replaceText("заглавными"), closeSoftKeyboard())
+            onView(withId(R.id.rulesFilter)).perform(replaceText(ctx.getString(R.string.rule_caps_note)), closeSoftKeyboard())
             onView(withId(R.id.capsNote)).perform(scrollTo(), replaceText(text), closeSoftKeyboard())
         }
         try {
