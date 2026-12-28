@@ -456,6 +456,9 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
             if (key == "quote_note") extra(inflater.inflate(R.layout.item_quote_note, list, false).apply {
                 findViewById<EditText>(R.id.quoteOpen).setText(prefs.quoteOpen); findViewById<EditText>(R.id.quoteClose).setText(prefs.quoteClose)
             }, listOf(getString(R.string.quote_open), prefs.quoteOpen, getString(R.string.quote_close), prefs.quoteClose).joinToString(" "))
+            if (key == "bracket_note") extra(inflater.inflate(R.layout.item_bracket_note, list, false).apply {
+                findViewById<EditText>(R.id.bracketOpen).setText(prefs.bracketOpen); findViewById<EditText>(R.id.bracketClose).setText(prefs.bracketClose)
+            }, listOf(getString(R.string.bracket_open), prefs.bracketOpen, getString(R.string.bracket_close), prefs.bracketClose).joinToString(" "))
             // поле силы ударения — сразу под своим тумблером
             if (key == "focus") extra(inflater.inflate(R.layout.item_focus_level, list, false).apply {
                 findViewById<EditText>(R.id.focusLevel).setText(prefs.focusLevel.toString())
@@ -822,6 +825,8 @@ class RulesFragment : PageFragment(R.layout.fragment_rules) {
         v.findViewById<EditText>(R.id.capsPart)?.let { keep(prefs::capsPart, it.str()) }
         v.findViewById<EditText>(R.id.quoteOpen)?.let { keep(prefs::quoteOpen, it.str()) }
         v.findViewById<EditText>(R.id.quoteClose)?.let { keep(prefs::quoteClose, it.str()) }
+        v.findViewById<EditText>(R.id.bracketOpen)?.let { keep(prefs::bracketOpen, it.str()) }
+        v.findViewById<EditText>(R.id.bracketClose)?.let { keep(prefs::bracketClose, it.str()) }
         v.findViewById<EditText>(R.id.focusLevel)?.let { keep(prefs::focusLevel, (it.str().toIntOrNull() ?: Rules.FOCUS_DEFAULT)
             .coerceIn(Rules.FOCUS_MIN, Rules.FOCUS_MAX)) }
     }

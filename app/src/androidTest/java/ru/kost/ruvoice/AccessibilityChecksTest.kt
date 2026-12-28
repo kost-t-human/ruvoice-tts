@@ -105,7 +105,7 @@ class AccessibilityChecksTest {
 
     /** То же у заглавных внутри слова; у кавычек пустое поле остается пустым - об этой кавычке молчать. */
     @Test fun capsPartAndQuoteFields() {
-        val prefs = Prefs(ctx); val was = Triple(prefs.capsPart, prefs.quoteOpen, prefs.quoteClose)
+        val prefs = Prefs(ctx); val was = Triple(prefs.capsPart, prefs.quoteOpen, prefs.quoteClose); val br = prefs.bracketOpen to prefs.bracketClose
         fun leave(find: String, vararg fields: Pair<Int, String>) = ActivityScenario.launch(RulesActivity::class.java).use {
             onView(withId(R.id.rulesFilter)).perform(replaceText(find), closeSoftKeyboard())
             for ((id, text) in fields) onView(withId(id)).perform(scrollTo(), replaceText(text), closeSoftKeyboard())
@@ -114,7 +114,8 @@ class AccessibilityChecksTest {
             leave("заглавных внутри", R.id.capsPart to " буквы *  большие "); assertEquals("буквы * большие", prefs.rules().capsPart)
             leave("заглавных внутри", R.id.capsPart to " "); assertEquals(ru.kost.ruvoice.text.Rules().capsPart, prefs.capsPart)
             leave("о кавычках", R.id.quoteOpen to "открыть, ", R.id.quoteClose to ""); assertEquals("открыть" to "", prefs.rules().run { quoteOpen to quoteClose })
-        } finally { prefs.capsPart = was.first; prefs.quoteOpen = was.second; prefs.quoteClose = was.third }
+            leave("о скобках", R.id.bracketOpen to "скобка, ", R.id.bracketClose to ""); assertEquals("скобка" to "", prefs.rules().run { bracketOpen to bracketClose })
+        } finally { prefs.capsPart = was.first; prefs.quoteOpen = was.second; prefs.quoteClose = was.third; prefs.bracketOpen = br.first; prefs.bracketClose = br.second }
     }
 
     /** Своя фраза после слов заглавными: поле под тумблером, пустое возвращает исходную. */

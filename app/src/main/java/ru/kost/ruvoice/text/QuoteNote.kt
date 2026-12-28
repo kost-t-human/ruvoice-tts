@@ -8,12 +8,16 @@ package ru.kost.ruvoice.text
  */
 object QuoteNote {
     private const val STOP = ".!?…"
-    private enum class Side { OPEN, CLOSE }
+    internal enum class Side { OPEN, CLOSE }
 
     /** Пустое [open] или [close] - об этой кавычке молчать. */
     fun apply(text: String, open: String, close: String): String {
         if (open.isBlank() && close.isBlank() || text.none { it in "«»„“”\"" } || text.none { it.isLetterOrDigit() }) return text
-        val sides = sides(text)
+        return note(text, sides(text), open, close)
+    }
+
+    /** Слова [open] и [close] у знаков [sides]: место знака - какой он и где его пара (-1 - нет). */
+    internal fun note(text: String, sides: Map<Int, Pair<Side, Int>>, open: String, close: String): String {
         val out = StringBuilder()
         for ((i, c) in text.withIndex()) when (sides[i]?.first) {
             Side.OPEN -> if (open.isBlank()) out.append(c) else {

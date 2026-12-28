@@ -153,6 +153,7 @@ object Pipeline {
             val said = (if (!rules.on("caps_note") || rules.on(Rules.SCREEN_READER) || layer !== Layers.RU) seg.text else CapsNote.apply(seg.text, rules.caps, Audit.known(d, emptyMap())))
                 .let { if (!rules.on("caps_part") || rules.on(Rules.SCREEN_READER) || layer !== Layers.RU) it else CapsNote.parts(it, rules.capsPart, Audit.known(d, emptyMap())) }
                 .let { if (rules.on("quote_note") && layer === Layers.RU) QuoteNote.apply(it, rules.quoteOpen, rules.quoteClose) else it }
+                .let { if (rules.on("bracket_note") && layer === Layers.RU) BracketNote.apply(it, rules.bracketOpen, rules.bracketClose) else it }
             val txt = replacements.apply(said).let { if (rules.on("yo_text")) YoDict.keepTextYo(it, said) else it }
             val pieces = ArrayList<String>(); val pauses = ArrayList<Int>()
             var from = 0

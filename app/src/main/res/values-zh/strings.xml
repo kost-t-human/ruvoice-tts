@@ -427,6 +427,11 @@
     <string name="quote_open">左引号</string>
     <string name="quote_close">右引号</string>
     <string name="quote_note_empty">留空则不朗读该引号。</string>
+    <string name="rule_bracket_note">朗读括号</string>
+    <string name="rule_bracket_note_hint">适用于俄语文本：«Он (мой брат) пришёл» 读作 «он, скобка открывается, мой брат, скобка закрывается, пришёл»。在图书和屏幕阅读器中均有效。括号内的编号、公式和脚注不作说明。</string>
+    <string name="bracket_open">左括号</string>
+    <string name="bracket_close">右括号</string>
+    <string name="bracket_note_empty">留空则不朗读该括号。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
     <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
