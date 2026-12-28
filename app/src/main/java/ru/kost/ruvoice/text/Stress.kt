@@ -522,11 +522,12 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
      * (10.10.2026; symb_durs тут не годится — делает из кадров тишину, «я» начинается с обрыва). */
     fun yaOnset(spoken: String) = noLeadDash(spoken).let { if (yaStartRe.containsMatchIn(it)) "– $it" else it }
     /** Начало куска для голоса с основой [base] (Speaker.base). kseniya двоит «я» так же, как aidar: «Я, признаться» и еще 10 фраз из 13
-     * с провалом громкости внутри «я», с тире 3 (28.12.2026, подтверждено на слух). У eugene, baya и xenia «я» на слух чистое. */
+     * с провалом громкости внутри «я», с тире 3 (28.12.2026, подтверждено на слух). eugene двоит только «я» с запятой: 9 из 13, с тире 0, а без запятой 0 из 12
+     * и так (жалоба и слух 28.12.2026). У baya и xenia «я» на слух чистое. */
     fun onset(spoken: String, base: String) = when (base) {
         "aidar" -> yaOnset(spoken)
         "kseniya" -> yaOnset(spoken).let { if (it.startsWith('–')) it else clusterOnset(it) }
-        "eugene" -> clusterOnset(spoken)
+        "eugene" -> clusterOnset(spoken).let { if (yaCommaRe.containsMatchIn(it)) "– $it" else it }
         else -> spoken
     }
     /** Тире посреди фразы («не я – они») модель предвидит и комкает последний слог перед ним: «+я» 3–5 кадров против 6–10
@@ -830,6 +831,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         /** «пишут см+и.»: то же на конце куска после других слов — только для «СМИ» (жалоба «И глотается», 30.09.2026). */
         private val smiEndRe = Regex("(?<![\\p{L}+])(см\\+)(и)(?=[.!?…][^\\p{L}]*$)", RegexOption.IGNORE_CASE)
         private val dashOneRe = Regex("(?<![\\p{L}+-])(\\+?[аеёиоуыэюя]) ([–—])", RegexOption.IGNORE_CASE)
+        private val yaCommaRe = Regex("^\\+я,", RegexOption.IGNORE_CASE)
         private val yaStartRe = Regex("^\\+я(?!\\p{L})", RegexOption.IGNORE_CASE)
         private val esIRe = Regex("(?<![\\p{L}+])\\+?эс \\+?и(?![\\p{L}])", RegexOption.IGNORE_CASE)
         private val clusterStartRe = Regex("^[бвгджзйклмнпрстфхцчшщ] ?[бвгджзйклмнпрстфхцчшщ]", RegexOption.IGNORE_CASE)
