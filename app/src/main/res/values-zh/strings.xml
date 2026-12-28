@@ -2189,7 +2189,7 @@
     <string name="help_zone_play">朗读，\n暂停</string>
     <string name="help_zone_next">下一页</string>
     <string name="help_zone_panel">底部\n按钮</string>
-    <string name="help_zone_word">词语\n菜单</string>
+    <string name="help_zone_word">选择\n单词</string>
     <string name="help_zone_twice">双击\n朗读</string>
     <string name="help_zone_rest">不开始朗读</string>
     <string name="help_zone_none">无</string>
@@ -2263,7 +2263,9 @@
     <string name="help_timer_text">点按选择时间。计时期间长按可增加 %1$s或一章</string>
     <string name="help_face">手机屏幕朝下放置</string>
     <string name="help_book">列表中的图书</string>
-    <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除</string>
+    <string name="help_book_text">长按可立即朗读、标记为已读完、从头开始或从列表中移除、查看简介</string>
+    <string name="help_heads">没有章节的书</string>
+    <string name="help_heads_text">在文中选中标题，然后选“这是章节标题”：全书会按所有相似的标题分章。在目录中可以恢复文件自带的章节</string>
     <string name="help_long">录制图书和为多本书标注重音</string>
     <string name="help_long_text">在 Android 15 及更高版本上，RuVoice 未在屏幕上打开时，这类工作每天最多运行六小时，之后会停止。已完成的部分会保留：打开 RuVoice 即可继续。朗读不受影响</string>
     <string name="help_once">按一次</string>

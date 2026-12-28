@@ -93,7 +93,7 @@ object Help {
             R.string.reader_timer to ctx.getString(R.string.help_timer_text, p.timerMoreMin.let { ctx.resources.getQuantityString(R.plurals.ps_minutes_back, it, it) }),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
             if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,
-            row(R.string.help_book, R.string.help_book_text),
+            row(R.string.help_book, R.string.help_book_text), row(R.string.help_heads, R.string.help_heads_text),
             // раньше такого предела нет
             if (Build.VERSION.SDK_INT >= 35) row(R.string.help_long, R.string.help_long_text) else null)
         val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),

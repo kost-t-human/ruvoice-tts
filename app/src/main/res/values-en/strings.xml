@@ -2225,7 +2225,7 @@
     <string name="help_zone_play">Read,\npause</string>
     <string name="help_zone_next">Forward</string>
     <string name="help_zone_panel">Buttons\nbelow</string>
-    <string name="help_zone_word">Word\nmenu</string>
+    <string name="help_zone_word">Select\nword</string>
     <string name="help_zone_twice">Double tap\nto read</string>
     <string name="help_zone_rest">Does not start reading</string>
     <string name="help_zone_none">Nothing</string>
@@ -2300,7 +2300,9 @@
     <string name="help_timer_text">Tap to choose the time. Hold while the timer is running to add %1$s or a chapter</string>
     <string name="help_face">Put the phone face down</string>
     <string name="help_book">A book in the list</string>
-    <string name="help_book_text">Hold to read aloud at once, mark as finished, start over or remove from the list</string>
+    <string name="help_book_text">Hold to read aloud at once, mark as finished, start over, open the description or remove from the list</string>
+    <string name="help_heads">A book without chapters</string>
+    <string name="help_heads_text">Select a heading in the text and choose \"This is a chapter heading\": the book is split at all similar ones. The chapters of the file can be brought back in the contents</string>
     <string name="help_long">Recording a book and marking stress in several books</string>
     <string name="help_long_text">Android 15 and newer allows them six hours a day while RuVoice is not open on the screen. Then the work stops, and what is ready is kept: open RuVoice and continue. Reading aloud is not affected</string>
     <string name="help_once">One press</string>

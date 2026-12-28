@@ -1180,7 +1180,7 @@
     <string name="reader_heads_none">Похожих заголовков в книге не нашлось.</string>
     <string name="reader_heads_split">Разбить</string>
     <string name="reader_heads_file">Главы из файла</string>
-    <string name="reader_heads_hint">Файл не поделен на главы. Чтобы разбить книгу, выделите в тексте заголовок и выберите \"Это заголовок главы\".</string>
+    <string name="reader_heads_hint">Файл не поделён на главы. Чтобы разбить книгу, выделите в тексте заголовок и выберите \"Это заголовок главы\".</string>
     <plurals name="reader_heads_found"><item quantity="one">Найдена %d глава</item><item quantity="few">Найдено %d главы</item><item quantity="many">Найдено %d глав</item><item quantity="other">Найдено %d главы</item></plurals>
     <string name="reader_skip">Не читать такое</string>
     <plurals name="reader_skip_line">
@@ -2313,7 +2313,7 @@
     <string name="help_zone_play">Читать,\nпауза</string>
     <string name="help_zone_next">Вперёд</string>
     <string name="help_zone_panel">Кнопки\nвнизу</string>
-    <string name="help_zone_word">Меню\nслова</string>
+    <string name="help_zone_word">Выделить\nслово</string>
     <string name="help_zone_twice">Дважды -\nчитать</string>
     <string name="help_zone_rest">Чтение не запускается</string>
     <string name="help_zone_none">Ничего</string>
@@ -2391,7 +2391,9 @@
     <string name="help_timer_text">Коснуться - выбрать время. Удерживать, пока таймер идёт, - добавить %1$s или главу</string>
     <string name="help_face">Положить телефон экраном вниз</string>
     <string name="help_book">Книга в списке</string>
-    <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка</string>
+    <string name="help_book_text">Удерживать - читать вслух сразу, отметить дочитанной, начать сначала, убрать из списка, открыть описание</string>
+    <string name="help_heads">Книга без глав</string>
+    <string name="help_heads_text">Выделите в тексте заголовок и выберите \"Это заголовок главы\": книга разделится по всем похожим. Вернуть главы файла можно в оглавлении</string>
     <string name="help_long">Запись книги и ударения в нескольких книгах</string>
     <string name="help_long_text">Android 15 и новее даёт на них шесть часов в сутки, пока RuVoice не открыт на экране. Потом работа останавливается, готовое не пропадает: откройте RuVoice и продолжите. Чтения вслух это не касается</string>
     <string name="help_once">Одно нажатие</string>
