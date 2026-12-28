@@ -1510,7 +1510,7 @@ class ReaderActivity : AppCompatActivity() {
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
             if (prefs.markNotes) { p -> editNote(p, p.note) {} } else null,
-            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { heads("") }, { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, if (OwnText.mine(uri)) null else ({ heads("") }), { if (toc === t) toc = null })
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
@@ -2193,8 +2193,8 @@ class ReaderActivity : AppCompatActivity() {
         }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }.setOnCancelListener { refocus() }.show().own()
     }
 
-    /** Абзац вокруг [r], если это может быть заголовок: один и короткий. */
-    private fun headAt(r: IntRange): Para? = kept.doc?.let { ReaderRules.para(it, r.first) }?.takeIf { !it.kind.stub && it.text.trim().length in 1..HeadLike.MAX && r.last <= it.start + it.text.length }
+    /** Абзац вокруг [r], если это может быть заголовок: один и короткий. Свой текст не делить: образец - его строка, а запись о книге уходит в облачную копию. */
+    private fun headAt(r: IntRange): Para? = kept.doc?.takeIf { !OwnText.mine(kept.uri.orEmpty()) }?.let { ReaderRules.para(it, r.first) }?.takeIf { !it.kind.stub && it.text.trim().length in 1..HeadLike.MAX && r.last <= it.start + it.text.length }
 
     /** По образцу [p] нашлись другие заголовки: показать их и разделить книгу. */
     private fun askHeads(p: Para) {

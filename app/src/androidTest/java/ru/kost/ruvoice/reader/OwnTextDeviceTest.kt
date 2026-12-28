@@ -82,6 +82,19 @@ class OwnTextDeviceTest : BookScreen() {
         }
     }
 
+    /** Свой текст по заголовку не делится: образец - его строка, а список книг уходит в облачную копию. */
+    @Test fun ownTextIsNotSplit() {
+        val lines = (1..4).flatMap { listOf("День $it") + paras(3, seed = it) }.joinToString("\n")
+        ActivityScenario.launch<ReaderActivity>(send(lines)).use {
+            opened(); val a = top<ReaderActivity>()!!; val doc = PlayerService.doc!!
+            main { a.pv.onLongPress!!(doc.chapters[0].paras.first { "День" in it.text }.start + 1, a.pv.width / 2f, a.pv.height / 3f) }
+            assertTrue("панель пуста", offers(a, android.R.string.copy)); assertFalse(offers(a, R.string.reader_head))
+            main { a.closeWindows(); a.contents() }; Thread.sleep(500)
+            onView(withText(R.string.reader_heads_hint)).inRoot(isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+            main { a.closeWindows() }
+        }
+    }
+
     @Test fun selectedTextReadsAndRotationKeepsOneEntry() {
         val t = SystemClock.elapsedRealtime()
         ctx.startActivity(process(text))

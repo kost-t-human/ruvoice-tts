@@ -389,7 +389,10 @@ class ReaderActivityTest : BookScreen() {
     private fun settings(row: Int) {
         main { PlayerSettingsActivity.open(a, row) }
         waitFor("настройки") { runCatching { onView(withText(row)).check(matches(isDisplayed())) }.isSuccess }
+        Thread.sleep(700)   // окно еще въезжает, и касание пришлось бы мимо строки
         onView(withText(row)).perform(androidx.test.espresso.action.ViewActions.click()); Thread.sleep(300); pressBack()
+        fun top() = main { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).map { it.javaClass.simpleName } }
+        try { waitFor("назад в книгу") { top() == listOf("ReaderActivity") } } catch (e: AssertionError) { throw AssertionError("после настроек сверху ${top()}, а не книга", e) }
     }
     private fun swipeDown() = drag(0.5f, 0.3f, 0.52f, 0.6f)
     private fun swipeUp() = drag(0.5f, 0.6f, 0.48f, 0.3f)
@@ -1600,7 +1603,7 @@ class ReaderActivityTest : BookScreen() {
             waitFor("кнопка возврата") { shown(R.id.pill) }
             press(R.id.pill)
             waitFor("у остановки") { now.offset == stop && shown(R.id.asleep) }
-            assertTrue("на экране не то место, с которого начнет \"Читать\"", main { now.offset in pv.page!!.run { startOffset until endOffset } })
+            waitFor("на экране место, с которого начнет \"Читать\"") { now.offset in page!!.run { startOffset until endOffset } }
             press(R.id.asleep)
             tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "").trim())), isDialog())
             playing()
@@ -1964,6 +1967,7 @@ class ReaderActivityTest : BookScreen() {
         val pages = main { a.kept.pages }; val was = page
         val old = a
         settings(R.string.reader_night)
+        assertTrue("касание тему не сменило", ReadingPrefs(ctx).theme.dark)
         waitFor("пересоздана") { sc.onActivity { a = it }; a !== old && page != null }
         assertSame(pages, main { a.kept.pages }); assertEquals(was, page)
         assertTrue(ReadingPrefs(ctx).theme.dark)

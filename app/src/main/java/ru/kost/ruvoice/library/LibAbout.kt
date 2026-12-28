@@ -20,7 +20,11 @@ class LibAbout(private val file: File) {
             it.execSQL("CREATE TABLE IF NOT EXISTS about(file TEXT PRIMARY KEY, text TEXT NOT NULL)")
             db = it
         })
-    } catch (e: SQLiteException) { Log.e(SileroModels.TAG, "библиотека: описания: ${e.javaClass.simpleName}"); none }
+    } catch (e: RuntimeException) {
+        // базу, испорченную посреди записи, Android закрыл сам, и о конце записи она говорит IllegalStateException
+        if (e !is SQLiteException && e !is IllegalStateException) throw e
+        Log.e(SileroModels.TAG, "библиотека: описания: ${e.javaClass.simpleName}"); none
+    }
 
     private fun change(sql: String, rows: List<Array<String>>) { if (rows.isNotEmpty()) use(Unit) { d ->
         d.beginTransaction()

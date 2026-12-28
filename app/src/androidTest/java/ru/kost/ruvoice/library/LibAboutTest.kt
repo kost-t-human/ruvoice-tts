@@ -29,6 +29,15 @@ class LibAboutTest {
         assertTrue("описания пропали", about.lost())
     }
 
+    /** Заголовок файла цел, а страницы внутри испорчены: видно это только посреди записи. */
+    @Test fun survivesBrokenPages() {
+        val all = (0 until 3000).associate { "k$it" to "Старый дом стоит у самой реки $it. ".repeat(10) }
+        about.put(all); about.close()
+        java.io.RandomAccessFile(file, "rw").use { f -> val junk = ByteArray(4096) { 0x5A }; for (p in 1 until f.length() / 4096) { f.seek(p * 4096); f.write(junk) } }
+        about.drop(all.keys); about.put(mapOf("a" to "Снова")); about.put(mapOf("a" to "Снова"))
+        assertEquals(setOf("a"), about.with("снова"))
+    }
+
     @Test fun fullLibraryIsFast() {
         val word = "Старый дом стоит у самой реки, и никто не помнит, кто его построил. "; val text = word.repeat(15).take(1000)
         for (part in (0 until LibRules.MAX).chunked(2000)) about.put(part.associate { "content://x\nprimary:Books/$it.fb2" to if (it == 777) "$text жемчужина" else text })

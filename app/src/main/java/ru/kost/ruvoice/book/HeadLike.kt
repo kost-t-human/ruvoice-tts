@@ -67,7 +67,15 @@ object HeadLike {
         val runs = ArrayList<ArrayList<Int>>()
         for (i in at) if (runs.isNotEmpty() && (runs.last().last() + 1 until i).none { shown(ps[it]) }) runs.last() += i else runs += arrayListOf(i)
         fun key(i: Int) = norm(ps[i].text).lowercase().split(' ').take(2).joinToString(" ") { w -> w.trim { !it.isLetterOrDigit() } }
-        return runs.flatMap { r -> if (r.groupingBy(word).eachCount().none { (w, n) -> n >= if (w in SERIES) 2 else 3 }) r else if (r.dropLast(1).any { key(it) == key(r.last()) }) listOf(r.last()) else emptyList() }
+        return runs.flatMap { r ->
+            val n = r.groupingBy(word).eachCount()
+            when {
+                n.none { (w, k) -> k >= if (w in SERIES) 2 else 3 } -> r
+                r.dropLast(1).any { key(it) == key(r.last()) } -> listOf(r.last())
+                n.any { (w, k) -> w !in SERIES && k > 2 } -> emptyList()
+                else -> r.filter { word(it) !in SERIES || n[word(it)] == 1 }   // за книгами серии сразу "Глава 1"
+            }
+        }
     }
 
     private class Cut(val at: Int, var title: String, val level: Int)
