@@ -12,7 +12,7 @@ object HeadLike {
     private fun word(p: Para) = if (shown(p) && p.text.length <= MAX * 2) TxtBook.headWord(norm(p.text)) else null
     /** Чем короткий абзац выделен целиком: заголовок, подзаголовок, жирный; null - ничем. */
     private fun look(p: Para): Any? = when {
-        !shown(p) || norm(p.text).length > MAX -> null
+        !shown(p) || norm(p.text).length > MAX || p.text.none { it.isLetterOrDigit() } -> null   // "* * *" - не заголовок
         p.kind == ParaKind.TITLE || p.kind == ParaKind.SUBTITLE -> p.kind
         p.styles.sumOf { if (it.style == Style.BOLD) it.end - it.start else 0 } >= p.text.trim().length -> Style.BOLD
         else -> null
@@ -23,8 +23,9 @@ object HeadLike {
         if (doc.toc.count { it.title.isNotBlank() } > 1) return doc
         val ps = doc.chapters.flatMap { it.paras }; val all = ps.indices.filter { word(ps[it]) != null }
         // римские числа внутри глав - уже не главы
-        val at = unlisted(ps, all.filter { word(ps[it]) != "" }.takeIf { it.size > 1 } ?: all) { word(ps[it])!! }
-        return if (at.size < 2) doc else cut(doc, ps, at)
+        val at = unlisted(ps, all.takeIf { l -> l.count { word(ps[it])!!.let { w -> w != "" && w !in SOLO } } < 2 } ?: all.filter { word(ps[it]) != "" }) { word(ps[it])!! }
+        // глав вышло меньше, чем в файле, пусть и безымянных: файл знает лучше
+        return if (at.size < 2) doc else cut(doc, ps, at).takeIf { r -> r.toc.size >= doc.toc.count { it.paras.any(::shown) } } ?: doc
     }
 
     /** Начала абзацев, похожих на заголовок [sample] из этой книги, вместе с ним самим. */
@@ -40,7 +41,11 @@ object HeadLike {
         val s = norm(sample); if (s.isEmpty()) return emptyList()
         fun some(fits: (Para) -> Boolean) = ps.indices.filter { shown(ps[it]) && fits(ps[it]) }
         val same = some { norm(it.text) == s }; val own = same.firstOrNull()?.let { look(ps[it]) }
-        TxtBook.headWord(s)?.let { w -> val l = some { word(it) == w }; return unlisted(ps, l) { w }.ifEmpty { l } }
+        // одинокому образцу ("Пролог", "Лето 1941") похожих ищем иначе: по виду, а нет вида - среди всех слов заголовков
+        TxtBook.headWord(s)?.let { w ->
+            val l = some { word(it) == w }; val r = unlisted(ps, l) { w }.ifEmpty { l }; if (r.size > 1) return r
+            if (own == null) return unlisted(ps, some { word(it) != null }) { word(ps[it])!! }.ifEmpty { l }
+        }
         numberRe.matchEntire(s)?.takeIf { s.length <= MAX }?.destructured?.let { (name, _, tail) ->
             val bare = name.none { it.isLetter() }
             val l = some { p ->
@@ -48,25 +53,30 @@ object HeadLike {
                 // у числа без слова ("12", "3. Лес") держимся и за остальное: с числа начинаются и простые фразы
                 m != null && m[1].equals(name, true) && (!bare || look(p) == own && m[3].take(1) == tail.take(1) && (m[3].lastOrNull() in ENDS) == (tail.lastOrNull() in ENDS))
             }
-            return unlisted(ps, l) { "" }.ifEmpty { l }
+            val r = unlisted(ps, l) { "" }.ifEmpty { l }; if (r.size > 1 || own == null) return r
         }
         return if (own != null) some { look(it) == own } else same
     }
+    private val SERIES = setOf("книга", "том", "book", "volume")
+    private val SOLO = setOf("пролог", "эпилог", "епілог", "эпілог", "prologue", "epilogue")
     private val ENDS = setOf('.', ',', ';', ':', '!', '?', '…')
 
-    /** Без оглавления, набранного текстом: три и больше заголовка с одним словом [word] подряд. Если за списком сразу идет сама глава, она остается. */
+    /** Без оглавления, набранного текстом: три и больше заголовка с одним словом [word] подряд, а книг серии и две:
+     * "Глава 1" и "Глава первая" рядом - заголовок одной главы. Если за списком сразу идет сама глава, она остается. */
     private fun unlisted(ps: List<Para>, at: List<Int>, word: (Int) -> String): List<Int> {
         val runs = ArrayList<ArrayList<Int>>()
         for (i in at) if (runs.isNotEmpty() && (runs.last().last() + 1 until i).none { shown(ps[it]) }) runs.last() += i else runs += arrayListOf(i)
         fun key(i: Int) = norm(ps[i].text).lowercase().split(' ').take(2).joinToString(" ") { w -> w.trim { !it.isLetterOrDigit() } }
-        return runs.flatMap { r -> if (r.groupingBy(word).eachCount().values.max() < 3) r else if (r.dropLast(1).any { key(it) == key(r.last()) }) listOf(r.last()) else emptyList() }
+        return runs.flatMap { r -> if (r.groupingBy(word).eachCount().none { (w, n) -> n >= if (w in SERIES) 2 else 3 }) r else if (r.dropLast(1).any { key(it) == key(r.last()) }) listOf(r.last()) else emptyList() }
     }
 
     private class Cut(val at: Int, var title: String, val level: Int)
-    /** Главы с абзацев [at]; главы файла, которые начинаются заголовком, остаются. Заголовки подряд ("Часть 2", "Глава 5") - одна глава. */
+    /** Глава начинается своим заголовком: так ее отметил файл или нашел [auto]. */
+    private fun headed(c: Chapter) = c.title.isNotBlank() && c.paras.firstOrNull(::shown)?.let { it.kind == ParaKind.TITLE || word(it) != null || norm(it.text).removeSuffix(".") == norm(c.title) } == true
+    /** Главы с абзацев [at]; прежние главы, которые начинаются заголовком, остаются. Заголовки подряд ("Часть 2", "Глава 5") - одна глава. */
     private fun cut(doc: BookDoc, ps: List<Para>, at: List<Int>): BookDoc {
         val cuts = java.util.TreeMap<Int, Cut>(); var n = 0
-        for (c in doc.chapters) { if (!c.part && c.paras.firstOrNull(::shown)?.kind == ParaKind.TITLE) cuts[n] = Cut(n, c.title, c.level); n += c.paras.size }
+        for (c in doc.chapters) { if (!c.part && headed(c)) cuts[n] = Cut(n, c.title, c.level); n += c.paras.size }
         for (i in at) if (i !in cuts) cuts[i] = Cut(i, norm(ps[i].text).removeSuffix("."), 0)
         fun bare(from: Int, to: Int) = (from until to).all { it in cuts || !shown(ps[it]) || ps[it].kind == ParaKind.TITLE }
         val out = ArrayList<Cut>()

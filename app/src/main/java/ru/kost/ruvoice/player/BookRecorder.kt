@@ -114,7 +114,7 @@ class BookRecorder(private val app: Context, private val r: RecordRequest, priva
         val parts = if (r.split == RecordSplit.CHAPTERS || spans.isEmpty()) spans else listOf(BookRecording.Span(spans[0].chapter, spans[0].from, spans.last().until))
         val voice = if (rest != null) rest.head.voice else voice
         val now = RecordLog.Head(r.uri, r.chapters.first, r.chapters.last, r.split, r.tempo, "${r.target}", title, doc.author, voice, rest?.head?.rate ?: engine.sampleRate,
-            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate), from = parts.firstOrNull()?.from ?: 0, fg = rest?.head?.fg ?: fg)
+            loaded?.content ?: old?.content.orEmpty(), BookParser.VERSION, parts.size, kbps = rest?.head?.kbps ?: AacFile.best(r.kbps, engine.sampleRate), from = parts.firstOrNull()?.from ?: 0, fg = rest?.head?.fg ?: fg, toc = RecordLog.tocOf(doc))
         if (rest?.head?.fits(now) == false) throw Changed()
         kbps = now.kbps
         fun name(i: Int) = if (r.split == RecordSplit.CHAPTERS) BookRecording.fileName(doc, parts[i].chapter) else ""

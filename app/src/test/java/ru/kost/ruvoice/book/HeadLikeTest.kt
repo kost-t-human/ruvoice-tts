@@ -62,6 +62,23 @@ class HeadLikeTest {
         assertEquals(listOf("День 1", "День 2"), names(l)); assertTrue(l.chapters.size > 2); kept(long, l)
     }
 
+    /** Образец добавляет главы к найденным раньше, а одинокому образцу похожих ищут по виду или среди всех слов заголовков. */
+    @Test fun addsToFound() {
+        val d = HeadLike.auto(one("Глава 1", body, "Интерлюдия", body, "Глава 2", body, "Глава 3", body, "Интерлюдия", body))
+        assertEquals(listOf("Глава 1", "Интерлюдия", "Глава 2", "Глава 3", "Интерлюдия"), names(HeadLike.apply(d, "Интерлюдия")))
+        val sub = doc("" to listOf("Лето 1941", "Дорога", "* * *", "Пролог").flatMap { listOf(p(it, ParaKind.SUBTITLE), p(body)) })
+        for (s in listOf("Лето 1941", "Дорога", "Пролог")) assertEquals(s, listOf("Лето 1941", "Дорога", "Пролог"), names(HeadLike.apply(sub, s)))
+        assertEquals(listOf("Пролог", "Глава 1", "Эпилог"), names(HeadLike.apply(one("Пролог", body, "Глава 1", body, "Эпилог", body), "Пролог")))
+    }
+
+    /** Пролог с эпилогом римских глав не отменяют; список из двух книг серии - не главы; безымянных глав файла меньше не становится. */
+    @Test fun leavesDoubtful() {
+        assertEquals(listOf("Пролог", "I", "II", "III", "Эпилог"), names(HeadLike.auto(one("Пролог", body, "I", body, "II", body, "III", body, "Эпилог", body))))
+        val series = one(body, "Книга 1. Лес", "Книга 2. Дом", body, body); assertSame(series, HeadLike.auto(series))
+        assertEquals("заголовок дважды", listOf("Глава 1. Глава первая", "Глава 2. Глава вторая"), names(HeadLike.auto(one("Глава 1", "Глава первая", body, "Глава 2", "Глава вторая", body))))
+        val f = doc(*(1..5).map { "" to listOf(p(if (it == 2) "Часть первая" else if (it == 4) "Часть вторая" else "Утро $it"), p(body)) }.toTypedArray()); assertSame(f, HeadLike.auto(f))
+    }
+
     /** Весь путь: fb2 одной секцией. */
     @Test fun fromFb2() {
         val fb2 = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook><description><title-info><book-title>Книга</book-title><lang>ru</lang></title-info></description><body><section>" +

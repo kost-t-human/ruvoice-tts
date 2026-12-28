@@ -10,9 +10,17 @@ import java.io.File
  * Не прочлось или нет места - поиск идет без описаний. Не на главном потоке. */
 class LibAbout(private val file: File) {
     private var db: SQLiteDatabase? = null
-    // испорченный файл Android удаляет сам и начинает новый
+    /** Файл начат заново: описаний, которые в нем были, больше нет. */
+    private var fresh = false
+    /** true - раз: описания пора собрать снова. */
+    @Synchronized fun lost(): Boolean { use(Unit) {}; return fresh.also { fresh = false } }
+    // испорченный файл Android закрывает и удаляет сам, дальше начинаем новый
     @Synchronized private fun <T> use(none: T, f: (SQLiteDatabase) -> T): T = try {
-        f(db ?: SQLiteDatabase.openOrCreateDatabase(file, null).also { it.execSQL("CREATE TABLE IF NOT EXISTS about(file TEXT PRIMARY KEY, text TEXT NOT NULL)"); db = it })
+        f(db?.takeIf { it.isOpen } ?: SQLiteDatabase.openOrCreateDatabase(file, null).also {
+            it.execSQL("CREATE TABLE IF NOT EXISTS about(file TEXT PRIMARY KEY, text TEXT NOT NULL)")
+            if (it.version == 0) { fresh = true; it.version = 1 }
+            db = it
+        })
     } catch (e: SQLiteException) { Log.e(SileroModels.TAG, "библиотека: описания: ${e.javaClass.simpleName}"); none }
 
     private fun change(sql: String, rows: List<Array<String>>) { if (rows.isNotEmpty()) use(Unit) { d ->

@@ -1137,6 +1137,7 @@
     <!-- 不朗读的内容，把单词和书签发送到其他应用 -->
     <string name="reader_head">这是章节标题</string>
     <string name="reader_heads_none">书中没有类似的标题。</string>
+    <string name="reader_heads_gone">目前无法读取书籍文件，章节保持不变</string>
     <string name="reader_heads_split">分章</string>
     <string name="reader_heads_file">恢复文件章节</string>
     <string name="reader_heads_hint">文件没有分章。要给本书分章，请在正文中选中一个标题，然后选择“这是章节标题”。</string>
@@ -1711,7 +1712,7 @@
     <string name="ps_breaks_usual">通常</string>
     <string name="ps_breaks_long">较长，为通常的两倍</string>
     <string name="ps_chapter">章节之间的提示音</string>
-    <string name="ps_chapter_hint">图书自动朗读到新章节时播放。最多可选 12 个提示音，依次播放。每个不超过 10 秒，不会录入录音。</string>
+    <string name="ps_chapter_hint">图书自动朗读到新章节时播放。最多可添加 12 个提示音，可只播放一个，也可依次播放全部。每个不超过 10 秒，不会录入录音。</string>
     <string name="ps_chapter_turns">依次播放全部</string>
     <string name="ps_chapter_hear">试听：%s</string>
     <string name="ps_chapter_delete">删除：%s</string>

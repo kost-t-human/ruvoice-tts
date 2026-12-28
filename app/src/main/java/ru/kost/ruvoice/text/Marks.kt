@@ -118,13 +118,14 @@ object Marks {
 
     /**
      * Последовательное сопоставление слов: [next] ищет ключ вперёд от текущей позиции в
-     * окне [window] слов (нормализация могла раздуть слово в несколько), найденное сдвигает позицию.
+     * окне [window] слов (нормализация могла раздуть слово в несколько), найденное сдвигает позицию. Слов [ours] в тексте может не быть,
+     * их добавили мы ("скобка открывается"): им годится только место, до которого дошли, иначе они увели бы его вперед.
      */
-    class Matcher(private val keys: List<String>, private val window: Int = 8) {
+    class Matcher(private val keys: List<String>, private val window: Int = 8, private val ours: Set<String> = emptySet()) {
         var pos = 0
         fun next(key: String): Int {
             if (key.isEmpty()) return -1
-            for (j in pos until minOf(pos + window, keys.size)) if (keys[j] == key) { pos = j + 1; return j }
+            for (j in pos until minOf(pos + if (key in ours) 1 else window, keys.size)) if (keys[j] == key) { pos = j + 1; return j }
             return -1
         }
     }

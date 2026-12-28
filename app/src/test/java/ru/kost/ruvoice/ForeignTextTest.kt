@@ -58,6 +58,7 @@ class ForeignTextTest {
         assertEquals("Это был он, а не я.", one("Это был ОН, а не я.", ForeignText.Look(ForeignText.Sign.NONE)))
         assertEquals("Мама и я.", one("МАМА И Я.", ForeignText.Look(ForeignText.Sign.NONE)))
         assertEquals(one("Я работал в МВД в XIV веке."), one("Я работал в МВД в XIV веке.").also { assertTrue(it, "М" !in it) })
+        assertTrue("ООО - не вздох", "ООО" in one("Договор с ООО подписан.", ForeignText.Look(ForeignText.Sign.NONE)))
         // сокращения читает сам движок: строчными только то, что точно не сокращение, - от трех слов заглавными подряд
         val own = ForeignText.Look(ForeignText.Sign.NONE, abbr = true); val off = rules.with("spell_cyr", false).with("spell_lat", false)
         assertEquals("МВД РФ сообщило.", all("МВД РФ сообщило.", own, off).joinToString(" "))

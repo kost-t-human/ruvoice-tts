@@ -1439,7 +1439,9 @@ class ReaderActivityTest : BookScreen() {
                 fun row(title: Int) { press(R.id.tempo); tapOn(org.hamcrest.Matchers.allOf(withId(R.id.title), withText(title)), isDialog()) }
                 fun here() = assertTrue(main { a.hasWindowFocus() || !a.isFinishing } && ActivityLifecycleMonitorRegistry.getInstance().let { r -> main { r.getActivitiesInStage(Stage.RESUMED).singleOrNull() } } === a)
                 val names = ru.kost.ruvoice.Speaker.names(ru.kost.ruvoice.SileroModels.speakers(ctx), ru.kost.ruvoice.Packs.installed(ctx.filesDir))
+                press(R.id.play); playing()
                 row(R.string.ps_voice); here(); tapOn(withText(ru.kost.ruvoice.Speaker.label(names[1])), isDialog()); waitFor("голос") { p.voice == names[1] }
+                val at = now.offset; waitFor("читает дальше", 60_000) { now.playing && now.offset > at }; press(R.id.play); waitFor("пауза") { !now.playing }
                 val mute = ru.kost.ruvoice.EnglishProxy.engines(ctx).firstOrNull { it.pkg == ctx.packageName + ".test" } ?: ru.kost.ruvoice.EnglishProxy.engines(ctx).first()
                 row(R.string.fe_engine); here(); tapOn(withText(mute.label), isDialog()); tapOn(withText(R.string.cancel), isDialog()); assertFalse("передумали", engine.fgOn)
                 row(R.string.fe_engine); tapOn(withText(mute.label), isDialog()); tapOn(withText(android.R.string.ok), isDialog()); waitFor("движок") { engine.fgEngine == mute.pkg }
@@ -1463,6 +1465,8 @@ class ReaderActivityTest : BookScreen() {
         }
         press(R.id.play); playing(); val was = now.offset; find()
         assertTrue(now.playing); waitFor("читает дальше") { now.offset > was }; assertTrue(now.offset < doc.chapters[1].start); waitFor("к чтению") { shown(R.id.pill) }
+        // без включенного чтеца фокус не ставится, но просьба о нем видна
+        waitFor("чтецу - найденный абзац") { main { pv.focusTarget } == at }
         goBack(); waitFor("у голоса") { now.offset in page!!.run { startOffset until endOffset } && !shown(R.id.pill) }; assertTrue(now.playing)
         press(R.id.play); waitFor("пауза") { !now.playing }; find(); press(R.id.play); waitFor("читает с находки") { now.playing && now.offset >= page!!.startOffset && now.offset >= doc.chapters[1].start }
         press(R.id.play)

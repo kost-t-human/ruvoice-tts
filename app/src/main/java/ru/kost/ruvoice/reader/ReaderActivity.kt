@@ -90,6 +90,7 @@ import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.player.BookFiles
 import ru.kost.ruvoice.book.HeadLike
 import ru.kost.ruvoice.book.ImageRef
 import ru.kost.ruvoice.book.Para
@@ -481,7 +482,6 @@ class ReaderActivity : AppCompatActivity() {
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
-            PlayerService.leaving()
             pronouncing?.leave(); trial?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
             val uri = now.uri
@@ -667,8 +667,8 @@ class ReaderActivity : AppCompatActivity() {
     private fun MediaController.send(name: String, value: Int) = sendCustomCommand(SessionCommand(name, Bundle.EMPTY), Bundle().apply { putInt(PlayerService.ARG, value) })
     private fun command(name: String, value: Int) = sameBook { it.send(name, value) }
 
-    /** Явный переход: страница снова идет за чтением; с [land] на паузе и фокус чтеца встанет на новое место. */
-    private fun follow(land: Boolean = false) { pv.deselect(); keepFocus(); pv.halt(); rolledAt = 0; kept.follow = true; landing = land && !now.playing; spot = null }
+    /** Явный переход: страница снова идет за чтением; с [land] на паузе и фокус чтеца встанет на новое место. Снятое выделение страницу к прежнему месту голоса не ведет. */
+    private fun follow(land: Boolean = false) { kept.follow = false; pv.deselect(); keepFocus(); pv.halt(); rolledAt = 0; kept.follow = true; landing = land && !now.playing; spot = null }
 
     /** Последний прыжок - чтение с выбранного места, а не взгляд в сторону: "Назад" его не отменяет. */
     private var reads = false
@@ -850,7 +850,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */
     private fun followVoice(at: Int) {
-        if (pv.selection != null) return   // из-под пальца не уводить; снимут выделение - позовут снова
+        if (pv.selection != null && pv.selectionRect() != null) return   // из-под пальца не уводить; снимут выделение - позовут снова. Со страницы без него - можно
         if (pv.scroll && want == null && (pv.moving || pv.touching)) return
         val calm = !pv.scroll || !now.playing || SystemClock.uptimeMillis() - rolledAt > 3000   // только что вели пальцем: из-под глаз не увозить
         if (want == null && pv.page?.let { ReaderRules.onPage(it, now) } == true) {
@@ -2048,11 +2048,11 @@ class ReaderActivity : AppCompatActivity() {
     private fun selectItems(menu: Menu, r: IntRange) {
         val doc = kept.doc ?: return
         /** [main] - на самой панели, остальное в "Еще". Выделение свое дело сделало и снимается. */
-        fun item(title: Int, main: Boolean = false, act: () -> Unit) = menu.add(0, title, 0, title).setOnMenuItemClickListener { pv.deselect(); act(); true }
+        fun item(title: Int, main: Boolean = false, act: () -> Unit) = menu.add(0, title, 0, title).setOnMenuItemClickListener { if (title != R.string.reader_read_from_here) pv.deselect(); act(); true }
             .setShowAsAction(if (main) MenuItem.SHOW_AS_ACTION_IF_ROOM else MenuItem.SHOW_AS_ACTION_NEVER)
         val word = if (PageSelection.single(doc, r)) wordAt(r.first) else null
         fun text() = PageSelection.text(doc, r)
-        item(R.string.reader_read_from_here, main = true) { jump(r.first, play = true) }
+        item(R.string.reader_read_from_here, main = true) { jump(r.first, play = true) }   // снимет его сам, см. [follow]
         item(android.R.string.copy, main = true) { copy(text()) }
         item(R.string.rec_share, main = true) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text()), null)) }
         word?.let { w -> item(R.string.reader_stress, main = true) { pronounce(w) } }
@@ -2211,7 +2211,12 @@ class ReaderActivity : AppCompatActivity() {
     /** Поделить книгу на главы по образцу [sample], "" - как в файле. Она откроется заново на том же месте, и чтение пойдет дальше. */
     private fun heads(sample: String) {
         val uri = kept.uri ?: return; val store = PlayerService.store(this)
-        disk({ store.update(uri) { it.copy(heads = sample) } }) { PlayerService.reopen() }
+        val view = if (now.playing || kept.follow) -1 else pv.page?.startOffset ?: -1   // читали глазами - там и останутся
+        disk({
+            // файл мог пропасть (облако без сети, вынутая карта): открытую книгу тогда не закрывать
+            val there = try { BookFiles.content(this, Uri.parse(uri)); true } catch (e: Exception) { false }
+            if (there) store.update(uri) { it.copy(heads = sample, view = view) }; there
+        }) { there -> if (there) PlayerService.reopen() else bar = snack(findViewById(R.id.root), getString(R.string.reader_heads_gone)) { low() } }
     }
 
     /** Сменить правила книги; остаток ее плеер считает заново. */

@@ -203,6 +203,7 @@ object Library {
     /** Дочитать названия книг, у которых их еще не искали. */
     private fun titles(app: Context) {
         val broken = HashSet<String>(); var saved = SystemClock.elapsedRealtime(); var dirty = false
+        if (about(app).lost()) index = index.unread()
         try {
             while (true) {
                 val at = near

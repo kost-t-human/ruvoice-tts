@@ -1145,14 +1145,13 @@ class PageView(ctx: Context) : View(ctx) {
     private var gripX = 0f; private var gripY = 0f; private var fingerX = 0f; private var fingerY = 0f
     /** У какого края держат, и листали ли уже за это время. */
     private var brink: Zone? = null; private var turned = false; private var rolledMs = 0L
-    private val edging: Runnable = Runnable {
-        val z = brink ?: return@Runnable
-        if (!scroll) { turned = true; if (onEdge?.invoke(z) == true) postDelayed(again, 900); return@Runnable }
+    private val edging = object : Runnable { override fun run() {
+        val z = brink ?: return
+        if (!scroll) { turned = true; if (onEdge?.invoke(z) == true) postDelayed(this, 900); return }
         val t = SystemClock.uptimeMillis(); val dy = (0.3f * density * (t - rolledMs).coerceIn(8, 40)).roundToInt(); rolledMs = t
         byHand = true; rolls = true
-        if (roll(if (z == Zone.NEXT) dy else -dy) != 0) { lead(); postOnAnimation(again) }
-    }
-    private val again get() = edging   // себя по имени Runnable не видит, пока строится
+        if (roll(if (z == Zone.NEXT) dy else -dy) != 0) { lead(); postOnAnimation(this) } else if (cut) postDelayed(this, 100)   // глава за краем еще верстается
+    } }
 
     private val handles by lazy {
         val a = context.obtainStyledAttributes(intArrayOf(android.R.attr.textSelectHandleLeft, android.R.attr.textSelectHandleRight))

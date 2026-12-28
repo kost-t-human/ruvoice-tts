@@ -876,7 +876,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         slider(R.string.ps_lines, { if (r.large) 1.4f else 0.9f }, 2f, 0.05f, ::number, r::effLineSpacing, back = keys("lineSpacing")) { r.lineSpacing = it }
         slider(R.string.ps_letters, { 0f }, 0.12f, 0.02f, ::number, r::letterSpacingEm) { r.letterSpacingEm = it }
         slider(R.string.ps_sides, { 0f }, 64f, 2f, ::number, { r.marginDp.toFloat() }, back = keys("marginDp")) { r.marginDp = it.toInt() }
-        val lost = { if (r.letterSpacingEm > 0 && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }
+        val lost = { if (r.letterSpacingEm > 0 && SystemType.justifies && ChapterLayout.losesSpacing) R.string.ps_justify_idle else 0 }
         // ширина страницы книги, а не образца: он бывает уже
         fun short() = ChapterLayout.shortLines(r, resources.displayMetrics.widthPixels - 2 * dp(r.marginDp))
         toggle(R.string.ps_justify, 0, r::justify, android8(), lost, note = { if (r.justify && !r.justifyShort && short()) R.string.ps_justify_large else 0 }) { r.justify = it }
@@ -1396,6 +1396,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         box.setBackgroundColor(t.bg)
         fun left(s: Int, min: Int) = getString(s, (this as Context).hours(min))
         val percent = getString(R.string.books_percent, 68); val page = "≈1855 / 2712"; val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
+        // под кнопками чтения - значит, не в шапке, как в книге
+        val row = head.number.parent as ViewGroup; val timer = head[BookAct.TIMER]
+        if (player.panelTimer && !look.panelHidden) row.removeView(timer) else if (timer.parent == null) row.addView(timer)
         head.style(ColorStateList.valueOf(t.text))
         head[BookAct.VOICE].text = "×${number(player.tempo)}"
         head.image(true)

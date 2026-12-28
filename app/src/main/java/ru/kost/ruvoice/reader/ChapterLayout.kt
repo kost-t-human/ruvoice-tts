@@ -70,7 +70,7 @@ class ChapterLayout(
         val ctx = prefs.ctx
         val p = TextPaint(paint).dress(prefs, doc.lang)
         gap = (prefs.paraSpacingEm * p.textSize).toInt()
-        justify = prefs.justify && !(prefs.letterSpacingEm > 0 && losesSpacing) && Build.VERSION.SDK_INT >= 26 && (prefs.justifyShort || !short(avail, p))
+        justify = prefs.justify && !(prefs.letterSpacingEm > 0 && SystemType.justifies && losesSpacing) && Build.VERSION.SDK_INT >= 26 && (prefs.justifyShort || !short(avail, p))
         val texts = ch.paras.map { ParaStyles.spanned(ctx, it, prefs, avail, doc.images[it.start]?.spokenAlt().orEmpty(), justify, headings) }
         TableRows.align(ch.paras, texts, p, avail)
         layouts = ch.paras.mapIndexed { i, para ->

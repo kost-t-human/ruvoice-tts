@@ -1,11 +1,14 @@
 package ru.kost.ruvoice
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import androidx.appcompat.app.AppCompatDelegate
+import ru.kost.ruvoice.player.PlayerService
 
 /** Тема из диалога «Язык и тема»: AppCompat режим ночи не запоминает, ставим при старте процесса.
  * Отдельный файл prefs: не в профилях, не в экспорте и не в отпечатке кэша фраз (Prefs.stamp). */
@@ -14,6 +17,13 @@ class App : Application() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 28 && Process.isIsolated()) return   // разбор PDF (book/PdfService): настройки ему недоступны, чтение роняет процесс
         AppCompatDelegate.setDefaultNightMode(nightMode(this))
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var seen = 0
+            override fun onActivityStarted(a: Activity) { seen++ }
+            override fun onActivityStopped(a: Activity) { if (--seen == 0 && !a.isChangingConfigurations) PlayerService.leaving() }
+            override fun onActivityCreated(a: Activity, b: Bundle?) {}; override fun onActivityResumed(a: Activity) {}; override fun onActivityPaused(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}; override fun onActivityDestroyed(a: Activity) {}
+        })
     }
 
     companion object {

@@ -96,6 +96,12 @@ class MarksTest {
         assertEquals(3, m.next("г"))
     }
 
+    /** Слова, которые добавили мы, место в тексте вперед не уводят. */
+    @Test fun ownWordsOnlyInPlace() {
+        val m = Marks.Matcher(listOf("дверь", "очень", "тугая", "открывается", "и"), ours = setOf("скобка", "открывается"))
+        assertEquals(listOf(0, -1, -1, 1, 2, 3, 4), listOf("дверь", "скобка", "открывается", "очень", "тугая", "открывается", "и").map(m::next))
+    }
+
     @Test fun shortExclamationFocusesLastWord() {
         assertEquals("Эй, *вы*!", Marks.exclaim("Эй, вы!"))
         assertEquals("*Бам*!", Marks.exclaim("Бам!"))

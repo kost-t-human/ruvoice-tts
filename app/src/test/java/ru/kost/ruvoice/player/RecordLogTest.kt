@@ -135,5 +135,8 @@ class RecordLogTest {
         assertTrue(head.fits(head.copy(target = "другое", title = "", rate = 48000, folder = null, blank = false)))
         for (other in listOf(head.copy(voice = "ru_baya"), head.copy(voice = null), head.copy(tempo = 1.2f), head.copy(content = "abd"), head.copy(parser = 16), head.copy(uri = "x"), head.copy(last = 8), head.copy(first = 0), head.copy(split = RecordSplit.ONE)))
             assertFalse("$other", head.fits(other))
+        // главы поделили иначе: те же номера - уже другие главы; прежний дневник о делении молчит
+        val cut = head.copy(toc = 5); assertTrue(cut.fits(cut.copy())); assertFalse(cut.fits(cut.copy(toc = 6))); assertTrue(head.fits(cut))
+        for (toc in listOf(null, 5)) { RecordLog.start(dir.root, head.copy(toc = toc), listOf(mark(5, 0))); assertEquals(toc, read()!!.head.toc) }
     }
 }

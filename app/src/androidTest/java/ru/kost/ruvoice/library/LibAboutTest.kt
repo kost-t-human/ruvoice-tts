@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,9 @@ class LibAboutTest {
         assertEquals(setOf("a", "c"), with("ЁЛКА")); assertEquals(setOf("a"), with("50%")); assertEquals("не любые знаки", emptySet<String>(), with("е%а")); assertEquals(setOf("b"), with("о'нил")); assertEquals(setOf("b"), with("\"кот\""))
         about.drop(setOf("c")); assertEquals(setOf("a"), with("елка")); about.put(mapOf("a" to "Другое", "b" to "")); assertEquals(emptySet<String>(), with("елка") + with("кот")); assertEquals(setOf("a"), with("другое"))
         about.close(); assertEquals("записано", setOf("a"), with("другое"))
+        assertTrue("файл новый", about.lost()); assertFalse(about.lost())
         about.close(); file.writeText("не база ".repeat(1000)); assertEquals(emptySet<String>(), with("другое")); about.put(mapOf("a" to "Снова")); assertEquals("испорченный файл заменен", setOf("a"), with("снова"))
+        assertTrue("описания пропали", about.lost())
     }
 
     @Test fun fullLibraryIsFast() {

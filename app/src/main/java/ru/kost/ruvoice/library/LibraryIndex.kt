@@ -94,6 +94,9 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         if (k !in heads) b else heads[k].let { b.copy(title = it?.title.orEmpty().trim(), author = it?.author.orEmpty().trim(), read = true, series = it?.series.orEmpty().trim(), number = it?.number) }
     })
 
+    /** Описания книг пропали: файлы прочесть заново, а названия пока прежние. */
+    fun unread() = LibIndex(folders, books.map { it.copy(read = false) })
+
     /** Выбранная раньше папка, в которой лежит папка [id] того же провайдера, или она сама. */
     fun holder(tree: String, id: String): LibFolder? = folders.firstOrNull { LibRules.authority(it.tree) == LibRules.authority(tree) && LibRules.inside(id, it.id) }
 

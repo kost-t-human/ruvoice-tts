@@ -247,8 +247,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Голос, правки или сноски сменились: посчитанное не годится. */
     fun refresh() = restart(anchor(), anew = true)
     /** На паузе уходили в другое приложение: голос чужого движка "как в нем самом" там могли сменить, а движок об этом не говорит. Посчитанное
-     * прежним голосом выбрасываем, дальше читает нынешний. */
-    fun renew() { if (waiting && engine.fgVoice.isEmpty() && EnglishProxy.reader(app, engine, true) != null) refresh() }
+     * прежним голосом выбрасываем, дальше читает нынешний. Картинку, на которой стояли, уже показали. */
+    fun renew() { if (waiting && engine.fgVoice.isEmpty() && EnglishProxy.reader(app, engine, true) != null) synchronized(lock) { restart(session?.takeIf { it.picture }?.let { nextSentence(it.pauseSentence) } ?: anchor(), anew = true) } }
 
     private fun anchor(): Int = if (paras.isEmpty()) 0 else synchronized(lock) {
         session?.takeIf { it.paused }?.pauseSentence ?: autoResume.takeIf { it >= 0 } ?: sentenceStart(heardOffset.coerceAtLeast(0))
@@ -479,7 +479,7 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
         @Volatile var want = -1
         var pauseSentence = if (startPaused) from else -1
         /** Стоит на прочитанной картинке ([look]). */
-        private var picture = false
+        var picture = false; private set
 
         // --- место чтения на ленте; все под lock ---
         /** Звук прежнего места стоп, место чтения уже новое. */

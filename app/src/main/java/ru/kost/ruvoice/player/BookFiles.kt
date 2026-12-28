@@ -59,7 +59,7 @@ object BookFiles {
         if (own == null && stays && title != null && BookCache.has(cacheDir(ctx), source.toString())) {
             val content = content(ctx, source)
             val doc = BookCache.read(BookCache.file(cacheDir(ctx), source.toString(), content))
-            if (doc != null && doc.images.isEmpty() && !doc.torn) return LoadedBook(source, content, headed(ctx, source, doc), null, null, name = name)
+            if (doc != null && doc.images.isEmpty() && !doc.torn) return LoadedBook(source, content, headed(ctx, source, content, doc), null, null, name = name)
             read = doc?.let { content to it }
         }
         // отменили - ее же могут открыть снова, а отданное право второй раз не берется
@@ -84,7 +84,7 @@ object BookFiles {
             if (doc.torn && refuse(Partial("$uri", name, doc, content, short || opened?.draft == true, opened?.draft == true))) throw BookError(BookError.Reason.DAMAGED, "прочлась не вся")
             if (snap != dst && !snap.renameTo(dst)) throw IOException("rename ${snap.path}")
             if (cached == null && opened?.draft != true) runCatching { BookCache.put(cache, doc) }.onFailure { Log.w(SileroModels.TAG, "кэш книги не записан", it) }
-            val ready = headed(ctx, uri, doc)
+            val ready = headed(ctx, uri, content, doc)
             val images = if (doc.images.isEmpty()) null else try { BookImageSource(dst) } catch (e: IOException) { null }
             // снимок чужой книги нужен только картинкам
             val tmp = dst.takeIf { own == null && stays }
@@ -99,8 +99,10 @@ object BookFiles {
         }
     }
 
-    /** Книга с главами, как их поделил человек. Счет ходов по всей книге - тоже здесь, а не на главном потоке. */
-    private fun headed(ctx: Context, uri: Uri, doc: BookDoc) = HeadLike.apply(doc, PlayerService.store(ctx).get(uri.toString())?.heads.orEmpty()).also { it.chess }
+    /** Книга с главами, как их поделил человек. Счет ходов по всей книге - тоже здесь, а не на главном потоке.
+     * Ту же книгу под новым адресом узнаем по содержимому, как [PlayerRules.open]. */
+    private fun headed(ctx: Context, uri: Uri, content: String, doc: BookDoc) = PlayerService.store(ctx).all().let { all ->
+        HeadLike.apply(doc, (all.firstOrNull { it.content == content } ?: all.firstOrNull { it.uri == "$uri" })?.heads.orEmpty()).also { it.chess } }
 
     /** Своя копия [dst] нужнее обрезка [doc]: та же книга, и текста в ней не меньше. Какой она прочлась, помнит кэш, а забыл -
      * читаем ее еще раз: по длине файла не судим, обрезок с большой обложкой тяжелее целой книги.

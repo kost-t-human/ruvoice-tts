@@ -64,7 +64,8 @@ object ForeignText {
      * есть длиннее пяти букв ("ГУ МВД РФ" - три сокращения). */
     private fun calm(src: String, look: Look): String {
         val all = wordRe.findAll(src).filter { w -> w.value.any { it.isLetter() } }.toList(); val out = StringBuilder(src)
-        fun big(w: MatchResult) = w.value.none { it.isLowerCase() || it.isDigit() } && w.value.all { !it.isLetter() || it.lowercaseChar() in KNOWN }
+        // ООО и у нас одно слово: строчными вышел бы вздох
+        fun big(w: MatchResult) = w.value != "ООО" && w.value.none { it.isLowerCase() || it.isDigit() } && w.value.all { !it.isLetter() || it.lowercaseChar() in KNOWN }
         var i = 0
         while (i < all.size) {
             var e = i; while (e < all.size && big(all[e])) e++

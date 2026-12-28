@@ -16,6 +16,11 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.ImageRef
+import ru.kost.ruvoice.book.Para
+import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.SpeechListener
 import ru.kost.ruvoice.player.SpeechLoop
@@ -109,6 +114,15 @@ class MuteEngineTest {
             l.renew(); until("спрошено заново") { asked() > n }; assertTrue(l.waiting); SystemClock.sleep(1000); n = asked()
             prefs.fgVoice = "свой"; l.renew(); SystemClock.sleep(700); assertEquals(n, asked())
         } finally { l.stop() }
+    }
+
+    /** Книга стояла на картинке, вернулись из другого приложения: читает дальше нее, а не встает снова. */
+    @Test fun renewGoesPastImage() {
+        val t = "Он ушел."; val at = t.length + 1; val player = PlayerPrefs(ctx); val stop = player.imageStop; player.imageStop = -1
+        val paras = listOf(Para(ParaKind.TEXT, t, emptyList(), emptyList(), 0), Para(ParaKind.IMAGE, "", emptyList(), emptyList(), at), Para(ParaKind.TEXT, "Она ждала.", emptyList(), emptyList(), at + 1))
+        val rec = Rec(); val l = SpeechLoop(ctx, BookDoc("t", "a", "ru", listOf(Chapter("", paras)), emptyMap(), null, mapOf(at to ImageRef("#u", ""))), player, { emptyList() }, rec).apply { volume = 0f }
+        prefs.fgEngine = pkg; prefs.fgOn = true; prefs.fgAloud = false; prefs.fgVoice = ""; state("gives")
+        try { l.play(0); until("у картинки") { l.waiting }; l.renew(); assertTrue(l.resume()); until("дочитано") { rec.ends == 1 } } finally { l.stop(); player.imageStop = stop }
     }
 
     /** Переход на ходу: прежнее обрывается, новое начинается один раз. */
