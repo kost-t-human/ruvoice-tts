@@ -2204,14 +2204,15 @@ class ReaderActivity : AppCompatActivity() {
             val b = MaterialAlertDialogBuilder(this)
             if (all.size < 2) b.setTitle(R.string.reader_head).setMessage(R.string.reader_heads_none).setPositiveButton(R.string.close) { _, _ -> refocus() }
             else b.setTitle(resources.getQuantityString(R.plurals.reader_heads_found, all.size, all.size)).setMessage(all.take(20).joinToString("\n") + if (all.size > 20) "\n…" else "")
-                .setPositiveButton(R.string.reader_heads_split) { _, _ -> heads(p.text) }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }
+                .setPositiveButton(R.string.reader_heads_split) { _, _ -> heads(p.text, p.start) }.setNegativeButton(R.string.cancel) { _, _ -> refocus() }
             b.setOnCancelListener { refocus() }.show().own()
         }
     }
-    /** Поделить книгу на главы по образцу [sample], "" - как в файле. Она откроется заново на том же месте, и чтение пойдет дальше. */
-    private fun heads(sample: String) {
+    /** Поделить книгу на главы по образцу [sample], "" - как в файле. Она откроется заново на том же месте, и чтение пойдет дальше.
+     * Кто читал глазами, увидит место [at] - заголовок, который он выбрал и который теперь начинает страницу. */
+    private fun heads(sample: String, at: Int? = null) {
         val uri = kept.uri ?: return; val store = PlayerService.store(this)
-        val view = if (now.playing || kept.follow) -1 else pv.page?.startOffset ?: -1   // читали глазами - там и останутся
+        val view = if (now.playing || kept.follow) -1 else at ?: pv.page?.startOffset ?: -1
         disk({
             // файл мог пропасть (облако без сети, вынутая карта): открытую книгу тогда не закрывать
             val there = try { BookFiles.content(this, Uri.parse(uri)); true } catch (e: Exception) { false }
