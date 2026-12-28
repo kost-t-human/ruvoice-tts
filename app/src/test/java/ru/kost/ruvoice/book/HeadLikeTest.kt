@@ -77,6 +77,9 @@ class HeadLikeTest {
         val series = one(body, "Книга 1. Лес", "Книга 2. Дом", body, body); assertSame(series, HeadLike.auto(series))
         for (list in listOf(listOf("Книга 1. Лес", "Книга 2. Дом"), listOf("Книга 1. Лес", "Книга 2. Дом", "Книга 3. Река")))
             assertEquals("серия вплотную к главе", listOf("Глава 1", "Глава 2", "Глава 3"), names(HeadLike.auto(one(*(list + listOf("Глава 1", body, "Глава 2", body, "Глава 3", body)).toTypedArray()))).takeLast(3))
+        val toc = arrayOf("Пролог", "Книга первая", "Книга вторая", "Эпилог"); val book = toc.flatMap { listOf(it, body) }.toTypedArray()
+        assertEquals("оглавление с книгами", toc.toList(), names(HeadLike.auto(one("Содержание", *toc, "От автора", body, *book))).takeLast(4))
+        assertEquals(5, names(HeadLike.auto(one("Содержание", *toc, "От автора", body, *book))).size)
         assertEquals("заголовок дважды", listOf("Глава 1. Глава первая", "Глава 2. Глава вторая"), names(HeadLike.auto(one("Глава 1", "Глава первая", body, "Глава 2", "Глава вторая", body))))
         val f = doc(*(1..5).map { "" to listOf(p(if (it == 2) "Часть первая" else if (it == 4) "Часть вторая" else "Утро $it"), p(body)) }.toTypedArray()); assertSame(f, HeadLike.auto(f))
     }

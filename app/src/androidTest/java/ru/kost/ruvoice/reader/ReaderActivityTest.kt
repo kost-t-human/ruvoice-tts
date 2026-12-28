@@ -1918,7 +1918,7 @@ class ReaderActivityTest : BookScreen() {
         val said = java.util.concurrent.CopyOnWriteArrayList<String>(); val gone = str(R.string.reader_mark_removed)
         ins.uiAutomation.setOnAccessibilityEventListener { if (it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += it.text.joinToString("") }
         try {
-            val t = main { TocDialog(a, doc, {}, null, { "" }, {}, {}, {}, { asked += it }, {}, {}, {}).also { it.entry = e } }
+            val t = main { TocDialog(a, doc, {}, null, { "" }, {}, {}, {}, { asked += it }, {}, {}, true, {}).also { it.entry = e } }
             main { t.dialog.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs)!!.run { selectTab(getTabAt(1)) } }
             fun remove() { val n = asked.size; waitFor("удаление") { main { t.dialog.findViewById<RecyclerView>(R.id.lines)!!.getChildAt(0)?.findViewById<View>(R.id.remove)?.performClick() }; asked.size > n } }
             remove(); main { t.entry = e.copy(bookmarks = e.bookmarks.map { it.copy(note = "Сторож") }) }

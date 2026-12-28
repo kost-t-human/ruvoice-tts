@@ -72,8 +72,8 @@ object HeadLike {
             when {
                 n.none { (w, k) -> k >= if (w in SERIES) 2 else 3 } -> r
                 r.dropLast(1).any { key(it) == key(r.last()) } -> listOf(r.last())
-                n.any { (w, k) -> w !in SERIES && k > 2 } -> emptyList()
-                else -> r.filter { word(it) !in SERIES || n[word(it)] == 1 }   // за книгами серии сразу "Глава 1"
+                // впереди только книги серии, за ними сразу "Глава 1"; иначе и остальное из оглавления
+                else -> r.dropWhile { word(it) in SERIES }.takeIf { t -> t.size < 3 && t.none { word(it) in SERIES } }.orEmpty()
             }
         }
     }
