@@ -270,7 +270,7 @@ class LibraryScreenTest : BookScreen() {
             away(sc)
             val state = ctx.getString(R.string.books_percent_left, BookRules.percent(store.get(uri)!!), ctx.getString(R.string.reader_min, BookRules.left(store.get(uri)!!, 100)))
             waitFor("осталось") { rows() == listOf("Солярис" to "", "Старый мост" to state, "Туман" to "") }
-            val pin = if (androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) names(R.string.books_pin) else emptyList()
+            val pin = names(R.string.book_about) + if (androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) names(R.string.books_pin) else emptyList()
             assertEquals(names(R.string.books_aloud, R.string.books_mark) + pin, actions("Солярис")); assertEquals(names(R.string.books_aloud_on, R.string.books_mark, R.string.books_restart) + pin, actions("Старый мост"))
 
             choose(R.id.shelfFilter, stages[1]); waitFor("новые") { titles() == listOf("Солярис", "Туман") }
