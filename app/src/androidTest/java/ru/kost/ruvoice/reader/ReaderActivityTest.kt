@@ -944,6 +944,9 @@ class ReaderActivityTest : BookScreen() {
         assertNotNull(here)
         onView(withId(R.id.where)).inRoot(isDialog()).check(matches(withText(startsWith("Глава 2. "))))
         onView(withText("Глава 2")).inRoot(isDialog()).check { view, _ -> assertEquals(str(R.string.reader_now_here), ViewCompat.getStateDescription(view)?.toString()) }
+        // фон текущей главы из своей пары цветов: с текстом окна он на телефоне с высоким контрастом темный на темном
+        for ((name, ink) in listOf("Глава 2" to com.google.android.material.R.attr.colorOnSecondaryContainer, "Глава 1" to com.google.android.material.R.attr.colorOnSurface))
+            onView(withText(name)).inRoot(isDialog()).check { view, _ -> assertEquals(name, com.google.android.material.color.MaterialColors.getColor(view, ink), (view as TextView).currentTextColor) }
         tapOn(withId(R.id.prevChapter), isDialog())
         waitFor("глава 1") { now.offset == doc.chapters[0].start }
         onView(withId(R.id.where)).inRoot(isDialog()).check(matches(withText(startsWith("Глава 1. "))))

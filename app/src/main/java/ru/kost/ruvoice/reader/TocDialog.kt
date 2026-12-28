@@ -13,6 +13,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
@@ -149,7 +150,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove) }
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val ink = line.textColors; val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove) }
         override fun getItemCount() = lines.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_place, parent, false))
         override fun onBindViewHolder(h: VH, i: Int) {
@@ -159,6 +160,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 text = l.text
                 setTypeface(null, if (here) Typeface.BOLD else Typeface.NORMAL)
                 setBackgroundResource(if (here) R.drawable.bg_here else R.drawable.bg_line)
+                if (here) setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSecondaryContainer)) else setTextColor(h.ink)   // пара к bg_here: при высоком контрасте он темный
                 say(if (here) ctx.getString(R.string.reader_now_here) else null)
                 clickLabel(if (l.offset == null) null else ctx.getString(if (tabs.selectedTabPosition == 0) R.string.reader_go_chapter else R.string.reader_go_place))
                 setOnClickListener { l.offset?.let { go(it); dialog.dismiss() } }
