@@ -292,6 +292,14 @@ class ReaderRulesTest {
         assertNull(at(0, 8)); assertNull(at(8, 14)); assertNull(at(10, 15)); assertNull(ReaderRules.spokenNote(doc, state(0, true)))
     }
 
+    /** "Назад" возвращает: после поиска всегда, после перехода - пока не вышел выбранный срок. */
+    @Test fun backReturns() {
+        val m = 60_000L; fun r(after: Long, min: Int, looked: Boolean = false, back: Boolean = true) = ReaderRules.returns(m, m + after, looked, back, min)
+        assertTrue(r(4 * m + 59_999, 5)); assertFalse(r(5 * m, 5)); assertFalse(r(0, 0)); assertTrue(r(60 * m, -1)); assertFalse("возвращать некуда", r(0, -1, back = false))
+        for (min in listOf(0, 5)) assertTrue("место из поиска", r(60 * m, min, looked = true, back = false))
+        assertFalse("прыгали не сейчас, а в прошлый раз", ReaderRules.returns(0, m, false, true, -1))
+    }
+
     /** Подписи шапки - в две строки: сначала мельче, и только потом без последних. */
     @Test fun headerFits() {
         // знак шириной с размер шрифта: при размере 10 в строку шириной 200 входит 20 знаков

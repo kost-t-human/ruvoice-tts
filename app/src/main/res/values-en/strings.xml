@@ -2017,6 +2017,9 @@
     <string name="ps_back_shown_hint">It appears after a jump in the book; later the way back stays in the menu</string>
     <string name="ps_back_shown_spoken">It appears after a jump in the book. With a screen reader it stays at least 30 seconds</string>
     <string name="ps_back_stays">Until I close it</string>
+    <string name="ps_return">The Back button returns after a jump</string>
+    <string name="ps_return_hint">From the contents, a bookmark or a link it first goes to the previous place, and only then leaves the book. From search it always returns to reading</string>
+    <string name="reader_hit_place">%1$s, p. %2$s</string>
     <string name="ps_back_over">Return button over the text</string>
     <string name="ps_back_over_hint">Takes you back to the reading or to the previous page. When it is hidden, the book menu takes you to the previous page</string>
     <string name="ps_back_over_voice">Only while reading aloud</string>

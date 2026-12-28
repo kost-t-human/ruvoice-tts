@@ -53,6 +53,11 @@ object ReaderRules {
     /** Всплывает ли поверх текста кнопка возврата: [over] - PlayerPrefs.backOver. Молчащую книгу читают глазами, там она мешает. */
     fun pops(over: Int, playing: Boolean): Boolean = over == 0 || over == 1 && playing
 
+    /** Вернет ли "Назад" к чтению или на прежнее место, а не закроет книгу: страницу показал поиск ([looked]) или прыгнули в [jumpedAt] (0 - не прыгали), есть
+     * куда вернуться ([back]) и [min] минут не вышли; -1 - без срока. */
+    fun returns(jumpedAt: Long, now: Long, looked: Boolean, back: Boolean, min: Int): Boolean =
+        looked || back && jumpedAt > 0 && (min < 0 || now - jumpedAt < min * 60_000L)
+
     /** Просить ли разрешение на уведомления: Android 13+, один раз; [muted] - идет тест. */
     fun asksNotify(sdk: Int, granted: Boolean, asked: Boolean, muted: Boolean): Boolean = sdk >= 33 && !granted && !asked && !muted
 

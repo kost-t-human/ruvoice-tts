@@ -94,28 +94,31 @@ class ForeignBlock(private val f: Fragment, private val prefs: Prefs, private va
             .setNegativeButton(R.string.cancel, null).show()
     }
 
-    /** Голоса прежнего движка новому не подходят, и знак ударения у него свой: узнаем сами. */
-    private fun choose(e: EnglishProxy.Engine) {
-        val silent = EnglishProxy.silent(e.pkg); EnglishProxy.unmute(e.pkg)
-        if (e.pkg == prefs.fgEngine && (!silent || prefs.fgAloud)) return
-        prefs.fgAloud = false; prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
-        probe(e)
-    }
+    private fun choose(e: EnglishProxy.Engine) = chooseForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, ::refresh)
+    private fun probe(e: EnglishProxy.Engine) = probeForeign(ctx, prefs, e, { f.isAdded && !f.isStateSaved }, ::refresh)
+}
 
-    /** Отдает ли движок звук и какой знак ударения понимает. */
-    private fun probe(e: EnglishProxy.Engine) {
-        val app = ctx.applicationContext; val locale = foreignLocale(app)
-        Thread({
-            val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
-            // звук играет сам, книгу он читал бы вместе с голосом RuVoice
-            if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg && !prefs.fgAloud) {
-                prefs.fgOn = false
-                box.post { if (f.isAdded && !f.isStateSaved) { refresh(); offerAloud(ctx, prefs, e) { refresh() } } }
-            }
-            // пишем отсюда: экран могли уже закрыть
-            if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; box.post { if (f.isAdded) refresh() } }
-        }, "stress-probe").start()
-    }
+/** Голоса прежнего движка новому не подходят, и знак ударения у него свой: узнаем сами. Экран, пока он [alive], узнает об этом из [refresh]. */
+internal fun chooseForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, refresh: () -> Unit) {
+    val silent = EnglishProxy.silent(e.pkg); EnglishProxy.unmute(e.pkg)
+    if (e.pkg == prefs.fgEngine && (!silent || prefs.fgAloud)) return
+    prefs.fgAloud = false; prefs.fgVoice = ""; prefs.fgQuoteVoice = ""; prefs.fgEngine = e.pkg; prefs.fgStress = Prefs.FG_ACUTE
+    probeForeign(ctx, prefs, e, alive, refresh)
+}
+
+/** Отдает ли движок звук и какой знак ударения понимает. */
+private fun probeForeign(ctx: Context, prefs: Prefs, e: EnglishProxy.Engine, alive: () -> Boolean, refresh: () -> Unit) {
+    val app = ctx.applicationContext; val locale = foreignLocale(app); val main = android.os.Handler(android.os.Looper.getMainLooper())
+    Thread({
+        val r = runCatching { StressProbe.run(app, e.pkg, "", locale) }.getOrNull()
+        // звук играет сам, книгу он читал бы вместе с голосом RuVoice
+        if (EnglishProxy.silent(e.pkg) && prefs.fgEngine == e.pkg && !prefs.fgAloud) {
+            prefs.fgOn = false
+            main.post { if (alive()) { refresh(); offerAloud(ctx, prefs, e) { refresh() } } }
+        }
+        // пишем отсюда: экран могли уже закрыть
+        if (r != null && prefs.fgEngine == e.pkg && prefs.fgStress == Prefs.FG_ACUTE) { prefs.fgStress = r.best; main.post { if (alive()) refresh() } }
+    }, "stress-probe").start()
 }
 
 /** Движок играет звук сам: предложить читать им книги так, одним нажатием. */

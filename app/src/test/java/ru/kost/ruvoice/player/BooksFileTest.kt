@@ -541,7 +541,7 @@ class BooksFileTest {
     @Test fun controlKeysFromAnyFile() {
         val sp = FakePrefs(); val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = sp })
         fun usual() { assertEquals(PlayerRules.BACK_AUTO, p.pauseBack); assertTrue(p.callResume); assertEquals(20, p.duckPercent)
-            assertEquals(0, p.markBack); assertTrue(p.markVibrate); assertEquals(10, p.holdMinutes); assertEquals(10, p.backSeconds); assertEquals(1, p.backOver); assertEquals(-1, p.readingSeconds)
+            assertEquals(0, p.markBack); assertTrue(p.markVibrate); assertEquals(10, p.holdMinutes); assertEquals(10, p.backSeconds); assertEquals(5, p.returnMin); assertEquals(1, p.backOver); assertEquals(-1, p.readingSeconds)
             assertEquals(HeadsetAct.MARK, p.shadeFirst); assertEquals(HeadsetAct.TIMER, p.shadeSecond); assertEquals(ShadePart.USUAL, p.shadeLine)
             assertEquals(HeadsetAct.FORWARD, p.sideShort); assertEquals(HeadsetAct.LONG_FORWARD, p.sideLong); assertFalse(p.panelTimer) }
         usual()

@@ -264,7 +264,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         savedInstanceState?.getInt("themed")?.let { if (it != 0) focusRow(it) }
         @Suppress("UNCHECKED_CAST", "DEPRECATION") savedInstanceState?.getSerializable("undo")?.let { undo = it as HashMap<String, Any?>; undoRows = savedInstanceState.getIntArray("undoRows")!!; offerUndo() }
         if (savedInstanceState == null && row != 0) showRow(row, intent.getIntExtra("tab", -1))
-        if (savedInstanceState == null && row == R.string.ps_voice && intent.getBooleanExtra("now", false)) pickVoice()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -583,7 +582,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     private fun voiceRows() {
         val p = player
-        pick(R.string.ps_voice, ::voiceName, back = null) { pickVoice() }
+        pick(R.string.ps_voice, ::voiceName, back = null) { voicePick.voice() }
         // включен - голос выше только запасной; настройка общая с RuVoice, поэтому ведет туда
         pick(R.string.fe_title, { EnglishProxy.reader(this, Prefs(this), true)?.label ?: getString(if (Prefs(this).fgOn) R.string.fe_gone else R.string.fe_off) }, back = null, note = { getString(R.string.ps_fe_hint) }) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE))
@@ -662,7 +661,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             })
             amount(R.string.ps_lead, "leadIn", R.string.ps_num_ms, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn, note = { getString(R.string.ps_lead_hint) }) { p.leadIn = it }
             pick(R.string.ps_lead_try, { getString(R.string.ps_lead_try_what) }, null) {
-                LeadTrial(this, ::sampleBook, { change { p.leadIn = it } }) { trial = null }.let { leading = it; dialog = it.dialog; trial = it.trial }
+                LeadTrial(this, voicePick::sampleBook, { change { p.leadIn = it } }) { trial = null }.let { leading = it; dialog = it.dialog; trial = it.trial }
             }
         }
     }
@@ -820,6 +819,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             oneOf(R.string.ps_back_over, R.string.ps_back_over_hint, overs.indices.toList(), { getString(overs[it]) }, p::backOver) { p.backOver = it }
             amount(R.string.ps_reading_shown, "readingSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_reading_stays) }, p::readingSeconds, pops, { getString(if (ScreenReaders.anyActive(this)) R.string.ps_reading_shown_spoken else R.string.ps_reading_shown_hint) }) { p.readingSeconds = it }
             amount(R.string.ps_back_shown, "backSeconds", R.string.ps_num_sec, listOf(5, 10, 30, -1), { if (it > 0) seconds(it) else getString(R.string.ps_back_stays) }, p::backSeconds, pops, note = { getString(if (ScreenReaders.anyActive(this)) R.string.ps_back_shown_spoken else R.string.ps_back_shown_hint) }) { p.backSeconds = it }
+            oneOf(R.string.ps_return, R.string.ps_return_hint, listOf(0, 1, 5, 15, -1), { if (it == 0) getString(R.string.ps_back_over_never) else if (it < 0) getString(R.string.ps_touch_always) else minutes(it) }, p::returnMin) { p.returnMin = it }
             section(R.string.ps_group_stops)
             // без фокуса о подсказках книга не знает
             val still = 0   // вместо громкости - пауза
@@ -1092,9 +1092,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     // пак могли поставить, пока экран стоял в фоне
+    private val voicePick by lazy { VoicePick(this, { change(it) }) { d, t -> if (d != null) dialog = d; trial = t } }
     private fun packs() = Packs.installed(filesDir)
-    private fun voices() = Speaker.names(SileroModels.speakers(this), packs())
-    private fun mainVoice() = Speaker.currentName(Prefs(this).voice, SileroModels.speakers(this), packs())
+    private fun voices() = voicePick.voices()
+    private fun mainVoice() = voicePick.main()
 
     private fun voiceName(): String {
         val base = Speaker.label(mainVoice() ?: return getString(R.string.reader_no_voice))
@@ -1102,39 +1103,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         return if (v.isEmpty()) getString(R.string.ps_voice_main, base)
             else if (!Speaker.exists(v, SileroModels.speakers(this), packs())) getString(R.string.ps_voice_missing, Speaker.label(v), PlayerService.bookVoice(this)?.let { Speaker.label(it) } ?: base)
             else if (own.isEmpty()) Speaker.label(v) else getString(R.string.ps_voice_own, Speaker.label(v))
-    }
-
-    private fun pickVoice() {
-        val base = mainVoice() ?: run { startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SHOW_PACKS, true)); return }
-        val all = listOf("") + voices()
-        val only = if (PlayerService.doc == null) null else MaterialCheckBox(this).apply {
-            setText(R.string.ps_voice_only); isChecked = PlayerService.ownVoice.isNotEmpty(); minHeight = dp(48)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        fun at() = all.indexOf(if (only?.isChecked == true) PlayerService.ownVoice.ifEmpty { player.voice } else player.voice)
-        // с галкой первая строка ведет себя иначе: дает книге нынешний голос насовсем, и дальше он от общего не зависит
-        fun first() = getString(if (only?.isChecked == true) R.string.ps_voice_pin else R.string.ps_voice_main, Speaker.label(base))
-        val names = all.map { if (it.isEmpty()) first() else Speaker.label(it) }.toTypedArray()
-        lateinit var list: VoiceList; lateinit var t: SoundTrial; var picked = false
-        fun sound(row: Int) { (dialog as? AlertDialog)?.listView?.let { list.sound(it, row) } }
-        t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sound(-1) }
-        dialog = MaterialAlertDialogBuilder(this).run {
-            list = VoiceList(context, names) { i -> if (list.sounding == i) t.stop() else if (tryVoice(t, all[i].ifEmpty { base })) sound(i) }
-            if (only == null) setTitle(R.string.ps_voice) else setCustomTitle(titled(context, R.string.ps_voice, only))
-            setSingleChoiceItems(list, at()) { d, i ->
-                picked = true; d.dismiss(); t.close()
-                change {
-                    if (only?.isChecked == true) PlayerService.setOwnVoice(all[i].ifEmpty { base })
-                    else { player.voice = all[i]; PlayerService.setOwnVoice("") }
-                    PlayerService.refresh(t::goOn)   // книга ждала - дальше уже новым голосом
-                }
-            }
-            setNegativeButton(R.string.cancel, null).setOnDismissListener { trial = null; t.close(); if (!picked) t.goOn() }.show()
-        }
-        trial = t
-        if (only == null) return
-        dialog!!.setTitle(R.string.ps_voice)   // свой заголовок окну имени не дает, а чтец называет окно по нему
-        only.setOnCheckedChangeListener { _, _ -> (dialog as AlertDialog).listView.run { names[0] = first(); (adapter as BaseAdapter).notifyDataSetChanged(); val i = at(); if (i < 0) { clearChoices(); invalidateViews() } else setItemChecked(i, true) } }
     }
 
     /** Голос, которым читается книга: его пак дает голоса и сноскам. */
@@ -1154,7 +1122,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         fun sound(row: Int) { (dialog as? AlertDialog)?.listView?.let { list.sound(it, row) } }
         t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sound(-1) }
         dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_note_voice).run {
-            list = VoiceList(context, all.map { if (it.isEmpty()) getString(R.string.ps_note_voice_same) else Speaker.label(it) }.toTypedArray()) { i -> if (list.sounding == i) t.stop() else if (tryVoice(t, all[i].ifEmpty { base })) sound(i) }
+            list = VoiceList(context, all.map { if (it.isEmpty()) getString(R.string.ps_note_voice_same) else Speaker.label(it) }.toTypedArray()) { i -> if (list.sounding == i) t.stop() else if (voicePick.hear(t, all[i].ifEmpty { base })) sound(i) }
             setSingleChoiceItems(list, all.indexOf(player.noteVoice)) { d, i -> d.dismiss(); change { player.noteVoice = all[i] } }
             setNegativeButton(R.string.cancel, null).setOnDismissListener { trial = null; t.close(); t.goOn() }.show()
         }
@@ -1168,7 +1136,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { sounding = null; t.close(); t.goOn() }
         if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
         sounding = t
-        val book = sampleBook(); val p = book.chapters[0].paras[0]
+        val book = voicePick.sampleBook(); val p = book.chapters[0].paras[0]
         val note = PlayerService.doc?.notes?.values?.firstOrNull { n -> n.any { it.text.any(Char::isLetter) } } ?: listOf(p.copy(text = getString(R.string.ps_note_sample)))
         val doc = book.copy(chapters = listOf(Chapter("", listOf(p.copy(notes = listOf(NoteRef(p.text.length, "n", "")))))), notes = mapOf("n" to note))
         t.play(t.reader(doc) { snack(getString(if (it is NoVoiceException) R.string.reader_no_voice else R.string.reader_trouble_failed)) })
@@ -1177,32 +1145,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
     /** Звук окон "Голос книги" и "Подобрать на слух". */
     @VisibleForTesting internal var trial: SoundTrial? = null
     @VisibleForTesting internal var leading: LeadTrial? = null
-
-    /** Предложение с нынешнего места книги, а без него готовая фраза. */
-    private fun sampleBook(): BookDoc {
-        var at = 0; PlayerService.watch { at = ReaderRules.place(it) }()   // нынешнее состояние приходит сразу
-        val doc = PlayerService.doc
-        val text = doc?.let { d -> PlayerService.phrases(at).firstOrNull()?.let { ReaderRules.sample(d, it) } }
-        return if (text != null) SoundTrial.one(text, doc.lang) else SoundTrial.one(getString(R.string.ps_sample).substringBefore('\n'), "ru")
-    }
-
-    /** Прочитать голосом [name] предложение из [sampleBook]; false - не звучит, и сказано почему. */
-    private fun tryVoice(t: SoundTrial, name: String): Boolean {
-        fun say(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
-        val absent = getString(R.string.voice_absent, Speaker.label(name))
-        t.silence()
-        if (!Voices.known(this, name)) { t.stop(); say(absent); return false }
-        if (!t.take()) { t.stop(); say(getString(R.string.reader_trouble_focus)); return false }
-        t.play(t.reader(sampleBook(), voice = { name }, ours = true) { say(if (it is NoVoiceException) absent else getString(R.string.reader_trouble_failed)) })
-        return true
-    }
-
-    /** Заголовок окна, а под ним [under]: в самом списке строка сдвинула бы номера. */
-    private fun titled(ctx: Context, title: Int, under: View) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(20), dp(24), dp(4))
-        addView(TextView(context, null, com.google.android.material.R.attr.materialAlertDialogTitleTextStyle).apply { setText(title); ViewCompat.setAccessibilityHeading(this, true) })
-        addView(under)
-    }
 
     /** Кнопка исчезла из-под фокуса чтеца - поставить его на строку [title]. */
     private fun focusRow(title: Int) {
@@ -1513,6 +1455,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
         /** Открыть с экрана книги [from], сразу на строке [row] (ее название). Сменилось то, что он читает один раз при создании, - он увидит это сам,
          * когда вернется (ReaderActivity.onResume). */
-        fun open(from: Context, row: Int = 0, /** Сразу и окно выбора голоса. */ now: Boolean = false) = from.startActivity(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row).putExtra("now", now))
+        fun open(from: Context, row: Int = 0) = from.startActivity(Intent(from, PlayerSettingsActivity::class.java).putExtra("row", row))
     }
 }

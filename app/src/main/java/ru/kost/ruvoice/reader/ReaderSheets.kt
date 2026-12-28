@@ -38,7 +38,7 @@ import ru.kost.ruvoice.spoken
 /** Листы экрана книги: темп и таймер сна. */
 object ReaderSheets {
     /** Голос: темп и то, что меняют на ходу, а дальше - куда идти за остальным. Книга не останавливается. */
-    fun voice(ctx: Context, tempo: Float, set: (Float) -> Unit): Dialog {
+    fun voice(ctx: Context, tempo: Float, pick: VoicePick, set: (Float) -> Unit): Dialog {
         val d = tempo(ctx, tempo, { PlayerSettingsActivity.open(ctx, R.string.reader_tempo) }, set)
         val into = d.findViewById<LinearLayout>(R.id.voiceRows)!!; val engine = Prefs(ctx); val player = PlayerPrefs(ctx)
         fun slider(title: Int, from: Float, to: Float, step: Float, now: Float, send: (Float) -> Unit) {
@@ -67,8 +67,8 @@ object ReaderSheets {
             into.addView(v); v.findViewById<TextView>(R.id.title).setText(title); v.findViewById<TextView>(R.id.hint).text = value
             v.asButton(); v.setOnClickListener { d.dismiss(); go() }
         }
-        row(R.string.ps_voice, (PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx))?.let { Speaker.label(it) } ?: ctx.getString(R.string.reader_no_voice)) { PlayerSettingsActivity.open(ctx, R.string.ps_voice, now = true) }
-        row(R.string.fe_engine, EnglishProxy.reader(ctx, engine, true)?.label ?: ctx.getString(R.string.app_name)) { ctx.startActivity(Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_VOICE)) }
+        row(R.string.ps_voice, (PlayerService.bookVoice(ctx) ?: Voices.currentName(ctx))?.let { Speaker.label(it) } ?: ctx.getString(R.string.reader_no_voice)) { pick.voice() }
+        row(R.string.fe_engine, EnglishProxy.reader(ctx, engine, true)?.label ?: ctx.getString(R.string.app_name)) { pick.engine() }
         val on = Dicts.Kind.values().sumOf { k -> val off = engine.off(k); engine.dictFiles(k).count { Dicts.name(it) !in off } }
         row(R.string.act_dict, ctx.getString(R.string.voice_dicts_on, on)) { ctx.startActivity(SettingsActivity.dicts(ctx)) }
         return d

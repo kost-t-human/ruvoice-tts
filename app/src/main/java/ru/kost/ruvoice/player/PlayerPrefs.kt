@@ -131,6 +131,10 @@ class PlayerPrefs(ctx: Context) {
     var backSeconds: Int
         get() = int("backSeconds")
         set(v) { p.edit().putInt("backSeconds", v).apply() }
+    /** Сколько минут после прыжка "Назад" возвращает на прежнее место, а не закрывает книгу; 0 - никогда, -1 - без срока. */
+    var returnMin: Int
+        get() = int("returnMin")
+        set(v) { p.edit().putInt("returnMin", v).apply() }
     /** Кнопка возврата поверх текста: 0 всегда, 1 только пока книга читает, 2 никогда (ReaderRules.pops). */
     var backOver: Int
         get() = int("backOver")

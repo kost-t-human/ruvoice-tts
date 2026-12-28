@@ -1145,7 +1145,7 @@ class ReaderActivityTest : BookScreen() {
         pressBack()
     }
 
-    /** Сначала только прочитанное, ближнее первым; дальше по книге - кнопкой; выбор - обычный прыжок. */
+    /** Сначала только прочитанное, ближнее первым; дальше по книге - кнопкой. Выбор показывает место и не трогает голоса; "Назад" ведет к нему, еще раз - из книги. */
     @Test fun searchLooksBackFirst() {
         val ch = listOf(listOf("Раньше был красный флаг.") + paras(4), listOf("Вторая глава начинается.") + paras(4, seed = 2), listOf("Потом красный флаг сняли.") + paras(3))
         reader(file("s.fb2", fb2("Поиск", ch))) {
@@ -1158,8 +1158,9 @@ class ReaderActivityTest : BookScreen() {
             tapOn(withText(R.string.reader_search_ahead), isDialog())
             waitFor("найдено дальше") { runCatching { onView(withText("Потом красный флаг сняли.")).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
             tapOn(withText("Раньше был красный флаг."), isDialog())
-            waitFor("прыжок") { page!!.startOffset == 0 && now.offset < doc.chapters[1].start }
-            assertFalse(now.playing)
+            waitFor("показано") { page!!.startOffset == 0 }; assertEquals("место чтения прежнее", doc.chapters[1].start, now.offset); assertFalse(now.playing)
+            goBack(); waitFor("снова у голоса") { now.offset in page!!.run { startOffset until endOffset } }; assertFalse(main { a.isFinishing })
+            goBack(); waitFor("вышли") { main { a.isFinishing } }
         }
     }
 
@@ -1180,7 +1181,7 @@ class ReaderActivityTest : BookScreen() {
     /** "Где было раньше", а потом дальше по книге: слова, на которое нажали, среди найденного нет. */
     @Test fun searchAheadSkipsPressedWord() = reader(file("s4.fb2", fb2("Поиск", listOf(listOf("Красный флаг подняли.", "Белый флаг сняли.", "Синий флаг забыли."))))) {
         val at = doc.chapters[0].paras.first { "флаг" in it.text }.let { it.start + it.text.indexOf("флаг") }
-        val d = main { SearchDialog(a, doc, at, "флаг") {}.dialog }
+        val d = main { SearchDialog(a, doc, at, "флаг", { "" }) {}.dialog }
         tapOn(withText(R.string.reader_search_ahead), isDialog())
         waitFor("найдено дальше") { main { d.findViewById<TextView>(R.id.found)!!.text.toString() } == str(R.string.reader_found_ahead, 2) }
         onView(withText("Красный флаг подняли.")).inRoot(isDialog()).check(doesNotExist())
@@ -1378,13 +1379,15 @@ class ReaderActivityTest : BookScreen() {
             waitFor("номер") { text(R.id.pageNumber).isNotEmpty() }
             val own = listOf(R.id.timer, R.id.back, R.id.forward)
             fun icons(g: android.view.ViewGroup): List<View> = (0 until g.childCount).map(g::getChildAt).flatMap { if (it is android.view.ViewGroup) icons(it) else listOf(it) }
-            fun check() = main { for (b in icons(v(R.id.header)) + icons(v(R.id.panel))) if (b is com.google.android.material.button.MaterialButton && b.icon != null || b.id == R.id.tempo)
+            fun check() = main { for (b in icons(v(R.id.header)) + icons(v(R.id.panel))) if (b.isShown && (b is com.google.android.material.button.MaterialButton && b.icon != null || b.id == R.id.tempo))
                 assertEquals(ctx.resources.getResourceEntryName(b.id), if (b.id in own) null else if (b.id == R.id.tempo) str(R.string.act_voice) else b.contentDescription.toString(), b.tooltipText?.toString()) }
             if (android.os.Build.VERSION.SDK_INT >= 26) check()
             main { v<View>(R.id.play).performClick() }; waitFor("читает") { now.playing }; ins.waitForIdleSync(); if (android.os.Build.VERSION.SDK_INT >= 26) check()
             assertEquals((BookAct.entries.map { it.id } + R.id.picture + R.id.pageNumber + R.id.menu).toSet(), main { (0 until v<android.view.ViewGroup>(R.id.header).childCount).map { v<android.view.ViewGroup>(R.id.header).getChildAt(it).id }.toSet() })
             val pic = now.copy(image = ru.kost.ruvoice.book.ImageRef("p.png", "Карта"))
-            main { a.onState(pic) }; assertTrue(shown(R.id.picture)); r.headImage = false; main { a.onState(pic) }; assertFalse(shown(R.id.picture))
+            main { val b = v<View>(R.id.picture)   // читает: свое состояние придет сразу после
+                a.onState(pic); assertTrue(b.isShown); if (android.os.Build.VERSION.SDK_INT >= 26) assertEquals(b.contentDescription, b.tooltipText)
+                a.onState(pic.copy(image = null)); r.headImage = false; a.onState(pic); assertFalse(b.isShown) }
         }
     }
 
@@ -1425,6 +1428,56 @@ class ReaderActivityTest : BookScreen() {
                 onView(withText(R.string.act_dict)).inRoot(isDialog()).check(matches(isEnabled()))
             }
         } finally { engine.pitch = pitch }
+    }
+
+    /** Голос и движок меняют поверх книги: она остается на экране, а новый голос пишется сразу. Чужой движок читает только с согласия. */
+    @Test fun voiceAndEngineOverBook() {
+        val engine = ru.kost.ruvoice.Prefs(ctx); val was = engine.fgOn to engine.fgEngine; val p = PlayerPrefs(ctx); engine.fgOn = false
+        try {
+            reader {
+                fun row(title: Int) { press(R.id.tempo); tapOn(org.hamcrest.Matchers.allOf(withId(R.id.title), withText(title)), isDialog()) }
+                fun here() = assertTrue(main { a.hasWindowFocus() || !a.isFinishing } && ActivityLifecycleMonitorRegistry.getInstance().let { r -> main { r.getActivitiesInStage(Stage.RESUMED).singleOrNull() } } === a)
+                val names = ru.kost.ruvoice.Speaker.names(ru.kost.ruvoice.SileroModels.speakers(ctx), ru.kost.ruvoice.Packs.installed(ctx.filesDir))
+                row(R.string.ps_voice); here(); tapOn(withText(ru.kost.ruvoice.Speaker.label(names[1])), isDialog()); waitFor("голос") { p.voice == names[1] }
+                val mute = ru.kost.ruvoice.EnglishProxy.engines(ctx).firstOrNull { it.pkg == ctx.packageName + ".test" } ?: ru.kost.ruvoice.EnglishProxy.engines(ctx).first()
+                row(R.string.fe_engine); here(); tapOn(withText(mute.label), isDialog()); tapOn(withText(R.string.cancel), isDialog()); assertFalse("передумали", engine.fgOn)
+                row(R.string.fe_engine); tapOn(withText(mute.label), isDialog()); tapOn(withText(android.R.string.ok), isDialog()); waitFor("движок") { engine.fgEngine == mute.pkg }
+                engine.fgOn = true; onView(withText(R.string.cancel)).also { runCatching { tapOn(withText(R.string.cancel), isDialog()) } }
+                row(R.string.fe_engine); tapOn(withText(R.string.app_name), isDialog()); tapOn(withText(android.R.string.ok), isDialog()); waitFor("снова RuVoice") { !engine.fgOn }; here()
+            }
+        } finally { p.voice = ""; engine.fgOn = was.first; engine.fgEngine = was.second }
+    }
+
+    private fun goBack() = main { a.onBackPressedDispatcher.onBackPressed() }
+
+    /** Нашли в поиске, пока книга читает: чтение идет дальше, видна "К чтению". У находки сказано, где она. На паузе "Играть" читает с нее. */
+    @Test fun searchKeepsVoice() = reader {
+        waitFor("сверстано") { !main { pv.book!!.estimated() } }
+        val at = doc.chapters[2].paras[0].start; val word = doc.chapters[2].paras[0].text.take(25)
+        val where = main { str(R.string.reader_hit_place, str(R.string.books_percent, ReaderRules.percent(at, doc.length)), "${pv.book!!.number(at)!!.first}") }
+        fun find() {
+            press(R.id.menu); tapOn(withText(R.string.reader_search), isPlatformPopup())
+            onView(withId(R.id.query)).inRoot(isDialog()).perform(replaceText(word), closeSoftKeyboard())
+            tapOn(withText(R.string.reader_search_ahead), isDialog()); tapOn(withText(where), isDialog()); waitFor("страница находки") { at in page!!.run { startOffset until endOffset } }
+        }
+        press(R.id.play); playing(); val was = now.offset; find()
+        assertTrue(now.playing); waitFor("читает дальше") { now.offset > was }; assertTrue(now.offset < doc.chapters[1].start); waitFor("к чтению") { shown(R.id.pill) }
+        goBack(); waitFor("у голоса") { now.offset in page!!.run { startOffset until endOffset } && !shown(R.id.pill) }; assertTrue(now.playing)
+        press(R.id.play); waitFor("пауза") { !now.playing }; find(); press(R.id.play); waitFor("читает с находки") { now.playing && now.offset >= page!!.startOffset && now.offset >= doc.chapters[1].start }
+        press(R.id.play)
+    }
+
+    /** "Назад" после оглавления - на прежнее место, потом из книги; спрятанные кнопки возвращает раньше; "никогда" - сразу из книги. */
+    @Test fun backReturnsAfterJump() {
+        val r = ReadingPrefs(ctx); r.panelTold = true; r.headerTold = true; r.hideHeader = true; fun toc() { press(R.id.contents); tapOn(withText("Глава 3"), isDialog()); waitFor("глава 3") { now.back != null && now.offset >= doc.chapters[2].start }; ins.waitForIdleSync() }
+        reader {
+            toc(); goBack(); waitFor("прежнее место") { now.back == null && now.offset == 0 && page!!.startOffset == 0 }; assertFalse(main { a.isFinishing })
+            toc(); swipeDown(); waitFor("спрятаны") { !shown(R.id.header) }; goBack(); waitFor("кнопки") { shown(R.id.header) }; assertTrue(now.offset >= doc.chapters[2].start)
+            goBack(); waitFor("прежнее место") { now.offset == 0 }
+            goBack(); waitFor("вышли") { main { a.isFinishing } }
+        }
+        r.panelHidden = false; PlayerPrefs(ctx).returnMin = 0
+        reader { toc(); goBack(); waitFor("вышли") { main { a.isFinishing } } }
     }
 
     /** Возврат без срока: рядом крестик, поворот кнопку не теряет, крестик убирает, а в меню возврат остается. */

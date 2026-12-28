@@ -7,12 +7,14 @@ import android.os.Looper
 import android.text.SpannableString
 import android.text.style.StyleSpan
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -25,8 +27,9 @@ import java.util.concurrent.Executors
 
 /** Поиск по книге. Сначала уже прочитанное, ближнее к месту чтения [from] первым; дальше по книге - только кнопкой, чтобы
  * не раскрыть сюжет. По [LIMIT] совпадений за раз. [word] - слово книги с места [from]: где оно, в любом падеже, было раньше, и первой
- * строкой - самое первое место. В поле оно без окончания; поправили поле - ищется написанное. */
-class SearchDialog(private val ctx: Context, private val doc: BookDoc, private val from: Int, private val word: String? = null, private val go: (Int) -> Unit) {
+ * строкой - самое первое место. В поле оно без окончания; поправили поле - ищется написанное.
+ * [place] - где найденное, для человека. */
+class SearchDialog(private val ctx: Context, private val doc: BookDoc, private val from: Int, private val word: String? = null, private val place: (Int) -> String, private val go: (Int) -> Unit) {
     private class Row(val hit: BookSearch.Hit?, val button: Int = 0, val run: () -> Unit = {})
 
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
@@ -104,14 +107,15 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
     }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-        inner class VH(val line: TextView) : RecyclerView.ViewHolder(line)
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.hitText); val where: TextView = v.findViewById(R.id.hitPlace) }
         override fun getItemCount() = rows.size
-        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_line, parent, false) as TextView)
-        override fun onBindViewHolder(h: VH, i: Int) = h.line.run {
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_hit, parent, false))
+        override fun onBindViewHolder(h: VH, i: Int) = h.itemView.run {
             val r = rows[i]; val hit = r.hit
-            setTypeface(null, if (hit == null) Typeface.BOLD else Typeface.NORMAL)
+            h.where.isVisible = hit != null; h.where.text = hit?.let { place(it.offset) }
+            h.line.setTypeface(null, if (hit == null) Typeface.BOLD else Typeface.NORMAL)
             val lead = if (hit != null && hit === first) ctx.getString(R.string.reader_was_first) + " " else ""
-            text = if (hit == null) ctx.getString(r.button) else SpannableString(lead + hit.snippet).apply { setSpan(StyleSpan(Typeface.BOLD), lead.length + hit.mark.first, lead.length + hit.mark.last + 1, 0) }
+            h.line.text = if (hit == null) ctx.getString(r.button) else SpannableString(lead + hit.snippet).apply { setSpan(StyleSpan(Typeface.BOLD), lead.length + hit.mark.first, lead.length + hit.mark.last + 1, 0) }
             clickLabel(if (hit == null) null else ctx.getString(R.string.reader_go_place))
             setOnClickListener { if (hit == null) r.run() else { go(hit.offset); dialog.dismiss() } }
         }
