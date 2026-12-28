@@ -48,7 +48,9 @@ enum class ReaderTheme(@StringRes val label: Int, val bg: Int, val text: Int, va
 
 /** Пресеты цвета подсветки читаемого. 0 - как в теме (акцент Material, у CONTRAST черный). */
 val HIGHLIGHT_COLORS = intArrayOf(0, 0xFFE0A100.toInt(), 0xFF2E9D4F.toInt(), 0xFF3F7FD6.toInt(), 0xFFD6485B.toInt())
-val HIGHLIGHT_LABELS = intArrayOf(R.string.reader_hl_theme, R.string.reader_hl_amber, R.string.reader_hl_green, R.string.reader_hl_blue, R.string.reader_hl_red)
+val HIGHLIGHT_LABELS = intArrayOf(R.string.reader_hl_theme, R.string.reader_hl_amber, R.string.reader_hl_green, R.string.reader_hl_blue, R.string.reader_hl_red, R.string.reader_hl_plain)
+/** Подсветка без своего цвета: прозрачный цвет текста, на светлой странице темнее фона, на темной светлее. */
+const val HIGHLIGHT_PLAIN = 5
 
 enum class Hyphenation(@StringRes val label: Int, val frequency: Int) {
     NONE(R.string.reader_hyph_none, Layout.HYPHENATION_FREQUENCY_NONE),
@@ -108,6 +110,11 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
             sp.edit().putString("theme", if (sp.getBoolean("night", false)) ReaderTheme.BLACK.name else ReaderTheme.PAPER.name).remove("night").apply()
         if (!sp.contains("hyphenation") && sp.contains("hyphenate"))
             sp.edit().putString("hyphenation", (if (sp.getBoolean("hyphenate", true)) Hyphenation.NORMAL else Hyphenation.NONE).name).remove("hyphenate").apply()
+        val moved = BooksFile.RENAMED.filterValues(sp::contains)   // цвет и сила были одни на светлые и темные темы: обеим прежнее
+        if (moved.isNotEmpty()) sp.edit().run {
+            for ((new, old) in moved) if (!sp.contains(new)) when (val v = sp.all[old]) { is Int -> putInt(new, v); is String -> putString(new, v) }
+            moved.values.forEach(::remove); apply()
+        }
     }
 
     /** Настройки, какие они сейчас: дальше их меняют, а эти прежние. Глава верстается долго и в другом потоке, и вид в ней должен быть один. */
@@ -219,13 +226,16 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Подсвечивать читаемое предложение; слово внутри него - PlayerPrefs.highlightWord. */
     var highlight: Boolean get() = getB("highlight"); set(v) = putB("highlight", v)
-    /** Индекс в [HIGHLIGHT_COLORS]. */
-    var highlightColor: Int get() = getI("highlightColor", 0, HIGHLIGHT_COLORS.size - 1)
-        set(v) = putI("highlightColor", v.coerceIn(0, HIGHLIGHT_COLORS.size - 1))
+    /** Цвет подсветки у светлых и у темных тем: индекс в [HIGHLIGHT_COLORS] или [HIGHLIGHT_PLAIN]. */
+    var highlightDay: Int get() = getI("highlightDay", 0, HIGHLIGHT_PLAIN); set(v) = putI("highlightDay", v.coerceIn(0, HIGHLIGHT_PLAIN))
+    var highlightNight: Int get() = getI("highlightNight", 0, HIGHLIGHT_PLAIN); set(v) = putI("highlightNight", v.coerceIn(0, HIGHLIGHT_PLAIN))
+    fun highlightColor(dark: Boolean) = if (dark) highlightNight else highlightDay
     var head: List<HeadPart>
         get() = sp.getString("head", null)?.let(HeadPart::parse) ?: HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!
         set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
-    var marking: Marking get() = enumOf("marking"); set(v) { sp.edit().putString("marking", v.name).apply() }
+    var markingDay: Marking get() = enumOf("markingDay"); set(v) { sp.edit().putString("markingDay", v.name).apply() }
+    var markingNight: Marking get() = enumOf("markingNight"); set(v) { sp.edit().putString("markingNight", v.name).apply() }
+    fun marking(dark: Boolean) = if (dark) markingNight else markingDay
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при
      *  минимуме яркости, как в AlReader ([bright], [dim]). */

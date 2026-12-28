@@ -779,6 +779,7 @@
     <string name="reader_hl_green">Green</string>
     <string name="reader_hl_blue">Blue</string>
     <string name="reader_hl_red">Red</string>
+    <string name="reader_hl_plain">No color</string>
     <string name="reader_hyph_none">Off</string>
     <string name="reader_hyph_normal">Normal</string>
     <string name="reader_hyph_full">More often</string>
@@ -1920,8 +1921,10 @@
     <string name="ps_hyphens">Hyphenation</string>
     <string name="ps_hyphens_near">This Android version has no hyphenation rules for Russian, so rules of a similar language are used. Now and then a word may break in an unusual place.</string>
     <string name="ps_hyphens_none">This Android version cannot hyphenate Russian words, that takes Android 7. Words in books are not split.</string>
-    <string name="ps_color">Highlight color</string>
-    <string name="ps_marking">Highlight strength</string>
+    <string name="ps_mark_color_day">Highlight color, light themes</string>
+    <string name="ps_mark_color_night">Highlight color, dark themes</string>
+    <string name="ps_marking_day">Highlight strength, light themes</string>
+    <string name="ps_marking_night">Highlight strength, dark themes</string>
     <string name="ps_marking_weak">Light</string>
     <string name="ps_marking_normal">Normal</string>
     <string name="ps_marking_strong">Strong, with a frame</string>

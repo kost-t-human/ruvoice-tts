@@ -790,6 +790,7 @@
     <string name="reader_hl_green">Зелёный</string>
     <string name="reader_hl_blue">Синий</string>
     <string name="reader_hl_red">Красный</string>
+    <string name="reader_hl_plain">Без цвета</string>
     <string name="reader_hyph_none">Не расставлять</string>
     <string name="reader_hyph_normal">Расставлять</string>
     <string name="reader_hyph_full">Расставлять чаще</string>
@@ -1995,8 +1996,10 @@
     <string name="ps_hyphens">Переносы</string>
     <string name="ps_hyphens_near">В этой версии Android нет правил переноса русских слов, взяты правила похожего языка. Изредка перенос будет непривычным.</string>
     <string name="ps_hyphens_none">В этой версии Android нет правил переноса русских слов: они появились в Android 7. Слова в книге не переносятся.</string>
-    <string name="ps_color">Цвет подсветки</string>
-    <string name="ps_marking">Сила подсветки</string>
+    <string name="ps_mark_color_day">Цвет подсветки, светлые темы</string>
+    <string name="ps_mark_color_night">Цвет подсветки, тёмные темы</string>
+    <string name="ps_marking_day">Сила подсветки, светлые темы</string>
+    <string name="ps_marking_night">Сила подсветки, тёмные темы</string>
     <string name="ps_marking_weak">Слабая</string>
     <string name="ps_marking_normal">Обычная</string>
     <string name="ps_marking_strong">Сильная, с рамкой</string>

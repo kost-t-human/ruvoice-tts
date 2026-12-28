@@ -64,7 +64,7 @@ class ReadingPrefsTest {
         val p = prefs()
         assertEquals(20f, p.fontSizeSp); assertEquals(1.15f, p.lineSpacing); assertEquals(0.3f, p.paraSpacingEm)
         assertEquals(1.5f, p.redLineEm); assertEquals(16, p.marginDp); assertEquals(16, p.marginTopDp); assertEquals(16, p.marginBottomDp)
-        assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightColor); assertEquals(Marking.NORMAL, p.marking); assertEquals(80, p.noteSize)
+        assertFalse(p.bold); assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(0, p.highlightDay); assertEquals(0, p.highlightNight); assertEquals(Marking.NORMAL, p.markingDay); assertEquals(Marking.NORMAL, p.markingNight); assertEquals(80, p.noteSize)
         assertEquals(-1f, p.brightness); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(TurnLook.NONE, p.turnLook); assertEquals(300, p.turnMs); assertTrue(p.turnVoice)
         assertEquals(0, p.screenMinutes); assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertTrue(p.volumeKeysTurnPages); assertEquals(VolumeAloud.VOLUME, p.volumeKeysAloud); assertFalse(p.volumeKeysWithReader)
@@ -95,7 +95,7 @@ class ReadingPrefsTest {
         p.redLineEm = -1f; assertEquals(0f, p.redLineEm); p.redLineEm = 9f; assertEquals(3f, p.redLineEm)
         p.marginDp = -4; assertEquals(0, p.marginDp); p.marginTopDp = 999; assertEquals(64, p.marginTopDp)
         p.marginBottomDp = -1; assertEquals(0, p.marginBottomDp)
-        p.highlightColor = 9; assertEquals(HIGHLIGHT_COLORS.size - 1, p.highlightColor); p.highlightColor = -3; assertEquals(0, p.highlightColor)
+        p.highlightDay = 9; assertEquals(HIGHLIGHT_PLAIN, p.highlightDay); p.highlightNight = -3; assertEquals(0, p.highlightNight)
     }
 
     @Test fun brightnessRanges() {
@@ -129,9 +129,9 @@ class ReadingPrefsTest {
     }
 
     @Test fun badEnumFallsBackToDefault() {
-        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "tapCenter" to "play", "tapSides" to "", "tapEdge" to 0, "marking" to "RED"))
+        val p = prefs(mapOf("theme" to "NOPE", "orientation" to "X", "keepScreenOn" to "", "hyphenation" to "?", "tapCenter" to "play", "tapSides" to "", "tapEdge" to 0, "markingDay" to "RED"))
         assertEquals(TapCenter.PLAY, p.tapCenter); assertEquals(TapSides.TURN, p.tapSides); assertEquals("на ноль не делить", 3, p.tapEdge)
-        assertEquals(Marking.NORMAL, p.marking)
+        assertEquals(Marking.NORMAL, p.markingDay)
         assertEquals(ReaderTheme.PAPER, p.theme); assertEquals(ScreenOrientation.SYSTEM, p.orientation)
         assertEquals(KeepScreenOn.WHILE_READING, p.keepScreenOn); assertEquals(Hyphenation.NORMAL, p.hyphenation)
     }
@@ -197,6 +197,17 @@ class ReadingPrefsTest {
         assertEquals(18f, p.fontSizeSp)
     }
 
+    /** Прежние один цвет и одна сила достаются и светлым, и темным темам, один раз; то же из старого файла настроек. */
+    @Test fun highlightSplit() {
+        val p = prefs(mapOf("highlightColor" to 2, "marking" to "STRONG"))
+        assertEquals(listOf(2, 2), listOf(p.highlightDay, p.highlightNight)); assertEquals(listOf(Marking.STRONG, Marking.STRONG), listOf(p.markingDay, p.markingNight))
+        p.highlightNight = 0; p.markingNight = Marking.WEAK
+        assertEquals(2, p.highlightColor(false)); assertEquals(0, p.highlightColor(true)); assertEquals(Marking.STRONG, p.marking(false)); assertEquals(Marking.WEAK, p.marking(true))
+        val old = org.json.JSONObject(ru.kost.ruvoice.player.BooksFile.build(emptyList(), emptyMap<String, Any>(), emptyMap<String, Any>())).put("reading", org.json.JSONObject(mapOf("highlightColor" to 3, "marking" to "LINE")))
+        val none = java.io.File("нет такой")
+        assertEquals(mapOf("highlightDay" to 3, "highlightNight" to 3, "markingDay" to "LINE", "markingNight" to "LINE"), ru.kost.ruvoice.player.BooksFile.parse(old.toString()).look(none, none))
+    }
+
     @Test fun themePalettes() {
         assertEquals(ReaderTheme.BLACK, ReaderTheme.SYSTEM.resolve(true)); assertEquals(ReaderTheme.PAPER, ReaderTheme.SYSTEM.resolve(false))
         assertEquals(ReaderTheme.SEPIA, ReaderTheme.SEPIA.resolve(true))
@@ -206,7 +217,7 @@ class ReadingPrefsTest {
         for ((t, ink) in listOf(ReaderTheme.WHITE_ON_BLACK to 0xFFFFFFFF.toInt(), ReaderTheme.YELLOW_ON_BLACK to 0xFFFFFF00.toInt())) {
             assertEquals(0xFF000000.toInt(), t.bg); assertEquals(ink, t.text); assertEquals(ink, t.accent); assertTrue(t.outline && t.dark)
         }
-        assertEquals(5, HIGHLIGHT_COLORS.size)
+        assertEquals(HIGHLIGHT_PLAIN, HIGHLIGHT_COLORS.size); assertEquals(HIGHLIGHT_PLAIN, HIGHLIGHT_LABELS.lastIndex)
     }
 
     @Test fun markColorsReadableOnEveryTheme() {

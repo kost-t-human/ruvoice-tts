@@ -238,7 +238,7 @@ class PlayerSettingsTest : BookScreen() {
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; justifyShort = true; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightColor = 2; marking = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightDay = 2; highlightNight = HIGHLIGHT_PLAIN; markingDay = Marking.WEAK; markingNight = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
             volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markFixes = true; wordApps = true; spellWord = true; fixScope = 3; headings = Headings.LARGER; pinchFont = true
             holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; scrollWhole = true; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45 }
@@ -675,11 +675,12 @@ class PlayerSettingsTest : BookScreen() {
     }
 
     @Test fun screenSettingsPersist() = settings(SCREEN, more = true) {
-        pick(R.string.ps_marking, Marking.LINE.ordinal); assertEquals(Marking.LINE, r.marking)
-        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_color)); assertFalse(shown(R.string.ps_marking))
+        pick(R.string.ps_marking_day, Marking.LINE.ordinal); assertEquals(Marking.LINE, r.markingDay); assertEquals(Marking.NORMAL, r.markingNight)
+        pick(R.string.ps_marking_night, Marking.WEAK.ordinal); assertEquals(Marking.WEAK, r.markingNight)
+        pick(R.string.ps_highlight, 0); assertFalse(r.highlight); assertFalse(shown(R.string.ps_mark_color_day)); assertFalse(shown(R.string.ps_marking_day))
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
         pick(R.string.ps_highlight, 1); assertTrue(r.highlight); assertFalse(p.highlightWord)
-        pick(R.string.ps_color, 3); assertEquals(3, r.highlightColor)
+        pick(R.string.ps_mark_color_day, 3); assertEquals(3, r.highlightDay); assertEquals(0, r.highlightNight); pick(R.string.ps_mark_color_night, HIGHLIGHT_PLAIN); assertEquals(HIGHLIGHT_PLAIN, r.highlightNight)
         assertFalse(shown(R.string.ps_bright)); flip(R.string.ps_bright_system); assertTrue(shown(R.string.ps_bright))
         slide(R.string.ps_bright, -30f); assertEquals(-0.3f, r.brightness, 1e-4f)   // первым: ползунок начинает с яркости телефона, и 40 у него могло стоять уже
         slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness } / glow, 1e-4f)
@@ -772,9 +773,9 @@ class PlayerSettingsTest : BookScreen() {
                 assertTrue(note, all(root, TextView::class.java).any { it.isShown && it.text.toString() == note }) }
             main { (a.dialog as androidx.appcompat.app.AlertDialog).getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }   // не касанием: образец бледный нарочно, проверки доступности его не пропустят
         }
-        assertFalse(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_color))
+        assertFalse(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_mark_color_day))
         pick(R.string.ps_theme, ReaderTheme.OWN.ordinal - 1); assertEquals(ReaderTheme.OWN, r.theme)
-        assertTrue(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_own_text)); assertTrue(shown(R.string.ps_own_mark)); assertFalse("цвет подсветки здесь свой", shown(R.string.ps_color))
+        assertTrue(shown(R.string.ps_own_bg)); assertTrue(shown(R.string.ps_own_text)); assertTrue(shown(R.string.ps_own_mark)); assertFalse("цвет подсветки здесь свой", shown(R.string.ps_mark_color_day))
         color(R.string.ps_own_text, R.string.ps_color_light_gray, str(R.string.ps_own_faint)); waitFor("цвет текста") { r.ownText == 0xFFD6D6D6.toInt() }
         assertEquals(str(R.string.ps_color_light_gray), value(R.string.ps_own_text)); assertEquals(str(R.string.ps_own_faint), note(R.string.ps_own_text))
         color(R.string.ps_own_mark, R.string.ps_color_black, str(R.string.ps_own_mark_faint), R.string.ps_own_light to 98f); waitFor("подсветка") { r.ownMark == 0xFFFAFAFA.toInt() }
@@ -1154,7 +1155,7 @@ class PlayerSettingsTest : BookScreen() {
 
     /** Как слышит чтец, размер целей и целые подписи; при обычном шрифте и 200 %, стоя и лежа. Проверки ATF идут на касаниях. */
     @Test fun spokenAndWhole() {
-        val rare = mapOf(VOICE to R.string.ps_tempo_step, TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking, BOOKS to R.string.ps_next_series)
+        val rare = mapOf(VOICE to R.string.ps_tempo_step, TIMER to R.string.ps_timer_seconds, CONTROL to R.string.ps_headset_stop, TEXT to R.string.ps_widows, SCREEN to R.string.ps_marking_night, BOOKS to R.string.ps_next_series)
         p.motion = true; p.stirThreshold = PlayerPrefs.STIR; r.brightness = 0.5f; openBook()
         val tall = ArrayList<String>()
         // после поворота строки на телефоне докладываются не сразу, и первая прокрутка бывает мимо

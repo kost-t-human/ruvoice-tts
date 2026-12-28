@@ -144,7 +144,10 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         private fun alien() = UserError("не файл мест и закладок", R.string.books_load_bad)
 
         private fun known(keys: Map<String, (Any) -> Any?>, value: (String) -> Any?): Map<String, Any> =
-            keys.entries.mapNotNull { (k, take) -> value(k)?.let(take)?.let { k to it } }.toMap()
+            keys.entries.mapNotNull { (k, take) -> (value(k) ?: RENAMED[k]?.let(value))?.let(take)?.let { k to it } }.toMap()
+
+        /** Ключ и прежний, из которого он вышел: до 1.2.5 цвет и сила подсветки были одни на все темы. Прежний есть и в старых файлах. */
+        internal val RENAMED = mapOf("highlightDay" to "highlightColor", "highlightNight" to "highlightColor", "markingDay" to "marking", "markingNight" to "marking")
 
         /** null - ключ убрать: дальше действует умолчание. */
         internal fun put(p: SharedPreferences, values: Map<String, Any?>) = p.edit().run {
@@ -189,9 +192,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         internal val READING: Map<String, (Any) -> Any?> = mapOf(
             "fontSizeSp" to num(), "typeface" to str, "lineSpacing" to num(), "paraSpacingEm" to num(), "marginDp" to int(), "marginTopDp" to int(),
             "marginBottomDp" to int(), "redLineEm" to num(), "justify" to bool, "justifyShort" to bool, "bold" to bool, "largeText" to bool, "letterSpacingEm" to num(), "widows" to bool, "hyphenation" to str,
-            "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightColor" to int(), "brightness" to num(),
+            "theme" to str, "dayTheme" to str, "nightTheme" to str, "highlight" to bool, "highlightDay" to int(), "highlightNight" to int(), "brightness" to num(),
             "tapCenter" to str, "tapSides" to str, "tapEdge" to int(3, 4), "tapTop" to str, "tapBottom" to str, "tapBand" to int(3, 5), "holdText" to str, "doubleTap" to bool, "holdMs" to own("holdMs", 0), "edgeLight" to str, "edgeThirds" to int(1, 3), "twoFingers" to str, "swipePanel" to bool, "swipeUp" to bool, "scroll" to bool, "scrollFollow" to str, "scrollSmooth" to bool, "scrollWhole" to bool, "turnLook" to str, "turnMs" to own("turnMs"), "turnVoice" to bool, "fullScreen" to bool, "hideHeader" to bool, "headerPlace" to str,
-            "marking" to str,
+            "markingDay" to str, "markingNight" to str,
             "paperDay" to str, "paperNight" to str, "paperTile" to bool, "paperVeil" to own("paperVeil"),
             "ownBg" to color, "ownText" to color, "ownMark" to color,
             "head" to { v -> (v as? String)?.let(HeadPart::parse)?.let(HeadPart::join) },
@@ -216,9 +219,9 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
         internal val READING_DEFAULTS: Map<String, Any> = mapOf(
             "fontSizeSp" to 20f, "typeface" to "serif", "lineSpacing" to 1.15f, "paraSpacingEm" to 0.3f, "marginDp" to 16, "marginTopDp" to 16,
             "marginBottomDp" to 16, "redLineEm" to 1.5f, "justify" to true, "justifyShort" to false, "bold" to false, "largeText" to false, "letterSpacingEm" to 0f, "widows" to true, "hyphenation" to Hyphenation.NORMAL.name,
-            "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightColor" to 0, "brightness" to -1f,
+            "theme" to ReaderTheme.PAPER.name, "dayTheme" to ReaderTheme.PAPER.name, "nightTheme" to ReaderTheme.BLACK.name, "highlight" to true, "highlightDay" to 0, "highlightNight" to 0, "brightness" to -1f,
             "tapCenter" to TapCenter.PLAY.name, "tapSides" to TapSides.TURN.name, "tapEdge" to 3, "tapTop" to TapBand.SAME.name, "tapBottom" to TapBand.REST.name, "tapBand" to 4, "holdText" to HoldText.MENU.name, "doubleTap" to false, "holdMs" to 0, "edgeLight" to EdgeLight.BOTH.name, "edgeThirds" to 1, "twoFingers" to TwoFingers.NOTHING.name, "textOnly" to false, "swipePanel" to true, "swipeUp" to true, "scroll" to false, "scrollFollow" to ScrollFollow.EDGE.name, "scrollSmooth" to true, "scrollWhole" to false, "turnLook" to TurnLook.NONE.name, "turnMs" to 300, "turnVoice" to true, "fullScreen" to false, "hideHeader" to false, "headerPlace" to HeaderPlace.TOP.name, "headerTold" to false,
-            "marking" to Marking.NORMAL.name,
+            "markingDay" to Marking.NORMAL.name, "markingNight" to Marking.NORMAL.name,
             "paperDay" to "", "paperNight" to "", "paperTile" to false, "paperVeil" to 70,
             "ownBg" to ReaderTheme.OWN.bg, "ownText" to ReaderTheme.OWN.text, "ownMark" to HIGHLIGHT_COLORS[3],
             "head" to HeadPart.join(listOf(HeadPart.PERCENT, HeadPart.PAGE)),

@@ -661,25 +661,38 @@ class PageViewDeviceTest {
 
     /** Сила подсветки: заливка слабее и обычная, сверху рамка, или только черта под строкой; сменили - фигура другая без нового места. */
     @Test fun markingStrength() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
-        prefs.theme = ReaderTheme.WHITE; prefs.highlightColor = 3
+        prefs.theme = ReaderTheme.WHITE; prefs.highlightDay = 3; prefs.highlightNight = 3
         main { pv.highlight(0..60, 5..10) }
         fun box() = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }
         // у самого верха строки букв нет
         fun top() = draw(pv).let { b -> val r = box(); b.getPixel(r.centerX().toInt(), (r.top + 1.5f).toInt()) }
         val normal = top(); val full = box(); assertNotEquals("заливка", ReaderTheme.WHITE.bg, normal)
-        prefs.marking = Marking.WEAK; val weak = top(); assertTrue("бледнее", luminance(weak) > luminance(normal)); assertNotEquals(ReaderTheme.WHITE.bg, weak)
-        prefs.marking = Marking.STRONG; val b = draw(pv); val r = box()
+        prefs.markingDay = Marking.WEAK; val weak = top(); assertTrue("бледнее", luminance(weak) > luminance(normal)); assertNotEquals(ReaderTheme.WHITE.bg, weak)
+        prefs.markingDay = Marking.STRONG; val b = draw(pv); val r = box()
         assertEquals("рамка", readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), b.getPixel(r.centerX().toInt(), r.top.toInt()))
-        prefs.marking = Marking.LINE; draw(pv); val line = box()
+        prefs.markingDay = Marking.LINE; draw(pv); val line = box()
         assertTrue("черта внизу строки: $line из $full", line.height() < full.height() / 3 && line.top > full.centerY()); assertEquals(full.left, line.left, 1f)
         assertEquals(readableColor(HIGHLIGHT_COLORS[3], ReaderTheme.WHITE.bg), draw(pv).getPixel(line.left.toInt() + 1, line.bottom.toInt() - 1))
         prefs.theme = ReaderTheme.CONTRAST; draw(pv); assertEquals(line, box())
-        prefs.marking = Marking.NORMAL; draw(pv); assertEquals(full, box())
+        prefs.markingDay = Marking.NORMAL; draw(pv); assertEquals(full, box())
+    }
+
+    /** Без цвета: на светлой странице фраза темнее фона, на темной светлее; у темных тем и цвет, и сила свои. */
+    @Test fun markingByDayAndNight() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.highlightDay = HIGHLIGHT_PLAIN; prefs.highlightNight = HIGHLIGHT_PLAIN
+        main { pv.highlight(0..60, null) }
+        fun top() = draw(pv).let { b -> val r = main { android.graphics.RectF().also { pv.sentencePath.computeBounds(it, true) } }; b.getPixel(r.centerX().toInt(), (r.top + 1.5f).toInt()) }
+        fun gray(c: Int) = maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)) - minOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)) < 4
+        prefs.theme = ReaderTheme.WHITE; val day = top(); assertTrue("день %06X".format(day), gray(day) && luminance(day) < luminance(ReaderTheme.WHITE.bg))
+        prefs.theme = ReaderTheme.BLACK; val night = top(); assertTrue("ночь %06X".format(night), gray(night) && luminance(night) > luminance(ReaderTheme.BLACK.bg))
+        prefs.markingNight = Marking.WEAK; assertTrue("ночью слабее", luminance(top()) < luminance(night))
+        prefs.highlightNight = 4; val red = top(); assertFalse("ночью красная %06X".format(red), gray(red))
+        prefs.theme = ReaderTheme.WHITE; assertEquals("день прежний", day, top())
     }
 
     /** Своя тема: фон, текст и подсветка ее, выбранный для других тем цвет подсветки не действует. */
     @Test fun ownThemeOnPage() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
-        prefs.theme = ReaderTheme.OWN; prefs.ownBg = 0xFF000000.toInt(); prefs.ownText = 0xFF00FF00.toInt(); prefs.ownMark = 0xFFFF0000.toInt(); prefs.highlightColor = 3
+        prefs.theme = ReaderTheme.OWN; prefs.ownBg = 0xFF000000.toInt(); prefs.ownText = 0xFF00FF00.toInt(); prefs.ownMark = 0xFFFF0000.toInt(); prefs.highlightDay = 3; prefs.highlightNight = 3
         main { pv.highlight(0..60, 5..10) }
         fun reds(b: Bitmap, box: android.graphics.RectF) = b.getPixel(box.centerX().toInt(), (box.top + 1.5f).toInt())
         val b = draw(pv); val box = main { android.graphics.RectF().also { pv.wordPath.computeBounds(it, true) } }

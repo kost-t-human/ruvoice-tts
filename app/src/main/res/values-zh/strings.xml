@@ -779,6 +779,7 @@
     <string name="reader_hl_green">绿色</string>
     <string name="reader_hl_blue">蓝色</string>
     <string name="reader_hl_red">红色</string>
+    <string name="reader_hl_plain">无颜色</string>
     <string name="reader_hyph_none">关闭</string>
     <string name="reader_hyph_normal">标准</string>
     <string name="reader_hyph_full">更多</string>
@@ -1889,8 +1890,10 @@
     <string name="ps_hyphens">断词</string>
     <string name="ps_hyphens_near">此 Android 版本没有俄语断词规则，因此使用相近语言的规则，偶尔断词位置会不太常见。</string>
     <string name="ps_hyphens_none">此 Android 版本无法对俄语断词（需要 Android 7），书中的单词不会拆开。</string>
-    <string name="ps_color">高亮颜色</string>
-    <string name="ps_marking">高亮强度</string>
+    <string name="ps_mark_color_day">高亮颜色（浅色主题）</string>
+    <string name="ps_mark_color_night">高亮颜色（深色主题）</string>
+    <string name="ps_marking_day">高亮强度（浅色主题）</string>
+    <string name="ps_marking_night">高亮强度（深色主题）</string>
     <string name="ps_marking_weak">弱</string>
     <string name="ps_marking_normal">普通</string>
     <string name="ps_marking_strong">强，带边框</string>

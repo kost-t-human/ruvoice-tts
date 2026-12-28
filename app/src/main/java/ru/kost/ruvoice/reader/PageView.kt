@@ -584,10 +584,11 @@ class PageView(ctx: Context) : View(ctx) {
     /** Цвет меток сносок и контура: цвет подсветки, доведенный до контраста с фоном (у CONTRAST черный). */
     private fun mark(t: ThemeColors): Int = if (t.outline) t.accent else readableColor(accent(t), t.bg)
 
-    /** Цвет подсветки: пресет prefs.highlightColor, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. У своей темы он свой. */
+    /** Цвет подсветки: пресет prefs.highlightColor светлых или темных тем, иначе акцент темы (у CONTRAST черный), иначе Material по дню/ночи. У своей темы он свой. */
     private fun accent(t: ThemeColors): Int {
-        val preset = HIGHLIGHT_COLORS[prefs.highlightColor]
-        if (preset != 0 && prefs.theme != ReaderTheme.OWN) return preset
+        val chosen = if (prefs.theme == ReaderTheme.OWN) 0 else prefs.highlightColor(t.dark)
+        if (chosen == HIGHLIGHT_PLAIN && !t.outline) return t.text
+        if (chosen in 1 until HIGHLIGHT_COLORS.size) return HIGHLIGHT_COLORS[chosen]
         if (t.accent != 0) return t.accent
         val night = t.dark
         val i = if (night) 1 else 0
@@ -754,7 +755,7 @@ class PageView(ctx: Context) : View(ctx) {
             } }
             val acc = accent(t)
             fun pale() { if (!mutePath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(t.bg, 115); canvas.drawPath(mutePath, fill) } }   // 45 %: текст еще разборчив
-            val m = prefs.marking; if (m != marking) { marking = m; paths() }
+            val m = prefs.marking(t.dark); if (m != marking) { marking = m; paths() }
             /** Рамка (или черта, она уже фигурой) поверх текста: предложение и слово толщиной в dp. */
             fun frame(sentence: Float, word: Float) {
                 fill.style = if (m == Marking.LINE) Paint.Style.FILL else Paint.Style.STROKE; fill.color = mark(t)
@@ -772,7 +773,8 @@ class PageView(ctx: Context) : View(ctx) {
             } else {
                 fill.style = Paint.Style.FILL
                 fill.color = ColorUtils.setAlphaComponent(acc, m.sentence); if (prefs.highlight) canvas.drawPath(sentencePath, fill)
-                fill.color = ColorUtils.setAlphaComponent(acc, m.word); canvas.drawPath(wordPath, fill)
+                fill.color = ColorUtils.setAlphaComponent(acc, if (acc == t.text) m.word / 2 else m.word);   // цветом текста гуще нельзя: на серой теме не прочесть
+                canvas.drawPath(wordPath, fill)
                 text(); drawImages(canvas, t); pale()
                 if (m == Marking.STRONG || m == Marking.LINE) { frame(1f, 2f); fill.style = Paint.Style.FILL }
                 sleptRect?.let { fill.color = ColorUtils.setAlphaComponent(acc, 128); canvas.drawRect(it, fill) }  // 50 %

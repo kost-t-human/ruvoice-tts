@@ -941,9 +941,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 off(R.string.ps_screen) { r.keepScreenOn == KeepScreenOn.ALWAYS }, { getString(R.string.ps_screen_min_hint) }) { r.screenMinutes = it }
             toggle(R.string.ps_panel, R.string.ps_panel_hint, { !r.panelHidden }, back = keys("panelHidden")) { r.panelHidden = !it }
             toggle(R.string.ps_dim_images, 0, r::dimImagesAtNight) { r.dimImagesAtNight = it }
-            choice(R.string.ps_color, HIGHLIGHT_LABELS.map { getString(it) }, r::highlightColor, other(R.string.ps_highlight, r::highlight) + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }) { r.highlightColor = it }
-            choice(R.string.ps_marking, listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) },
-                { r.marking.ordinal }, other(R.string.ps_highlight, r::highlight), keys("marking")) { r.marking = Marking.entries[it] }
+            val lit = other(R.string.ps_highlight, r::highlight); val ready = lit + other(R.string.ps_theme) { r.theme != ReaderTheme.OWN }
+            val colors = HIGHLIGHT_LABELS.map { getString(it) }; val force = listOf(R.string.ps_marking_weak, R.string.ps_marking_normal, R.string.ps_marking_strong, R.string.ps_marking_line).map { getString(it) }
+            choice(R.string.ps_mark_color_day, colors, r::highlightDay, ready) { r.highlightDay = it }
+            choice(R.string.ps_mark_color_night, colors, r::highlightNight, ready) { r.highlightNight = it }
+            choice(R.string.ps_marking_day, force, { r.markingDay.ordinal }, lit, keys("markingDay")) { r.markingDay = Marking.entries[it] }
+            choice(R.string.ps_marking_night, force, { r.markingNight.ordinal }, lit, keys("markingNight")) { r.markingNight = Marking.entries[it] }
         }
     }
 
