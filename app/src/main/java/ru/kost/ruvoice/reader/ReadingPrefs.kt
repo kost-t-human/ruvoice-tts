@@ -354,10 +354,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     val effBold: Boolean get() = bold || large
 
     fun resolveTypeface(): Typeface = when (val t = typeface) {
-        "serif" -> Typeface.SERIF
+        "serif" -> SystemType.serif(ctx)
         "sans" -> Typeface.SANS_SERIF
-        "mono" -> Typeface.MONOSPACE
-        else -> synchronized(fonts) { fonts.getOrPut(t) { try { Typeface.createFromFile(File(t)) } catch (e: Exception) { Typeface.SERIF } } }
+        "mono" -> SystemType.mono(ctx)
+        else -> synchronized(fonts) { fonts.getOrPut(t) { try { Typeface.createFromFile(File(t)) } catch (e: Exception) { SystemType.serif(ctx) } } }
     }
     /** Под этим путем теперь другой файл. */
     fun forgetTypeface(path: String) { synchronized(fonts) { fonts.remove(path) } }

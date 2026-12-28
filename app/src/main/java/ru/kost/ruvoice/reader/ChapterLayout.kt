@@ -8,6 +8,7 @@ import android.os.Build
 import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.Spannable
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -80,8 +81,12 @@ class ChapterLayout(
             if (para.kind == ParaKind.IMAGE) b.setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END)
             b.setHyphenationFrequency(if (flowing || para.kind == ParaKind.EPIGRAPH) prefs.hyphenation.frequency else Layout.HYPHENATION_FREQUENCY_NONE)
             if (Build.VERSION.SDK_INT >= 26) b.setJustificationMode(
-                if (justify && flowing) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
+                if (justify && flowing && SystemType.justifies) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
             b.build()
+        }
+        // последняя строка абзаца не растягивается ([stretch])
+        if (justify && !SystemType.justifies) for ((i, l) in layouts.withIndex()) (texts[i] as? Spannable)?.let { t ->
+            for (n in 0 until l.lineCount) stretch(i, n).let { if (it > 0) SystemType.stretch(t, l.getLineStart(n), l.getLineVisibleEnd(n), it) }
         }
         descent = p.fontMetrics.descent
         boxes = Array(layouts.size) { i ->

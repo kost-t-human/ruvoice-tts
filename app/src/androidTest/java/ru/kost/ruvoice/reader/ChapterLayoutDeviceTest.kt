@@ -49,6 +49,49 @@ class ChapterLayoutDeviceTest {
         fail("страница $off не сверстана"); throw IllegalStateException()
     }
 
+    /** Оболочка подменила шрифты одним своим: "С засечками" и "Моно" берутся из приложения, начертания разные. */
+    @Test fun ownFontsInsteadOfSwapped() {
+        fun w(t: android.graphics.Typeface, s: Int = 0) = TextPaint().apply { textSize = 100f; typeface = android.graphics.Typeface.create(t, s) }.measureText("Жизнь moim 12")
+        SystemType.oneFont = true
+        try {
+            val own = listOf("serif", "sans", "mono").map { prefs.typeface = it; prefs.resolveTypeface() }
+            assertEquals("три разных", 3, own.map { w(it) }.toSet().size); assertNotEquals(android.graphics.Typeface.SERIF, own[0]); assertEquals(android.graphics.Typeface.SANS_SERIF, own[1])
+            assertEquals("начертания", 4, (0..3).map { w(own[0], it) }.toSet().size)
+        } finally { SystemType.oneFont = null }
+        prefs.typeface = "serif"; assertEquals("здесь система рисует сама", android.graphics.Typeface.SERIF, prefs.resolveTypeface()); assertTrue(SystemType.justifies || android.os.Build.VERSION.SDK_INT < 26)
+    }
+
+    /** Система строк не растягивает: растягиваем сами. Буквы стоят там же, где у системы, край ровный, касание и подсветка - по рисунку. */
+    @Test fun ownStretch() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 26); prefs.justify = true; prefs.hyphenation = Hyphenation.NORMAL
+        val text = (words + words + words).joinToString(" "); val styles = listOf(StyleSpan(12, 60, Style.ITALIC), StyleSpan(80, 120, Style.BOLD))
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, text, styles, emptyList(), 0)))), emptyMap(), null)
+        fun layout(own: Boolean): ChapterLayout { SystemType.stretches = !own; return try { ChapterLayout(0, doc, 900, TextPaint().apply { color = -1 }, prefs) } finally { SystemType.stretches = null } }
+        val sys = layout(false); val own = layout(true); val a = sys.layouts[0]; val b = own.layouts[0]
+        assertTrue(b.lineCount > 3); var same = 0
+        val q = android.graphics.Bitmap.createBitmap(900, b.height, android.graphics.Bitmap.Config.ARGB_8888).also { b.draw(android.graphics.Canvas(it)) }
+        for (n in 0 until b.lineCount - 1) {
+            val edge = (899 downTo 0).first { x -> (b.getLineTop(n) until b.getLineBottom(n)).any { q.getPixel(x, it) != 0 } }
+            // строка из одного слова не тянется и у системы
+            if (b.text.subSequence(b.getLineStart(n), b.getLineVisibleEnd(n)).trim().contains(' ')) assertTrue("край строки $n: $edge", edge >= 890)
+            // строки система бьет чуть иначе, когда растягивает сама: сверяем те, что совпали
+            val twin = a.getLineStart(n) == b.getLineStart(n) && a.getLineEnd(n) == b.getLineEnd(n); if (twin) same++
+            for (i in b.getLineStart(n) until b.getLineVisibleEnd(n)) {
+                val x = own.x(0, n, i); if (twin) assertEquals("буква $i", sys.x(0, n, i), x, 1.5f)
+                assertTrue("касание $i -> ${own.offsetAt(0, n, x + 0.5f)}", own.offsetAt(0, n, x + 0.5f) in i - 1..i + 1)
+            }
+        }
+        assertTrue("совпавших строк нет", same > 0); q.recycle()
+    }
+
+    /** Свое растягивание не дороже системного больше чем втрое: верстка идет в фоне, и нужно оно немногим телефонам. */
+    @Test fun ownStretchIsCheap() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 26); prefs.justify = true; val doc = book(1, 60)
+        val b = android.graphics.Bitmap.createBitmap(900, 1600, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        fun spent(own: Boolean): Long { SystemType.stretches = !own; try { return List(5) { val t = System.nanoTime(); val l = ChapterLayout(0, doc, 900, TextPaint(), prefs); for (x in l.layouts.take(8)) x.draw(c); System.nanoTime() - t }.sorted()[2] / 1000 } finally { SystemType.stretches = null } }
+        spent(false); val sys = spent(false); val own = spent(true); android.util.Log.i("RuVoiceTest", "выключка: система $sys мкс, своя $own мкс"); assertTrue("$sys и $own", own < sys * 3); b.recycle()
+    }
+
     @Test fun hyphenationWorks() {
         assumeTrue(Hyphens.rules("ru") != null)
         prefs.hyphenation = Hyphenation.NORMAL; prefs.justify = false
