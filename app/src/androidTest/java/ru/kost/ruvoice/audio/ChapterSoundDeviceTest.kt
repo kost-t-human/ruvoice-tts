@@ -34,7 +34,7 @@ class ChapterSoundDeviceTest {
         for (i in 0 until rate * sec) repeat(channels) { b.putShort((amp * sin(2 * PI * 440 * i / rate)).toInt().toShort()) }
         writeBytes(b.array())
     }
-    private fun add(f: File) = ChapterSound.add(ctx, dir, Uri.fromFile(f), f.name, "")
+    private fun add(f: File) = ChapterSound.add(ctx, dir, Uri.fromFile(f), f.name)
     private fun taken(f: File, sec: Double, cut: Boolean) {
         val (name, was) = add(f); assertEquals(f.name, cut, was)
         val a = Wav.parse(File(dir, name).readBytes())!!

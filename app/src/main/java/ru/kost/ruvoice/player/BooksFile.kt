@@ -64,7 +64,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
     } }
 
     /** Настройки плеера; самого звука между главами в файле нет, и чужое имя без него ничего не значит. */
-    internal fun sound(dir: File) = player.filter { (k, v) -> k != "chapterSound" || v == "" || ChapterSound.file(dir, v as String) != null }
+    internal fun sound(dir: File) = player.filter { (k, v) -> k != "chapterSound" || v == "" || ChapterSound.chosen(dir, v as String).isNotEmpty() }
 
     companion object {
         private const val APP = "ruvoice-books"

@@ -1041,7 +1041,7 @@ class SpeechLoopDeviceTest {
         val last = plain.last { it < second }
         val dir = File(ctx.cacheDir, "test-sounds"); ChapterSound.testDir = dir
         try {
-            val name = ChapterSound.publish(dir, "гонг.wav", ChapterSound.fit(FloatArray(sr * 2) { kotlin.math.sin(it * 0.06f) }, sr), "")
+            val name = ChapterSound.publish(dir, "гонг.wav", ChapterSound.fit(FloatArray(sr * 2) { kotlin.math.sin(it * 0.06f) }, sr))
             PlayerPrefs(ctx).chapterSound = name
             val size = ChapterSound.load(File(dir, name), sr)!!.size
             fun read(what: String, from: Int, times: Int, whole: Boolean = false, run: (SpeechLoop, Rec, () -> Int) -> Unit = { _, _, _ -> }) {
@@ -1065,6 +1065,14 @@ class SpeechLoopDeviceTest {
             waitFor("звук") { heard() == 1 }; Thread.sleep(700)
             assertEquals("пауза на звуке - место в прошлой главе", 0, l.pause()); assertTrue(l.resume()); r.await()
             assertEquals("предложение и звук повторились", 3, heard()); assertEquals(plain.last(), r.starts().last())
+
+            // еще два звука, все по очереди: у каждой главы свой, с третьей - снова первый
+            for ((i, sec) in listOf(3, 4).withIndex()) ChapterSound.publish(dir, "ы$i.wav", ChapterSound.fit(FloatArray(sr * sec) { kotlin.math.sin(it * 0.06f) }, sr))
+            val sizes = ChapterSound.list(dir).map { ChapterSound.load(File(dir, it), sr)!!.size }; assertEquals(3, sizes.toSet().size)
+            PlayerPrefs(ctx).chapterSound = ChapterSound.ALL
+            val five = doc(*(1..5).map { listOf("Глава номер $it.") }.toTypedArray()); val rr = Rec(); val ll = loop(five, rr); val t = tap(ll, 200); ll.loadChime(); ll.play(0); rr.await()
+            assertEquals(sizes + sizes[0], t.get()!!.speech.map { it.first.size }.filter { it in sizes }.toList())
+            PlayerPrefs(ctx).chapterSound = name; for (i in 0..1) File(dir, "ы$i.wav").delete()
 
             File(dir, name).writeText("не звук"); read("файл испорчен", 0, 0, whole = true)
             File(dir, name).delete(); read("файл пропал", 0, 0, whole = true)

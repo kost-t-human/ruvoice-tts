@@ -1724,7 +1724,13 @@
     <string name="ps_breaks_usual">Usual</string>
     <string name="ps_breaks_long">Long, twice the usual</string>
     <string name="ps_chapter">Sound between chapters</string>
-    <string name="ps_chapter_hint">Plays before a new chapter when the book reads on to it by itself. Up to 10 seconds, not used in recordings.</string>
+    <string name="ps_chapter_hint">Plays before a new chapter when the book gets there by itself. You can pick up to 12 sounds, and they play in turn. Each is at most 10 seconds long and does not go into recordings.</string>
+    <string name="ps_chapter_turns">All in turn</string>
+    <string name="ps_chapter_hear">Play: %s</string>
+    <string name="ps_chapter_delete">Delete: %s</string>
+    <string name="ps_chapter_delete_ask">Delete the sound %s?</string>
+    <string name="ps_chapter_full">There are already 12 sounds, no more can be added. Delete one first</string>
+    <string name="ps_chapter_some">Sounds added: %1$d of %2$d</string>
     <string name="ps_chapter_add">Choose a file</string>
     <string name="ps_chapter_play">Play the sound</string>
     <string name="ps_chapter_added">Sound %s chosen</string>

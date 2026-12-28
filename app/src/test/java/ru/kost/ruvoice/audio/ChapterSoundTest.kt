@@ -60,7 +60,7 @@ class ChapterSoundTest {
     /** Записанное звучит в частоте любого трека, с тишиной в конце; пропавший и битый файл - ничего, а не падение. */
     @Test fun loadsForAnyTrack() {
         val dir = tmp.newFolder(); val s = ChapterSound.fit(tone(44_100, 1.0), 44_100)
-        val f = File(dir, ChapterSound.publish(dir, "a/Гонг.mp3", s, "")); assertEquals("Гонг.wav", f.name); assertEquals("Гонг", ChapterSound.name(f.name))
+        val f = File(dir, ChapterSound.publish(dir, "a/Гонг.mp3", s)); assertEquals("Гонг.wav", f.name); assertEquals("Гонг", ChapterSound.name(f.name))
         assertArrayEquals(s.pcm, Wav.parse(f.readBytes())!!.pcm)
         for (rate in listOf(8000, 24_000, 48_000)) {
             val p = ChapterSound.load(f, rate)!!
@@ -72,12 +72,17 @@ class ChapterSoundTest {
         f.delete(); assertNull(ChapterSound.load(f, 48_000)); assertNull(ChapterSound.file(dir, "Гонг.wav"))
     }
 
-    /** Прошлый звук остается для "Отменить", позапрошлый нет; другой звук с тем же именем прошлого не подменяет, тот же второй раз не копируется. */
-    @Test fun keepsPrevious() {
-        val dir = tmp.newFolder(); fun put(name: String, hz: Int, keep: String) = ChapterSound.publish(dir, name, ChapterSound.fit(tone(8000, 0.2, hz = hz), 8000), keep)
-        val a = put("гонг.mp3", 300, ""); assertEquals(a, put("гонг.ogg", 300, a)); assertEquals(listOf(a), ChapterSound.list(dir))
-        val b = put("гонг.mp3", 500, a); assertEquals("гонг (2).wav", b); assertEquals(setOf(a, b), ChapterSound.list(dir).toSet())
-        val c = put("...", 700, b); assertEquals("sound.wav", c); assertEquals(setOf(b, c), ChapterSound.list(dir).toSet())
+    /** Звуки копятся, их выбирают по очереди: другой звук с тем же именем прежнего не подменяет, тот же второй раз не копируется, больше двенадцати нельзя. */
+    @Test fun severalSounds() {
+        val dir = tmp.newFolder(); fun put(name: String, hz: Int) = ChapterSound.publish(dir, name, ChapterSound.fit(tone(8000, 0.2, hz = hz), 8000))
+        val a = put("гонг.mp3", 300); assertEquals(a, put("гонг.ogg", 300)); assertEquals(listOf(a), ChapterSound.list(dir))
+        val b = put("гонг.mp3", 500); assertEquals("гонг (2).wav", b); val c = put("...", 700); assertEquals("sound.wav", c)
+        assertEquals("прежние на месте", listOf(c, b, a).sorted(), ChapterSound.list(dir)); assertEquals(3, ChapterSound.chosen(dir, "*").size)
+        assertEquals(listOf(b), ChapterSound.chosen(dir, b).map { it.name }); assertEquals(emptyList<File>(), ChapterSound.chosen(dir, "нет.wav")); assertEquals(emptyList<File>(), ChapterSound.chosen(dir, ""))
+        for (i in 4..12) put("$i", 100 * i); assertEquals(12, ChapterSound.list(dir).size)
+        refused(R.string.ps_chapter_full) { put("тринадцатый", 1700) }; assertEquals("тот же - не лишний", a, put("гонг.wav", 300))
+        ChapterSound.delete(dir, a); assertFalse(a in ChapterSound.list(dir)); put("тринадцатый", 1700)
+        assertEquals(listOf("a", "b", "c", "a", "b"), (0..4).map { ChapterSound.turn(listOf("a", "b", "c"), it) }); assertNull(ChapterSound.turn(emptyList<String>(), 3))
         File(dir.parentFile, "x.wav").writeText("x")
         for (n in listOf("", "../x.wav", "гонг", "/etc/hosts", "нет.wav", "a\u0000.wav")) assertNull(n, ChapterSound.file(dir, n))
     }

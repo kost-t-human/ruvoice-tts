@@ -997,15 +997,21 @@ class PlayerSettingsTest : BookScreen() {
         try {
             settings(more = true) {
                 assertEquals(str(R.string.ps_warn_none), value(R.string.ps_chapter)); assertFalse(main { play().isShown })
-                main { a.addChapterSound(file("гонг.wav", tone(2))) }
+                main { a.addChapterSounds(listOf(file("гонг.wav", tone(2)))) }
                 waitFor("звук") { p.chapterSound == "гонг.wav" }; told(str(R.string.ps_chapter_added, "гонг"))
                 assertEquals("гонг", value(R.string.ps_chapter)); assertTrue(marked(R.string.ps_chapter)); assertTrue(main { play().isShown })
                 main { play().performClick() }; assertNotNull("звучит", a.sounding); waitFor("дозвучал", 10_000) { a.sounding == null }
                 main { play().performClick(); play().performClick() }; assertNull("второе нажатие обрывает", a.sounding)
-                main { a.addChapterSound(file("bad.mp3", "это не звук")) }; told(str(R.string.ps_chapter_bad)); assertEquals("гонг.wav", p.chapterSound)
-                main { a.addChapterSound(file("долгий.wav", tone(12))) }; told(str(R.string.ps_chapter_cut, "долгий")); assertEquals("долгий.wav", p.chapterSound)
-                pick(R.string.ps_chapter, 0); assertEquals("", p.chapterSound); assertFalse(main { play().isShown }); assertFalse(marked(R.string.ps_chapter))
-                pick(R.string.ps_chapter, 1); assertEquals("прошлый еще здесь", "гонг.wav", p.chapterSound); pick(R.string.ps_chapter, 2); assertEquals("долгий.wav", p.chapterSound)
+                main { a.addChapterSounds(listOf(file("bad.mp3", "это не звук"))) }; told(str(R.string.ps_chapter_bad)); assertEquals("гонг.wav", p.chapterSound)
+                main { a.addChapterSounds(listOf(file("долгий.wav", tone(12)))) }; told(str(R.string.ps_chapter_cut, "долгий")); assertEquals("долгий.wav", p.chapterSound)
+                fun choose(text: String) { main { row(R.string.ps_chapter).performClick() }; tapOn(withText(text), isDialog()) }
+                choose(str(R.string.ps_warn_none)); assertEquals("", p.chapterSound); assertFalse(main { play().isShown }); assertFalse(marked(R.string.ps_chapter))
+                choose("гонг"); assertEquals("прошлый еще здесь", "гонг.wav", p.chapterSound)
+                choose(str(R.string.ps_chapter_turns)); assertEquals("*", p.chapterSound); assertEquals(str(R.string.ps_chapter_turns), value(R.string.ps_chapter))
+                main { a.addChapterSounds(listOf(file("третий.wav", tone(1)), file("bad2.mp3", "нет"))) }; told(str(R.string.ps_chapter_some, 1, 2) + ". " + str(R.string.ps_chapter_bad)); assertEquals("очередь осталась", "*", p.chapterSound)
+                main { row(R.string.ps_chapter).performClick() }; tapOn(withContentDescription(str(R.string.ps_chapter_hear, "третий")), isDialog()); assertNotNull(a.sounding); waitFor("дозвучал", 10_000) { a.sounding == null }
+                tapOn(withContentDescription(str(R.string.ps_chapter_delete, "третий")), isDialog()); tapOn(withText(R.string.delete), isDialog()); waitFor("удален") { !File(dir, "третий.wav").exists() }; tapOn(withText("долгий"), isDialog())
+                assertEquals("долгий.wav", p.chapterSound)
                 main { row(R.string.ps_chapter).performLongClick() }; assertEquals("", p.chapterSound)
                 undo(); waitFor("вернулся") { p.chapterSound == "долгий.wav" && value(R.string.ps_chapter) == "долгий" }
                 File(dir, "долгий.wav").delete(); main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(TIMER)); selectTab(getTabAt(VOICE)) } }

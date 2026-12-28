@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Свой звук перед названием новой главы. У человека в файле что угодно, а в нашей копии моно 16 бит, не длиннее [MAX_SEC] с и
- * громкостью с голос: чтению книги кодеки и права на чужой файл не нужны. Все, кроме [file] и [name], не на главном потоке. */
+ * громкостью с голос: чтению книги кодеки и права на чужой файл не нужны. Все, кроме [file], [name] и списков, не на главном потоке. */
 object ChapterSound {
     const val MAX_SEC = 10
     private const val RATE = 48_000
@@ -36,18 +36,26 @@ object ChapterSound {
     /** Файл звука [name] ([ru.kost.ruvoice.player.PlayerPrefs.chapterSound]); null - не выбран или пропал. */
     fun file(dir: File, name: String): File? = File(dir, name).takeIf { name.endsWith(EXT) && '/' !in name && it.isFile }
     fun list(dir: File): List<String> = dir.list().orEmpty().filter { file(dir, it) != null }.sorted()
+    /** Файлы для [name] из настроек: один звук или, у [ALL], все по имени; пусто - звука нет. */
+    fun chosen(dir: File, name: String): List<File> = if (name == ALL) list(dir).map { File(dir, it) } else listOfNotNull(file(dir, name))
+    /** Чья очередь у [n]-й главы. */
+    fun <T> turn(all: List<T>, n: Int): T? = if (all.isEmpty()) null else all[n.mod(all.size)]
+    fun delete(dir: File, name: String) { file(dir, name)?.delete() }
+    /** Вместо имени файла: все звуки по очереди. */
+    const val ALL = "*"
+    const val MAX_FILES = 12
     /** Имя для человека. */
     fun name(file: String) = file.removeSuffix(EXT)
     private const val EXT = ".wav"
 
     class Sound(val pcm: ShortArray, val rate: Int, val cut: Boolean)
 
-    /** Взять звук из [uri] под именем [name]: файл в [dir] и обрезан ли звук. [keep] - нынешний, он остается для "Отменить", прочие
-     * удаляются. Не звук или не прочитался - [UserError], все как было. */
-    fun add(ctx: Context, dir: File, uri: Uri, name: String, keep: String): Pair<String, Boolean> {
+    /** Взять звук из [uri] под именем [name]: файл в [dir] и обрезан ли звук. Не звук, не прочитался или их уже [MAX_FILES] -
+     * [UserError], все как было. */
+    fun add(ctx: Context, dir: File, uri: Uri, name: String): Pair<String, Boolean> {
         val (x, rate) = decode(ctx, uri)
         val s = fit(x, rate)
-        return publish(dir, name, s, keep) to s.cut
+        return publish(dir, name, s) to s.cut
     }
 
     /** Звук [f] в частоте трека [rate], в [gain] раз громче, с тишиной после; null - прочитать нечего. */
@@ -96,17 +104,17 @@ object ChapterSound {
     }
 
     /** По одному: два звука с одним именем сразу взяли бы одно место. */
-    @Synchronized internal fun publish(dir: File, name: String, s: Sound, keep: String): String {
+    @Synchronized internal fun publish(dir: File, name: String, s: Sound): String {
         dir.mkdirs()
         val base = name.substringAfterLast('/').substringBeforeLast('.').trim('.', ' ').take(60).ifEmpty { "sound" }
         val bytes = Wav.build(s.pcm, s.rate)
         val to = generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) "$base$EXT" else "$base ($it)$EXT") }
             .first { !it.exists() || it.length() == bytes.size.toLong() && it.readBytes().contentEquals(bytes) }
         if (!to.exists()) {
+            if (list(dir).size >= MAX_FILES) throw UserError("звуков уже $MAX_FILES", R.string.ps_chapter_full)
             val tmp = File.createTempFile("sound", ".tmp", dir)
             try { tmp.writeBytes(bytes); if (!tmp.renameTo(to)) throw IOException("rename") } finally { tmp.delete() }
         }
-        dir.listFiles()?.forEach { if (it.name != to.name && it.name != keep) it.delete() }
         return to.name
     }
 

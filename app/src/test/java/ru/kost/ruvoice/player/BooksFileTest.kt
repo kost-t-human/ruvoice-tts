@@ -569,8 +569,9 @@ class BooksFileTest {
         val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = FakePrefs() }); assertEquals("", p.chapterSound)
         val dir = tmp.newFolder("sounds"); File(dir, "гонг.wav").writeText("x")
         fun taken(v: String) = BooksFile.parse(BooksFile.build(emptyList(), mapOf("chapterSound" to v, "skipLong" to 5), emptyMap<String, Any>())).sound(dir)
-        assertEquals("гонг.wav", taken("гонг.wav")["chapterSound"]); assertEquals("", taken("")["chapterSound"])
-        for (v in listOf("нет.wav", "../books.json", "/etc/hosts")) { assertFalse(v, "chapterSound" in taken(v)); assertEquals(5, taken(v)["skipLong"]) }
+        assertEquals("гонг.wav", taken("гонг.wav")["chapterSound"]); assertEquals("", taken("")["chapterSound"]); assertEquals("*", taken("*")["chapterSound"])
+        File(dir, "гонг.wav").delete()
+        for (v in listOf("*", "гонг.wav", "нет.wav", "../books.json", "/etc/hosts")) { assertFalse(v, "chapterSound" in taken(v)); assertEquals(5, taken(v)["skipLong"]) }
     }
 
     /** Картинка под страницей в файле только именем: нет ее на этом телефоне - остается здешняя. */

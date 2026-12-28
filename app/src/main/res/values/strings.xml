@@ -1795,7 +1795,13 @@
     <string name="ps_breaks_usual">Обычные</string>
     <string name="ps_breaks_long">Длинные, вдвое дольше</string>
     <string name="ps_chapter">Звук между главами</string>
-    <string name="ps_chapter_hint">Звучит перед новой главой, когда книга сама до неё дочитала. Не длиннее 10 секунд, в запись не идёт.</string>
+    <string name="ps_chapter_hint">Звучит перед новой главой, когда книга сама до неё дочитала. Можно взять до 12 звуков, и они пойдут по очереди. Каждый не длиннее 10 секунд, в запись не идёт.</string>
+    <string name="ps_chapter_turns">Все по очереди</string>
+    <string name="ps_chapter_hear">Прослушать: %s</string>
+    <string name="ps_chapter_delete">Удалить: %s</string>
+    <string name="ps_chapter_delete_ask">Удалить звук %s?</string>
+    <string name="ps_chapter_full">Звуков уже 12, больше не добавить. Удалите лишний</string>
+    <string name="ps_chapter_some">Добавлено звуков: %1$d из %2$d</string>
     <string name="ps_chapter_add">Выбрать файл</string>
     <string name="ps_chapter_play">Прослушать звук</string>
     <string name="ps_chapter_added">Выбран звук %s</string>

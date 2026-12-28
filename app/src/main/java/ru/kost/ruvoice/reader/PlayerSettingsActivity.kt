@@ -32,6 +32,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -45,6 +46,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -102,6 +104,7 @@ import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.Signs
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.uiLocale
 import ru.kost.ruvoice.wholeTitle
 import ru.kost.ruvoice.spoken
@@ -214,7 +217,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private val dayPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = false) }
     private val nightPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = true) }
     private val places = PlacesDialog(this, ::snack) { sync() }
-    private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addChapterSound(it) }
+    private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addChapterSounds(it) }
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
     private var themed = 0
@@ -652,10 +655,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
             signs(R.string.signs_chess, R.string.signs_chess_hint, SignsDialog.CHESS, { getString(R.string.signs_chess_auto) }, p::signChess) { p.signChess = it }
             section(R.string.ps_group_pauses)
             words(R.string.ps_breaks, R.string.ps_breaks_hint, listOf(R.string.ps_breaks_plain, R.string.ps_breaks_usual, R.string.ps_breaks_long), p::breakPauses) { p.breakPauses = it }
-            pick(R.string.ps_chapter, { chapterSound()?.let { ChapterSound.name(it.name) } ?: getString(R.string.ps_warn_none) }, keys("chapterSound"), note = { getString(R.string.ps_chapter_hint) }) { pickChapterSound() }
+            pick(R.string.ps_chapter, { chapterSounds().let { all -> if (all.isEmpty()) getString(R.string.ps_warn_none) else if (player.chapterSound == ChapterSound.ALL) getString(R.string.ps_chapter_turns) else ChapterSound.name(all[0].name) } }, keys("chapterSound"), note = { getString(R.string.ps_chapter_hint) }) { pickChapterSound() }
             into.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                setText(R.string.ps_chapter_play); setOnClickListener { hearChapterSound() }
-                syncs += { visibility = if (chapterSound() != null) View.VISIBLE else View.GONE }
+                setText(R.string.ps_chapter_play); setOnClickListener { chapterSounds().firstOrNull()?.let(::hearChapterSound) }
+                syncs += { visibility = if (chapterSounds().size == 1) View.VISIBLE else View.GONE }
             })
             amount(R.string.ps_lead, "leadIn", R.string.ps_num_ms, PlayerRules.LEAD_INS, { if (it < 0) getString(R.string.ps_lead_auto) else if (it == 0) getString(R.string.ps_warn_none) else getString(R.string.ps_ms, it) }, p::leadIn, note = { getString(R.string.ps_lead_hint) }) { p.leadIn = it }
             pick(R.string.ps_lead_try, { getString(R.string.ps_lead_try_what) }, null) {
@@ -1343,31 +1346,61 @@ class PlayerSettingsActivity : AppCompatActivity() {
     }
 
     private val sounds by lazy { ChapterSound.dir(this) }
-    private fun chapterSound() = ChapterSound.file(sounds, player.chapterSound)
+    private fun chapterSounds() = ChapterSound.chosen(sounds, player.chapterSound)
 
     private fun pickChapterSound() {
-        val all = ChapterSound.list(sounds)
         fun find() = try { soundPicker.launch(arrayOf("audio/*", "application/ogg")) } catch (e: ActivityNotFoundException) { snack(getString(R.string.books_no_picker)) }
-        if (all.isEmpty()) find() else choose(R.string.ps_chapter, listOf(getString(R.string.ps_warn_none)) + all.map(ChapterSound::name), all.indexOf(player.chapterSound) + 1,
-            { player.chapterSound = if (it == 0) "" else all[it - 1] }) { setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() } }
+        if (ChapterSound.list(sounds).isEmpty()) return find()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val d = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_chapter).setView(ScrollView(this).apply { addView(list) })
+            .setNegativeButton(R.string.cancel, null).setNeutralButton(R.string.ps_chapter_add) { _, _ -> find() }.setOnDismissListener { sounding?.stop() }.create()
+        fun fill() {
+            list.removeAllViews()
+            val all = ChapterSound.list(sounds)
+            for (f in listOf("", ChapterSound.ALL).take(if (all.size > 1) 2 else 1) + all) {
+                val v = layoutInflater.inflate(R.layout.item_sound, list, false).also(list::addView); val name = ChapterSound.name(f); val own = f in all
+                v.findViewById<RadioButton>(R.id.soundName).run {
+                    text = if (own) name else getString(if (f.isEmpty()) R.string.ps_warn_none else R.string.ps_chapter_turns)
+                    isChecked = f == player.chapterSound; setOnClickListener { d.dismiss(); change { player.chapterSound = f } }
+                }
+                v.findViewById<View>(R.id.soundPlay).run { isVisible = own; contentDescription = getString(R.string.ps_chapter_hear, name); tip(); setOnClickListener { hearChapterSound(File(sounds, f)) } }
+                v.findViewById<View>(R.id.soundDelete).run {
+                    isVisible = own; contentDescription = getString(R.string.ps_chapter_delete, name); tip()
+                    setOnClickListener {
+                        MaterialAlertDialogBuilder(this@PlayerSettingsActivity).setMessage(getString(R.string.ps_chapter_delete_ask, name)).setNegativeButton(R.string.cancel, null)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                sounding?.stop(); ChapterSound.delete(sounds, f)
+                                change { if (player.chapterSound == f || ChapterSound.list(sounds).isEmpty()) player.chapterSound = "" }
+                                PlayerService.prefsChanged(); if (ChapterSound.list(sounds).isEmpty()) d.dismiss() else fill()
+                            }.show()
+                    }
+                }
+            }
+        }
+        fill(); d.show(); dialog = d
     }
 
-    @VisibleForTesting internal fun addChapterSound(uri: Uri) {
+    /** Взяли один - он и звучит, взяли несколько - они по очереди; очередь, которая уже выбрана, остается. */
+    @VisibleForTesting internal fun addChapterSounds(uris: List<Uri>) {
         val app = applicationContext
         Thread {
-            val r = runCatching { ChapterSound.add(app, sounds, uri, BookFiles.name(app, uri), player.chapterSound) }
+            val all = uris.map { uri -> runCatching { ChapterSound.add(app, sounds, uri, BookFiles.name(app, uri)) } }
             main.post {
-                r.onSuccess { (file) -> player.chapterSound = file; PlayerService.prefsChanged() }   // и если экран за это время ушел
-                last?.run { r.onSuccess { (file, cut) -> change {}; snack(getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file))) }.onFailure { snack(errorText(it)) } }
+                val got = all.mapNotNull { it.getOrNull() }; val bad = all.firstNotNullOfOrNull { it.exceptionOrNull() }
+                if (got.isNotEmpty()) { player.chapterSound = if (got.size > 1 || player.chapterSound == ChapterSound.ALL) ChapterSound.ALL else got[0].first; PlayerService.prefsChanged() }   // и если экран за это время ушел
+                last?.run {
+                    if (got.isNotEmpty()) change {}
+                    snack(if (all.size > 1) listOfNotNull(getString(R.string.ps_chapter_some, got.size, all.size), bad?.let(::errorText)).joinToString(". ") else got.firstOrNull()?.let { (file, cut) ->
+                        getString(if (cut) R.string.ps_chapter_cut else R.string.ps_chapter_added, ChapterSound.name(file)) } ?: errorText(bad!!))
+                }
             }
         }.start()
     }
 
     /** Звучит по кнопке "Прослушать". */
     @VisibleForTesting internal var sounding: SoundTrial? = null
-    private fun hearChapterSound() {
+    private fun hearChapterSound(f: File) {
         sounding?.let { it.stop(); return }   // второе нажатие обрывает
-        val f = chapterSound() ?: return
         val m = MediaPlayer(); lateinit var t: SoundTrial
         t = SoundTrial(this, PlayerService::giveWay, PlayerService::goOn) { m.release(); sounding = null; t.close(); t.goOn() }
         if (!t.take()) { t.stop(); snack(getString(R.string.reader_trouble_focus)); return }
