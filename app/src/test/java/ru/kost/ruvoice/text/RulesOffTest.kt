@@ -221,9 +221,9 @@ class RulesOffTest {
         val ya = "+я, призн+аться."; val two = "с т+ех п+ор."
         for (b in listOf("aidar", "kseniya")) assertEquals(b, "– $ya", stress.onset(ya, b))
         for (b in listOf("baya", "xenia", "свой")) assertEquals(b, ya, stress.onset(ya, b))
-        // eugene двоит только «я» с запятой, без нее тире ничего не дает
-        for (t in listOf(ya, "+Я, к сожал+ению, опозд+ал.")) assertEquals("– $t", stress.onset(t, "eugene"))
-        for (t in listOf("+я пош+ёл дом+ой.", "+яблоко, гр+уша.")) assertEquals(t, stress.onset(t, "eugene"))
+        // eugene двоит только «я» перед знаком, без него тире ничего не дает
+        for (t in listOf(ya, "+Я, к сожал+ению, опозд+ал.", "+Я?", "+я!", "+я?!", "+Я…", "+я. +он.")) assertEquals("– $t", stress.onset(t, "eugene"))
+        for (t in listOf("+я пош+ёл дом+ой.", "+яблоко, гр+уша.", "+я", "+я- – говор+ит.")) assertEquals(t, stress.onset(t, "eugene"))
         for (b in listOf("kseniya", "eugene")) assertEquals(b, "– $two", stress.onset(two, b))
         for (b in listOf("aidar", "baya", "xenia")) assertEquals(b, two, stress.onset(two, b))
         for (b in listOf("aidar", "kseniya", "eugene")) assertEquals(b, "+эй!", stress.onset("– +эй!", b))
