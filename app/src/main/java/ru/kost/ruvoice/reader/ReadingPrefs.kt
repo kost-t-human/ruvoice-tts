@@ -364,6 +364,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var headerTold: Boolean get() = getB("headerTold"); set(v) = putB("headerTold", v)
     /** Движение вниз посередине прячет кнопки внизу, вверх возвращает. */
     var swipePanel: Boolean get() = getB("swipePanel"); set(v) = putB("swipePanel", v)
+    /** "Читать отсюда" начинает с самого слова, а не с начала его предложения. */
+    var readFromWord: Boolean get() = getB("readFromWord"); set(v) = putB("readFromWord", v)
     var swipeUp: Boolean get() = getB("swipeUp"); set(v) = putB("swipeUp", v)
     /** Боковая полоса - такая доля ширины страницы: 3 - треть, 4 - четверть. */
     var tapEdge: Int get() = getI("tapEdge", 3, 4); set(v) = putI("tapEdge", v)

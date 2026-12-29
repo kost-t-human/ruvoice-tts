@@ -200,8 +200,8 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     }
 
     // --- команды ---
-    /** Читать с начала предложения, в котором [fromOffset] ("читать отсюда"): всегда запускает звук. */
-    fun play(fromOffset: Int) = begin(fromOffset, false)
+    /** Читать с начала предложения, в котором [fromOffset] ("читать отсюда"), [exact] - прямо с этого слова: всегда запускает звук. */
+    fun play(fromOffset: Int, exact: Boolean = false) = begin(fromOffset, false, exact = exact)
 
     /** Звучит сноска, вставленная после своей метки: место метки, иначе null. Слова вставки начинаются на метке, а за нее
      * заходит только знак книги, приклеенный к последнему. */
@@ -220,20 +220,21 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     /** Сноску [note] ([inNote]) не дочитывать: дальше с того, что стоит за меткой. */
     fun playAfterNote(note: Int) = begin(note, false, afterNote = true)
 
-    /** Читать с начала предложения ([afterNote] - ровно отсюда): место есть на ленте - с нее, иначе (и при [anew]) новой сессией.
+    /** Читать с начала предложения ([afterNote] и [exact] - ровно отсюда): место есть на ленте - с нее, иначе (и при [anew]) новой сессией.
+     * [exact] - всегда новой: слово из середины готового звука начиналось бы с хвоста прежнего.
      * [paused]: стоит на паузе, синтез дозаполняет очередь по правилу экрана. [since]: от чего считать задержку первого звука. */
     private fun begin(fromOffset: Int, paused: Boolean, afterNote: Boolean = false, anew: Boolean = false,
-                      since: Long = SystemClock.elapsedRealtime()): Unit = synchronized(lock) {
+                      since: Long = SystemClock.elapsedRealtime(), exact: Boolean = false): Unit = synchronized(lock) {
         generation++
         autoResume = -1; stopHead = -1
         handler.removeCallbacks(unload)
         if (paras.isEmpty()) { session?.close(); session = null; listener.onEnd(); return }
-        val from = if (afterNote) fromOffset else sentenceStart(fromOffset.coerceIn(0, doc.length))
+        val from = if (afterNote || exact) fromOffset else sentenceStart(fromOffset.coerceIn(0, doc.length))
         heardOffset = from; heardEnd = -1
         stats.firstAudioMs = -1; stats.resumeAudioMs = -1
         moving = session != null && !anew
         if (paused) wake.release() else keepAwake(true)
-        if (!anew && session?.moveTo(from, paused, afterNote) == true) return
+        if (!anew && !exact && session?.moveTo(from, paused, afterNote) == true) return
         session?.close()
         if (!held) { models.hold(); held = true }
         stats.fill3sMs = -1; stats.fromTape = false
@@ -241,9 +242,9 @@ class SpeechLoop(ctx: Context, private val doc: BookDoc, private val prefs: Play
     }
 
     /** На паузе (и после автостопа) остаемся на паузе, во время чтения читаем дальше. */
-    private fun restart(offset: Int, anew: Boolean = false) = synchronized(lock) { begin(offset, session?.paused ?: (autoResume >= 0), anew = anew) }
+    private fun restart(offset: Int, anew: Boolean = false, exact: Boolean = false) = synchronized(lock) { begin(offset, session?.paused ?: (autoResume >= 0), anew = anew, exact = exact) }
 
-    fun seekTo(offset: Int) = restart(offset)
+    fun seekTo(offset: Int, exact: Boolean = false) = restart(offset, exact = exact)
     /** Голос, правки или сноски сменились: посчитанное не годится. */
     fun refresh() = restart(anchor(), anew = true)
     /** На паузе уходили в другое приложение: голос чужого движка "как в нем самом" там могли сменить, а движок об этом не говорит. Посчитанное

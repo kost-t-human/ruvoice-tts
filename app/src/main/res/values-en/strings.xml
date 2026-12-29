@@ -2023,6 +2023,8 @@
     <string name="ps_hold_text">Hold a word</string>
     <string name="ps_hold_menu">Select it</string>
     <string name="ps_hold_text_hint">Without selecting, copy a phrase or look up a word from the book menu, \"Current phrase\". With a screen reader the word menu opens instead.</string>
+    <string name="ps_from_word">Read from here: start at the word itself</string>
+    <string name="ps_from_word_hint">Start at the selected word or the one you held. When off, start at the beginning of the sentence</string>
     <string name="ps_hold_ms">How long to hold a word</string>
     <string name="ps_hold_phone">Same as the phone</string>
     <string name="ps_hold_ms_hint">The shorter, the sooner it works. If it is too short, an ordinary tap will trigger it too</string>
@@ -2157,6 +2159,7 @@
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
     <string name="ps_words_center">taps, zones, by accident, starts by itself, plays by itself, buttons, player</string>
     <string name="ps_words_hold_text">long press, word menu, select, selection, pronunciation, replace a phrase, copy, share, dictionary</string>
+    <string name="ps_words_from_word">selection, selected word, sentence start, middle of a sentence, word menu</string>
     <string name="ps_words_edges">gestures, swipe, by accident, back, brightness, hide, pops up</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
     <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>

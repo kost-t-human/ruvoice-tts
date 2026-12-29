@@ -214,6 +214,12 @@ object ReaderRules {
     /** Метка [note] стоит в предложении [here], хоть и в самом конце абзаца. */
     fun noteIn(note: Int, here: IntRange?) = here != null && note in here.first..here.last + 1
 
+    /** Начало слова или числа, внутри которого [at]; не внутри - сам [at]. */
+    fun wordStart(text: String, at: Int): Int {
+        Pronounce.WORD.findAll(text).firstOrNull { at in it.range }?.let { return it.range.first }
+        var i = at; while (i in 1 until text.length && text[i].isLetterOrDigit() && text[i - 1].isLetterOrDigit()) i--
+        return i
+    }
     fun para(doc: BookDoc, offset: Int): Para = doc.paraAt(offset).let { (c, p) -> doc.chapters[c].paras[p] }
 
     /** Текст куска книги внутри одного абзаца; у иллюстрации - ее описание. */

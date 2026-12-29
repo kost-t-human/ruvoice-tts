@@ -16,6 +16,13 @@ class ReaderRulesTest {
     private fun state(offset: Int, playing: Boolean, sentence: IntRange? = null, slept: IntRange? = null) =
         LiveState("u", offset, offset, sentence, 0, playing, 1f, slept = slept)
 
+    @Test fun wordStartInsideWordAndNumber() {
+        val t = "Ну, кто-то в 2026 году"
+        fun at(k: Int) = ReaderRules.wordStart(t, k)
+        assertEquals(4, at(4)); assertEquals(4, at(9)); assertEquals("пробел - не прошлое слово", 10, at(10))
+        assertEquals(13, at(16)); assertEquals(0, at(0)); assertEquals(t.length, at(t.length))
+    }
+
     @Test fun pageShowsVoice() {
         val p = page(100, 200)
         assertTrue(ReaderRules.onPage(p, state(100, true)))

@@ -67,6 +67,20 @@ class SelectionTest : BookScreen() {
         hold("Кот"); chosen(a, R.string.reader_read_from_here); waitFor("с начала выделенного", 90_000) { now.playing && now.offset >= of("Кот").first }; gone()
     }
 
+    /** С настройкой читает прямо с выделенного слова из середины предложения: с паузы и на ходу; без нее - с начала предложения. */
+    @Test fun readsFromSelectedWord() = reader {
+        val at = of("печи").first
+        fun heard(): Int { val n = main { states.size }; waitFor("звучит", 90_000) { main { states.drop(n).any { it.playing && it.wordEnd > it.offset } } }; return main { states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset } }
+        fun stop() { main { a.findViewById<android.view.View>(R.id.play).performClick() }; waitFor("пауза") { !now.playing } }
+        ReadingPrefs(ctx).readFromWord = true
+        hold("печи"); chosen(a, R.string.reader_read_from_here); assertEquals("с паузы", at, heard()); stop()
+        ReadingPrefs(ctx).readFromWord = false
+        hold("печи"); chosen(a, R.string.reader_read_from_here); assertEquals("с предложения", of("Старик").first, heard())
+        ReadingPrefs(ctx).readFromWord = true
+        val n = main { states.size }; hold("печи"); chosen(a, R.string.reader_read_from_here)
+        waitFor("на ходу", 90_000) { main { states.drop(n).any { it.playing && it.offset == at && it.wordEnd > at } } }
+    }
+
     @Test fun sharesSkipsAndLooksUp() = reader {
         val asked = CopyOnWriteArrayList<Intent>()
         val stop = object : Instrumentation.ActivityMonitor() { override fun onStartActivity(i: Intent): Instrumentation.ActivityResult { asked += i; return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null) } }

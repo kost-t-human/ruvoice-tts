@@ -681,11 +681,17 @@ class ReaderActivity : AppCompatActivity() {
     /** Последний прыжок - чтение с выбранного места, а не взгляд в сторону: "Назад" его не отменяет. */
     private var reads = false
     /** Перейти к месту [offset]; звук только с [play]. */
-    private fun jump(offset: Int, play: Boolean = false) {
+    private fun jump(offset: Int, play: Boolean = false, seek: String = PlayerService.SEEK) {
         follow(land = !play); reads = play; if (play) kept.jumpedAt = 0
         if (!play) command(PlayerService.SEEK, offset)
         // читать - когда место уже сменилось: на перемотку плеер отвечает прежней причиной тишины, и она сошла бы за новый отказ
-        else sameBook { it.send(PlayerService.SEEK, offset).addListener({ if (!isDestroyed) sameBook { read() } }, ContextCompat.getMainExecutor(this)) }
+        else sameBook { it.send(seek, offset).addListener({ if (!isDestroyed) sameBook { read() } }, ContextCompat.getMainExecutor(this)) }
+    }
+
+    /** "Читать отсюда" со слова: с начала предложения или, если так настроено, прямо с него. */
+    private fun readHere(offset: Int) {
+        val p = kept.doc?.takeIf { prefs.readFromWord }?.let { ReaderRules.para(it, offset) }
+        if (p == null) jump(offset, play = true) else jump(p.start + ReaderRules.wordStart(p.text, offset - p.start), play = true, seek = PlayerService.SEEK_WORD)
     }
 
     private fun chapter(step: Int) { follow(); reads = false; command(PlayerService.CHAPTER, step) }
@@ -2113,7 +2119,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun pressed(offset: Int, x: Float, y: Float) {
         when (prefs.holdText) {
             HoldText.MENU -> {}
-            HoldText.READ -> { jump(offset, play = true); return }
+            HoldText.READ -> { readHere(offset); return }
             HoldText.PLAY -> { play.performClick(); return }
             HoldText.FIX -> wordAt(offset)?.let { pronounce(it); return }
         }
@@ -2130,7 +2136,7 @@ class ReaderActivity : AppCompatActivity() {
             .setShowAsAction(if (main) MenuItem.SHOW_AS_ACTION_IF_ROOM else MenuItem.SHOW_AS_ACTION_NEVER)
         val word = if (PageSelection.single(doc, r)) wordAt(r.first) else null
         fun text() = PageSelection.text(doc, r)
-        item(R.string.reader_read_from_here, main = true) { jump(r.first, play = true) }   // снимет его сам, см. [follow]
+        item(R.string.reader_read_from_here, main = true) { readHere(r.first) }   // снимет его сам, см. [follow]
         item(android.R.string.copy, main = true) { copy(text()) }
         item(R.string.rec_share, main = true) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text()), null)) }
         word?.let { w -> item(R.string.reader_stress, main = true) { pronounce(w) } } ?: PageSelection.phrase(doc, r)?.let { w -> item(R.string.reader_replace, main = true) { fixPhrase(w, replace = true) } }
@@ -2154,7 +2160,7 @@ class ReaderActivity : AppCompatActivity() {
         host.addView(at, 1, 1)
         PopupMenu(this, at).run {
             popup = this
-            menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { jump(offset, play = true); true }
+            menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { readHere(offset); true }
             kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }?.let { p ->
                 val word = wordAt(offset)
                 fun lookup() { word?.let { w -> menu.add(lookupName()).setOnMenuItemClickListener { lookup(w.word); true } } }

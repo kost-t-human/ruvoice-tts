@@ -1992,6 +1992,8 @@
     <string name="ps_hold_text">长按词语</string>
     <string name="ps_hold_menu">选中</string>
     <string name="ps_hold_text_hint">不选中时，可在图书菜单的“当前语句”中复制句子或查词。使用屏幕阅读器时会改为打开词语菜单。</string>
+    <string name="ps_from_word">从此处朗读：直接从该词开始</string>
+    <string name="ps_from_word_hint">从选中的词或长按的词开始。关闭时从句子开头开始</string>
     <string name="ps_hold_ms">长按词语的时长</string>
     <string name="ps_hold_phone">与手机一致</string>
     <string name="ps_hold_ms_hint">时间越短，触发越快。设得太短时，普通点按也会触发</string>
@@ -2124,6 +2126,7 @@
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
     <string name="ps_words_center">点按, 区域, 误触, 自动播放, 自动朗读, 按钮, 播放器</string>
     <string name="ps_words_hold_text">长按, 菜单, 选中, 选择, 读音, 短语替换, 复制, 分享, 词典</string>
+    <string name="ps_words_from_word">选中, 选中的词, 句子开头, 句子中间, 词语菜单</string>
     <string name="ps_words_edges">手势, 滑动, 误触, 返回, 亮度, 隐藏, 弹出</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>

@@ -803,6 +803,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_tap_top, bands, r::tapTop) { r.tapTop = it }
             choice(R.string.ps_tap_band, listOf(R.string.ps_tap_edge_third, R.string.ps_tap_edge_quarter, R.string.ps_tap_band_fifth).map { getString(it) }, { r.tapBand - 3 }, other(R.string.ps_tap_bottom) { r.tapBottom != TapBand.SAME || r.tapTop != TapBand.SAME }, keys("tapBand")) { r.tapBand = it + 3 }
             choice(R.string.ps_hold_text, listOf(R.string.ps_hold_menu, R.string.reader_read_from_here, R.string.pron_menu, R.string.ps_tap_center_play), r::holdText, R.string.ps_hold_text_hint) { r.holdText = it }
+            toggle(R.string.ps_from_word, R.string.ps_from_word_hint, r::readFromWord) { r.readFromWord = it }
             amount(R.string.ps_hold_ms, "holdMs", R.string.ps_num_ms, listOf(0, 200, 300, 400), { if (it > 0) getString(R.string.ps_ms, it) else getString(R.string.ps_hold_phone) }, r::holdMs, note = { getString(R.string.ps_hold_ms_hint) }) { r.holdMs = it }
             toggle(R.string.ps_double, R.string.ps_double_hint, r::doubleTap, other(R.string.ps_tap_center) { r.tapCenter != TapCenter.WORD && r.tapCenter != TapCenter.TWICE }) { r.doubleTap = it }
             choice(R.string.ps_edge_light, listOf(R.string.ps_edge_both, R.string.ps_edge_left, R.string.ps_edge_right, R.string.ps_warn_none), r::edgeLight, R.string.ps_edge_light_hint) { r.edgeLight = it }

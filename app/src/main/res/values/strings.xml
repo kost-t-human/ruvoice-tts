@@ -2099,6 +2099,8 @@
     <string name="ps_hold_text">Удерживать слово</string>
     <string name="ps_hold_menu">Выделить</string>
     <string name="ps_hold_text_hint">Без выделения скопировать фразу или найти слово можно в меню книги, пункт \"Текущая фраза\". С экранным чтецом вместо выделения открывается меню слова.</string>
+    <string name="ps_from_word">Читать отсюда: прямо со слова</string>
+    <string name="ps_from_word_hint">Начинать с выделенного слова или с того, которое удерживали. Выключено - с начала предложения</string>
     <string name="ps_hold_ms">Сколько удерживать слово</string>
     <string name="ps_hold_phone">Как в телефоне</string>
     <string name="ps_hold_ms_hint">Чем меньше, тем быстрее оно сработает. Если поставить слишком мало, сработает и от обычного касания</string>
@@ -2237,6 +2239,7 @@
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_center">касания, зоны, случайно, запускается само, само играет, включается сама, кнопки, плеер</string>
     <string name="ps_words_hold_text">долгое нажатие, меню слова, выделить, выделение, произношение, замена фразы, скопировать, поделиться, словарь</string>
+    <string name="ps_words_from_word">выделение, выделенное слово, начало предложения, середина предложения, меню слова</string>
     <string name="ps_words_edges">жесты, свайп, случайно, назад, яркость, край, скрыть, выскакивает, выезжает</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>

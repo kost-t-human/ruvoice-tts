@@ -182,6 +182,8 @@ class PlayerService : MediaLibraryService() {
     private var para = -1
     /** Место выбрал человек (переход на паузе): продолжать с него, без отмотки. */
     private var chosen = false
+    /** Слово, с которого просили читать ровно ([SEEK_WORD]), -1 нет. */
+    private var exactAt = -1
     private var pausedAt = 0L
     /** Когда место сменили чтением или переходом ([BookEntry.readAt]). */
     private var readAt = 0L
@@ -581,7 +583,7 @@ class PlayerService : MediaLibraryService() {
         val tempo = own(prefs.tempo)
         write { it.copy(tempo = tempo, view = -1).run { if (from == 0) copy(finishedAt = 0, readAt = PlayerRules.again(it, now)) else this } }   // с начала - книгу читают заново
         l.volume = volume()
-        if (jump || !l.resume()) l.play(position)
+        if (jump || !l.resume()) l.play(position, exact = position == exactAt)
         hold(false)
         if (set != 0) { setTimer(set); passEnd = last; timed() }
         fade.run(); updateMotion()
@@ -672,13 +674,14 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Переход по книге: чтение продолжается с нового места, на паузе и при остановленной книге звука нет. */
-    private fun moveByUser(offset: Int, afterNote: Boolean = false) {
+    private fun moveByUser(offset: Int, afterNote: Boolean = false, word: Boolean = false) {
         val l = loop ?: return
         reopening = null
         val doc = book!!.doc
         // смена сцены и то, что просили не читать, молчат: место - предложение после нее
-        val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE || l.muted(at)) l.skipFrom(at, 1) else at }
-        if (playing) { beat(); sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to) } else if (l.active) l.seekTo(to)
+        val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE || l.muted(at)) l.skipFrom(at, 1) else if (word && doc.chapters[c].paras[p].kind != ParaKind.IMAGE) offset.coerceIn(at, doc.length - 1) else at }
+        exactAt = if (word && to == offset && to != l.sentenceStart(to)) to else -1; val exact = exactAt >= 0
+        if (playing) { beat(); sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to, exact) } else if (l.active) l.seekTo(to, exact)
         ended = false; stoppedByTimer = false; passEnd = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         speed.jump()
@@ -1097,7 +1100,7 @@ class PlayerService : MediaLibraryService() {
         if (long) leaping(to)
         userMove(to)
     }
-    private fun userMove(offset: Int, afterNote: Boolean = false) { if (book != null) { endShake(); keepReading(); moveByUser(offset, afterNote); if (atImage) play(); awakeMark(); changed() } }
+    private fun userMove(offset: Int, afterNote: Boolean = false, word: Boolean = false) { if (book != null) { endShake(); keepReading(); moveByUser(offset, afterNote, word); if (atImage) play(); awakeMark(); changed() } }
     private fun userPara(back: Boolean) {
         val b = book ?: return
         val l = loop!!; val from = if (ended) b.doc.length else l.sentenceStart(here())
@@ -1106,7 +1109,7 @@ class PlayerService : MediaLibraryService() {
         while (back && l.muted(to) && l.skipFrom(to, 1) >= from) to = PlayerRules.para(b.doc, to, true) ?: return
         userMove(to)
     }
-    private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
+    private fun userSeek(offset: Int, word: Boolean = false) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset, word = word) } }
     /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. Место, с которого ушли, - в недавних. */
     private fun userBack() { back?.let { b -> back = null; ahead = BackPoint(here(), playing); swap(b.offset) } }
     /** Обратно вперед, после возврата; отсюда снова можно назад. */
@@ -1278,6 +1281,7 @@ class PlayerService : MediaLibraryService() {
                 TIMER_MORE -> userTimerMore(if (v > 0) v else prefs.timerMoreMin)   // часы шлют команду без аргумента
                 CHAPTER -> userChapter(v)
                 SEEK -> userSeek(v)
+                SEEK_WORD -> userSeek(v, word = true)
                 REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
                 BACK -> userBack()
                 AHEAD -> userAhead()
@@ -1651,6 +1655,7 @@ class PlayerService : MediaLibraryService() {
         /** Команды сессии сверх обычных media3; значение - Int [ARG]. */
         const val CHAPTER = "ru.kost.ruvoice.CHAPTER"   // +1/-1
         const val SEEK = "ru.kost.ruvoice.SEEK"         // место в книге
+        const val SEEK_WORD = "ru.kost.ruvoice.SEEK_WORD"   // то же, но читать прямо с этого слова, а не с начала предложения
         const val REFRESH = "ru.kost.ruvoice.REFRESH"   // правки, голос или частота сменились
         const val TIMER = "ru.kost.ruvoice.TIMER"       // минуты, 0 выключить, -1 до конца главы, -2 следующей, TO_MARK до закладки
         const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру; если он по главам - еще главу
@@ -1665,7 +1670,7 @@ class PlayerService : MediaLibraryService() {
         const val ARG = "value"
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, AHEAD, REPEAT, WHERE, DO + HeadsetAct.PARA_FORWARD, DO + HeadsetAct.PARA_BACK)
+        private val COMMANDS = listOf(CHAPTER, SEEK, SEEK_WORD, REFRESH, TIMER, BACK, AHEAD, REPEAT, WHERE, DO + HeadsetAct.PARA_FORWARD, DO + HeadsetAct.PARA_BACK)
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON) + HeadsetAct.SHADE.map { DO + it.name }
         /** Скрытые AudioManager.VOLUME_CHANGED_ACTION и его поля: другого следа у клавиши громкости при погашенном экране нет. */

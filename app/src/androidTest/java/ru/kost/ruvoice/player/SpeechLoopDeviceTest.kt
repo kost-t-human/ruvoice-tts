@@ -459,6 +459,21 @@ class SpeechLoopDeviceTest {
 
     @Test fun seekOnPauseStaysPaused() = staysPaused { it.seekTo(three.chapters[0].paras[2].start) }
 
+    /** Ровно со слова: и на ходу, и с паузы, дальше без пропусков; пауза и снова чтение к началу предложения не уводят. */
+    @Test fun playsFromExactWord() {
+        val at = three.chapters[0].paras[1].let { it.start + it.text.indexOf("прошел") }; val rest = reference().filter { it >= at }
+        val r = Rec(); var l = loop(three, r); l.play(at, exact = true); r.await(); assertEquals("сразу", rest, r.starts())
+
+        val r2 = Rec(); l = loop(three, r2); val third = CountDownLatch(1)
+        r2.onWordHook = { if (r2.starts().size >= 3) third.countDown() }
+        l.play(0); assertTrue(third.await(60, TimeUnit.SECONDS)); r2.onWordHook = null
+        l.pause(); l.seekTo(at, exact = true); val n = r2.starts().size
+        val first = CountDownLatch(1); r2.onWordHook = { first.countDown() }
+        l.resume(); assertTrue(first.await(60, TimeUnit.SECONDS)); r2.onWordHook = null
+        assertEquals("с паузы", at, r2.starts()[n])
+        l.pause(); val k = r2.starts().size; l.resume(); r2.await(); assertEquals("после паузы", rest, r2.starts().drop(k))
+    }
+
     private fun staysPaused(cmd: (SpeechLoop) -> Unit) {
         val r = Rec(); val l = loop(three, r)
         val third = CountDownLatch(1)
