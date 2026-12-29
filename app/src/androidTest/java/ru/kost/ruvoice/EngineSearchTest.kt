@@ -44,11 +44,15 @@ class EngineSearchTest {
     }
 
     private fun resumed() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
-    private fun waitFor(what: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!main(f)) { if (System.currentTimeMillis() - t > 8000) throw AssertionError("не дождались: $what"); Thread.sleep(50) } }
+    private fun waitFor(what: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!main(f)) { if (System.currentTimeMillis() - t > 8000) throw AssertionError("не дождались: $what; ${main { (resumed() as? SettingsActivity)?.let { "окно поиска ${it.finding?.isShowing}, вкладка ${it.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.pager).currentItem}" } ?: "${resumed()}" }}"); Thread.sleep(50) } }
     private fun find(id: Int) {
         onView(withId(R.id.settings_search)).perform(click())
         onView(withId(R.id.query)).inRoot(isDialog()).perform(replaceText(str(id))); Thread.sleep(600)
-        onView(withText(startsWith(str(id) + "\n"))).inRoot(isDialog()).perform(click())
+        // клавиатура сдвигает окно, и нажатие на ходу уходит мимо
+        val row = onView(withText(startsWith(str(id) + "\n"))).inRoot(isDialog()); var was = -1
+        fun top(): Int { var y = 0; row.check { v, e -> if (e != null) throw e; y = IntArray(2).also(v::getLocationOnScreen)[1] }; return y }
+        while (true) { val now = top(); if (now == was) break; was = now; Thread.sleep(300) }
+        row.perform(click())
     }
 
     /** Найденное открывается на своей вкладке, на экране правил и из меню. */

@@ -58,6 +58,7 @@ class LargeLayoutTest {
             val room = e.width - e.totalPaddingLeft - e.totalPaddingRight
             if (v.isHintEnabled) { val hint = v.hint?.toString().orEmpty(); val need = e.paint.measureText(hint) * if (e.text.isEmpty()) 1f else 0.75f
             if (need > room) bad("подпись «$hint»: ${need.toInt()} из $room") }
+            else { val node = e.createAccessibilityNodeInfo(); if (e.hint.isNullOrEmpty() || v.hint?.toString() !in listOf("${node.hintText}", "${node.text}")) bad("чтецу поле не названо: «${v.hint}», «${node.hintText}», «${node.text}»") }   // у пустого списка подпись стоит текстом
         }
         if (v is TextView && v !is EditText && v.text.isNotEmpty()) v.layout?.let { l ->
             if ((0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } || l.getLineEnd(l.lineCount - 1) < v.text.length) bad("$id «${v.text}»: многоточие")

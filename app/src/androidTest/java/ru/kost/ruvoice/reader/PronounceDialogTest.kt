@@ -94,11 +94,11 @@ class PronounceDialogTest : BookScreen() {
     private fun heard(): String { waitFor("прозвучало", 90_000) { sent.isNotEmpty() && main { a.pronouncing!!.preview } == null }; return sent.joinToString(" ") }
     private fun listenFrom() { sent.clear(); SynthJob.toModel = { sent += it.lowercase() } }
     /** Долгое нажатие на слово и пункт меню о нем. */
-    private fun fix(word: String, para: Int) {
+    private fun fix(word: String, para: Int, opened: String = word) {
         val p = paras[para]
         main { pv.onLongPress!!(p.start + p.text.indexOf(word) + 1, pv.width / 2f, pv.height / 2f) }
         chosen(a, R.string.reader_stress)
-        title(word)
+        title(opened)
     }
     private fun vowel(pos: Int) = onView(withTagValue(`is`(pos as Any))).inRoot(isDialog())
     private fun tapVowel(pos: Int) = tapOn(withTagValue(`is`(pos as Any)), isDialog())
@@ -358,7 +358,7 @@ class PronounceDialogTest : BookScreen() {
     }
 
     /** Звездочка вместо слова: правка на всю книгу подходит к любому слову, открывается с нею же и снимается целиком. */
-    @Test fun starForAnyWord() = reader("Старый ржавый замок виден издали.", "Старый медный замок виден издали.", "Кто-то вышел.") {
+    @Test fun starForAnyWord() = reader("Старый ржавый замок виден издали.", "Старый медный замок виден издали.", "Кто-то нарядил ёлка, вот так.") {
         val at = paras[0].text.indexOf("замок"); fun para() = main { a.pronouncing!!.dialog.findViewById<View>(R.id.scopePara)!!.isEnabled }
         fix("замок", 0); addWord("ржавый"); addWord("Старый"); tapVowel(at, 1); assertTrue(para())
         starWord("ржавый"); assertEquals("Старый * замок", words()); assertFalse("только здесь - незачем", para()); assertEquals(1, checked(at))
@@ -370,15 +370,15 @@ class PronounceDialogTest : BookScreen() {
         waitFor("правка") { store.all().single().edits.singleOrNull()?.let { it.word == "старый * замок" && it.replacement == "Старый * дворец" } == true }
         waitFor("окно закрыто") { main { a.hasWindowFocus() } }
         val m = model().replace("+", ""); assertTrue(m, "ржавый дворец" in m && "медный дворец" in m)
-        fix("медный", 1); tryFor { assertEquals("Старый * замок", words()); assertEquals("Старый * дворец", field()) }
-        tapOn(withId(R.id.remove), isDialog()); waitFor("снята") { store.all().single().edits.isEmpty() }
+        fix("медный", 1, "Старый * замок"); tryFor { assertEquals("Старый * дворец", field()) }
+        onView(withId(R.id.remove)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo()); tapOn(withId(R.id.remove), isDialog()); waitFor("снята") { store.all().single().edits.isEmpty() }
     }
 
     /** Звездочка во всех книгах: строка замен с маской, крайнее слово тоже можно. */
-    @Test fun starEverywhere() = reader("Старый замок виден издали.", "Старый забор виден издали.", "Кто-то вышел.") {
+    @Test fun starEverywhere() = reader("Старый замок виден издали.", "Старый забор скрывает замок.", "Кто-то нарядил ёлка, вот так.") {
         fix("замок", 0); addWord("Старый"); starWord("замок")   // второй звездочки уже не поставить
         tapOn(withContentDescription("Старый"), isDialog()); onView(withText(str(R.string.pron_star) + " (*)")).inRoot(isPlatformPopup()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
-        androidx.test.espresso.Espresso.pressBack()
+        onView(isRoot()).inRoot(isPlatformPopup()).perform(androidx.test.espresso.action.ViewActions.pressBack())
         tapOn(withId(R.id.modeReplace), isDialog()); type("Древний *"); tapOn(withId(R.id.scopeAll), isDialog()); Thread.sleep(500); warned(null); save()
         waitFor("записано") { replace.readText().isNotEmpty() }; assertEquals("старый * = Древний *\n", replace.readText())
         val m = model().replace("+", ""); assertTrue(m, "древний замок" in m && "древний забор" in m)

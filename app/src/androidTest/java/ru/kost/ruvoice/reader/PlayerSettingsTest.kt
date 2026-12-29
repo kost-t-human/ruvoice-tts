@@ -806,7 +806,7 @@ class PlayerSettingsTest : BookScreen() {
         slide(R.string.ps_lines, 1.5f); assertEquals(1.5f, r.lineSpacing, 1e-4f)
         slide(R.string.ps_sides, 30f); assertEquals(30, r.marginDp)
         slide(R.string.ps_top, 2f); assertEquals(2, r.marginTopDp); slide(R.string.ps_bottom, 4f); assertEquals(4, r.marginBottomDp)
-        assertEquals(str(R.string.ps_head_gap_none), value(R.string.ps_head_gap)); slide(R.string.ps_head_gap, 1.5f); assertEquals(1.5f, r.headGapEm, 1e-4f)
+        assertEquals(str(R.string.ps_head_gap_none), main { row(R.string.ps_head_gap).findViewById<TextView>(R.id.value).text.toString() }); slide(R.string.ps_head_gap, 1.5f); assertEquals(1.5f, r.headGapEm, 1e-4f)
         slide(R.string.ps_para, 0.7f); assertEquals(0.7f, r.paraSpacingEm, 1e-4f); slide(R.string.ps_red, 0f); assertEquals(0f, r.redLineEm)
         r.fontSizeSp = 16f; r.typeface = "serif"; r.marginDp = 8; r.bold = false; flip(R.string.ps_widows); flip(R.string.ps_widows)   // строка узнает о смене по любой правке
         assertFalse(main { row(R.string.ps_justify).findViewById<View>(R.id.hint).isShown })
