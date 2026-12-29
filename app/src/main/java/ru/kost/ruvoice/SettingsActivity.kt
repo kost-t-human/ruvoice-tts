@@ -472,7 +472,7 @@ class SettingsActivity : AppCompatActivity() {
                         }
                         val trace = ArrayList<String>().also { if (rules.on("verbose_log")) stress.trace = it }
                         val accented = synchronized(models) { models.ensureStress(speaker?.pack); speaker?.pack.withMorph { Pipeline.accent(seg.text, d, stress, allowed, rules) } }
-                        appendLine(getString(R.string.analyze_model, stress.forModel(stress.onset(stress.stretchShort(if (speaker?.types == true) stress.dashGlue(accented) else accented), speaker?.base.orEmpty())).split(' ').joinToString(" ") { DictLines.accentDisplay(it) }))
+                        appendLine(getString(R.string.analyze_model, stress.forModel(speaker?.base.orEmpty().let { b -> stress.ending(stress.onset(stress.stretchShort(if (speaker?.types == true) stress.dashGlue(accented) else accented), b), b) }).split(' ').joinToString(" ") { DictLines.accentDisplay(it) }))
                         // правило verbose_log — по проходам: какой поставил ударение, и вероятности акцентора по гласным слова
                         trace.forEach { appendLine(it) }
                         if (seg.breakMs > 0) appendLine(getString(R.string.analyze_pause, seg.breakMs))

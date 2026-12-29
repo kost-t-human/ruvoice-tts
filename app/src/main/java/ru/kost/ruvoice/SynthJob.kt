@@ -473,7 +473,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                         }
                         if (auditNames) audit.names(seg.text, accented, known)
                         val segVoice = voiceOf(seg)
-                        val spoken = stress.onset(stress.stretchShort(accented), segVoice.base)
+                        val spoken = stress.ending(stress.onset(stress.stretchShort(accented), segVoice.base), segVoice.base)
                         val forModel = stress.forModel(spoken)
                         if (req.player && !screenReader) toModel?.invoke(forModel)   // чтец и другие программы в это время говорят свое
                         if (!screenReader && !req.player && rules.on("verbose_log")) note("в модель: «${visible(forModel)}»")

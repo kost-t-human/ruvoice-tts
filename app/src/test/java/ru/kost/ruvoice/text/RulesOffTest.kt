@@ -215,6 +215,20 @@ class RulesOffTest {
         assertEquals("– с т+ех п+ор.", stress.clusterOnset("– с т+ех п+ор."))
     }
 
+    /** Конец куска по голосу: «позвала бы её!» и «потянулись к…» у eugene пропадали (жалоба 29.12.2026). */
+    @Test fun endByVoice() {
+        val stress = Stress(d, firstVowel, rules = off("homo", "gram"))
+        assertEquals("позвал+а бы её!", stress.ending("позвал+а бы е+ё!", "eugene"))
+        assertEquals("ты в+идел её?»", stress.ending("ты в+идел е+ё?»", "eugene"))
+        for (t in listOf("+это мо+ё.", "у не+ё.", "е+ё сестр+а.", "вот е+ё, д+ом.", "Е+ё!", "– е+ё?")) assertEquals(t, stress.ending(t, "eugene"))
+        for (b in listOf("kseniya", "aidar", "baya", "xenia")) assertEquals("позвал+а бы е+ё!", stress.ending("позвал+а бы е+ё!", b))
+        for (b in listOf("eugene", "kseniya")) {
+            assertEquals("потян+улись кк…", stress.ending("потян+улись к…", b)); assertEquals("пойд+ёт вв.", stress.ending("пойд+ёт в.", b))
+            for (t in listOf("к", "пойд+ёт к д+ому.", "т+ак.", "к…")) assertEquals(t, stress.ending(t, b))
+        }
+        for (b in listOf("aidar", "baya", "xenia")) assertEquals("потян+улись к…", stress.ending("потян+улись к…", b))
+    }
+
     /** Кому из голосов что ставится в начале куска. kseniya двоит «я», как aidar («Я, признаться», 28.12.2026). */
     @Test fun onsetByVoice() {
         val stress = Stress(d, firstVowel, rules = off("homo", "gram"))
