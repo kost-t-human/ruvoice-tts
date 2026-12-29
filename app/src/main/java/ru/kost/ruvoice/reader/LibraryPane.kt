@@ -284,8 +284,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val row: View = v.findViewById(R.id.book)
             val cover: TextView = v.findViewById(R.id.cover)
-            val pic = covers.Slot(cover)
-            val title: TextView = v.findViewById<TextView>(R.id.title).apply { maxLines = 4 }   // имена файлов длинные, а отличаются концом
+            val title: TextView = v.findViewById(R.id.title)
+            val pic = covers.Slot(cover, title, 4)   // имена файлов длинные, а отличаются концом
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
             val more: View = v.findViewById(R.id.more)

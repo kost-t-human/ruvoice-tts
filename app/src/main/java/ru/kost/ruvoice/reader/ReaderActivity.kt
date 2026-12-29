@@ -1370,7 +1370,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun about() {
         val doc = kept.doc ?: return; val u = kept.uri ?: return; val refocus = returning()
-        disk({ if (OwnText.mine(u)) null else AboutDialog.read(this, Uri.parse(u)) }) { h -> if (kept.doc === doc) AboutDialog.show(this, h, doc.title, doc.author).own().setOnDismissListener { refocus() } }
+        disk({ AboutDialog.read(this, u) }) { h -> if (kept.doc === doc) AboutDialog.show(this, h, doc.title, doc.author, { t -> disk({ AboutDialog.keep(applicationContext, u, doc.title, doc.author, t) }) { about() } }).own().setOnDismissListener { refocus() } }
     }
     /** К книге, которую открывали перед этой; оттуда - обратно сюда. */
     private fun previous() = disk({ PlayerService.store(this).last(now.uri) }) { e ->

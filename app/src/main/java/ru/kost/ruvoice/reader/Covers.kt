@@ -16,6 +16,8 @@ import android.system.ErrnoException
 import android.system.Os
 import android.util.LruCache
 import android.view.View
+import android.widget.TextView
+import android.util.TypedValue
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import ru.kost.ruvoice.book.BookBytes
 import ru.kost.ruvoice.book.BookCover
@@ -47,17 +49,19 @@ class Covers(private val a: Activity) {
     private var on = false
     private var dim = false
     private var turn = 0
+    private var size = 100; private var whole = false
 
     /** Экран показали: настройки могли сменить, а файлы заменить. */
     fun start() {
-        turn++; on = PlayerPrefs(a).covers
+        val p = PlayerPrefs(a); turn++; on = p.covers; whole = p.fullTitles
+        if (size != p.coverSize) { size = p.coverSize; seen.evictAll() }
         dim = ReadingPrefs(a).dimImagesAtNight && a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         slots.forEach { it.show() }
     }
     fun stop() { on = false; slots.forEach { it.stop() } }
 
-    /** Место обложки [v] в строке; его размер задан в разметке. */
-    inner class Slot(private val v: View) : View.OnAttachStateChangeListener {
+    /** Место обложки [v] в строке и название [title]: сколько в нем строк, когда целиком не просили - [lines]. */
+    inner class Slot(private val v: TextView, private val title: TextView, private val lines: Int) : View.OnAttachStateChangeListener {
         private var book: Book? = null
         private var job: Future<*>? = null
         private var drawn: Pair<Bitmap, Boolean>? = null
@@ -71,7 +75,14 @@ class Covers(private val a: Activity) {
         override fun onViewDetachedFromWindow(v: View) { slots -= this; stop() }
         fun stop() { job?.cancel(true); job = null }
 
+        private fun fit() {
+            val dm = a.resources.displayMetrics.density; val w = (46 * size / 100 * dm).toInt()
+            if (v.layoutParams.width != w) { stop(); v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22 * size / 100 * dm); v.layoutParams = v.layoutParams.apply { width = w; height = (64 * size / 100 * dm).toInt() }; drawn = null; v.overlay.clear() }
+            title.maxLines = if (whole) Int.MAX_VALUE else lines
+        }
+
         fun show() {
+            fit()
             val b = book.takeIf { on }; val got = b?.let { seen[it.id] }
             draw(got?.pic)
             if (b == null || job != null || this !in slots) return
@@ -140,6 +151,7 @@ class Covers(private val a: Activity) {
     }
 
     companion object {
+        val SIZES = listOf(100, 150, 200)
         private val io = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "covers") }
 
         fun of(b: LibBook) = Book(b.file, "${b.size} ${b.time}") { Library.uri(b) }

@@ -207,6 +207,8 @@ object BookFiles {
         catch (e: IllegalArgumentException) { throw if (LibRules.tree(uri.toString()) == null) e else FileNotFoundException() }
     /** Имя файла, как его показывает телефон. */
     fun name(ctx: Context, uri: Uri): String = column(ctx, uri, OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment ?: ""
+    /** Сколько байт в файле, 0 - телефон не сказал. */
+    fun size(ctx: Context, uri: Uri): Long = if (uri.scheme == "file") File(uri.path!!).length() else column(ctx, uri, OpenableColumns.SIZE)?.toLongOrNull() ?: 0
     private fun column(ctx: Context, uri: Uri, name: String): String? = if (uri.scheme != "content") null else try {
         ctx.contentResolver.query(uri, null, null, null, null)?.use { c -> c.getColumnIndex(name).takeIf { it >= 0 && c.moveToFirst() }?.let(c::getString) }
     } catch (e: Exception) { null }

@@ -114,7 +114,12 @@ class LibraryScreenTest : BookScreen() {
             val name = ctx.getString(R.string.book_about)
             assertTrue("у чтеца", main { ViewCompat.getAccessibilityDelegate(row("Солярис")); row("Солярис").createAccessibilityNodeInfo().actionList.any { it.label?.toString() == name } })
             main { (row("Солярис").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
-            seen(withText("Лем\nМир, книга 2\n\nПланета и океан.\n\nВторой абзац."), isDialog()); tapOn(withText(R.string.close), isDialog())
+            seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring("Лем\nМир, книга 2\n\nПланета и океан.\n\nВторой абзац.\n\n" + ctx.getString(R.string.about_format, "FB2")), isDialog()); tapOn(withText(R.string.close), isDialog())
+            // заметка к книге, которую не открывали: в "Последних" она от этого не появляется
+            main { (row("Солярис").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup()); tapOn(withText(R.string.about_note_add), isDialog())
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.field)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("Мыслящий океан")); tapOn(withText(R.string.save), isDialog())
+            seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring(ctx.getString(R.string.about_note, "Мыслящий океан")), isDialog()); tapOn(withText(R.string.close), isDialog())
+            store.all().single().run { assertEquals("Мыслящий океан", note); assertEquals(0, openedAt) }
             back(); waitFor("все") { titles().size == 2 }; main { (row("Мост").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
             seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring(ctx.getString(R.string.book_about_none)), isDialog()); tapOn(withText(R.string.close), isDialog())
         }
@@ -132,6 +137,19 @@ class LibraryScreenTest : BookScreen() {
             sc.moveToState(Lifecycle.State.CREATED); waitFor("обход дошел", 30_000) { !Library.scanning && Library.index.books.size == 1000 }
             waitFor("названия", 60_000) { Library.index.books.all { it.read } }; waitFor("служба ушла") { !held() }
             sc.moveToState(Lifecycle.State.RESUMED); waitFor("строка пуста") { line() == "" && titles().isNotEmpty() }
+        }
+    }
+
+    /** Обложка крупнее и название целиком - сразу, как вернулись из настроек. */
+    @Test fun coverSizeAndFullTitles() {
+        val long = "Удивительные приключения барона Мюнхгаузена на суше и на море, рассказанные им самим в кругу друзей за бутылкой вина, а также его дядей и другими родственниками с полным перечнем стран и островов"
+        docs.write("Books/a.fb2", Docs.fb2(long)); val p = ru.kost.ruvoice.player.PlayerPrefs(ctx)
+        screen { sc ->
+            pick("mem:Books"); waitFor("книга") { titles().size == 1 }
+            fun wide() = main { row(long).findViewById<View>(R.id.cover).width }
+            fun cut() = main { row(long).findViewById<TextView>(R.id.title).run { layout.getEllipsisCount(lineCount - 1) > 0 } }
+            val was = wide(); assertTrue("обрезано", cut())
+            p.coverSize = 200; p.fullTitles = true; away(sc); waitFor("крупнее, целиком") { wide() in was * 2 - 2..was * 2 + 2 && !cut() }
         }
     }
 

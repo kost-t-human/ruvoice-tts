@@ -201,6 +201,15 @@ class PlayerServiceDeviceTest {
         } finally { ctx.unregisterReceiver(hears) }
     }
 
+    /** Сколько книга звучала: без пауз, и вторая попытка прибавляется к первой. */
+    @Test fun heardTimeAddsUp() {
+        fun heard() = BookStore(storeFile).all().single().heardMs
+        open(); assertEquals(0, heard())
+        fun stop(): Long { onMain { controller.pause() }; waitFor("стоит") { !now.playing }; Thread.sleep(500); return heard() }
+        fun part(was: Long): Long { val t = SystemClock.elapsedRealtime(); playTo(); Thread.sleep(2000); val got = stop() - was; assertTrue("$got", got in 1900..SystemClock.elapsedRealtime() - t); return was + got }
+        val one = part(0); Thread.sleep(1500); assertEquals("пауза не в счет", one, heard()); part(one); assertTrue(BookStore(storeFile).all().single().startedAt > 0)
+    }
+
     @Test fun nextPrevSkipSentences() {
         open()
         val a = starts(1); val b = starts(2)

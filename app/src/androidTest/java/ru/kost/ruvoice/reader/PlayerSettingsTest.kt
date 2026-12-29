@@ -231,7 +231,7 @@ class PlayerSettingsTest : BookScreen() {
         val names = Voices.voiceNames(ctx)
         p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
-            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
+            timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; coverSize = 200; fullTitles = true; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
             engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; backOver = 0; returnMin = 15; readingSeconds = 10; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
@@ -372,7 +372,7 @@ class PlayerSettingsTest : BookScreen() {
         assertFalse(r.markFixes); flip(R.string.ps_mark_fixes); assertTrue(r.markFixes)
         assertFalse(r.wordApps); flip(R.string.reader_word_apps); assertTrue(r.wordApps)
         assertFalse(r.spellWord); flip(R.string.reader_signs); assertTrue(r.spellWord)
-        assertTrue(p.covers); flip(R.string.ps_covers); assertFalse(p.covers)
+        assertTrue(p.covers); flip(R.string.ps_covers); assertFalse(p.covers); pick(R.string.ps_cover_size, 2); assertEquals(200, p.coverSize); flip(R.string.ps_full_titles); assertTrue(p.fullTitles)
     }
 
     /** Группы на каждой вкладке - заголовки для чтеца; у группы, где все скрыто, заголовка нет. */

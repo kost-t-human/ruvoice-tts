@@ -863,4 +863,21 @@ class PlayerRulesTest {
         assertTrue("место за концом обрезка", torn(9000, cut = true)); assertFalse("потерян непрочитанный конец", torn(9500, cut = true)); assertFalse("битая, но не оборвалась", torn(9000))
         assertTrue("закладка за концом", torn(9500, cut = true, e = book.copy(bookmarks = listOf(Place(9900, 1, "слова"))))); assertTrue("дочитана глазами", torn(9500, cut = true, e = book.copy(view = 9999)))
     }
+
+    /** Заметка о книге - поздняя, снятая тоже; начата - раньше из двух; звучала - больший счет. Место на это не влияет, и у открытой книги то же. */
+    @Test fun bookNoteAndTimeMerge() {
+        val a = book("u", 500, content = "h").copy(readAt = 900, note = "старая", noteAt = 10, startedAt = 50, heardMs = 7000); val b = a.copy(position = 100, readAt = 100, note = "новая", noteAt = 20, startedAt = 40, heardMs = 9000)
+        for (auto in listOf(null, PlayerRules.Auto(emptyMap(), null), PlayerRules.Auto(emptyMap(), "u"))) {
+            PlayerRules.merge(listOf(a), listOf(b), 1000, auto).single().run { assertEquals(500, position); assertEquals("новая", note); assertEquals(20, noteAt); assertEquals(40, startedAt); assertEquals(9000, heardMs) }
+            PlayerRules.merge(listOf(b), listOf(a.copy(startedAt = 0)), 1000, auto).single().run { assertEquals("новая", note); assertEquals(40, startedAt); assertEquals(9000, heardMs) }
+        }
+        assertEquals("стерта позже", "", PlayerRules.merge(listOf(a), listOf(b.copy(note = "")), 1000).single().note)
+    }
+
+    /** Начата - когда впервые прочли, а не открыли; у книги, которую читали раньше, дата неизвестна и такой остается. */
+    @Test fun startedWhenFirstRead() {
+        val new = book("u"); assertEquals(0, PlayerRules.timed(new, new.copy(openedAt = 5), 70).startedAt)
+        val on = PlayerRules.timed(new, new.copy(readAt = 60), 70); assertEquals(70, on.startedAt); assertEquals(70, PlayerRules.timed(on, on.copy(readAt = 90), 95).startedAt)
+        val old = new.copy(position = 300, readAt = 10); assertEquals(0, PlayerRules.timed(old, old.copy(readAt = 60), 70).startedAt)
+    }
 }

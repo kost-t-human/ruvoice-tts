@@ -184,6 +184,10 @@ class PlayerService : MediaLibraryService() {
     private var pausedAt = 0L
     /** Когда место сменили чтением или переходом ([BookEntry.readAt]). */
     private var readAt = 0L
+    /** Сколько книга звучала с прошлой записи, мс, и до какого времени это сочтено. */
+    private var heard = 0L
+    private var heardAt = 0L
+    private fun beat() { if (sounding) clock().let { heard += it - heardAt; heardAt = it } }
     /** Не раньше прежнего: место могло прийти с телефона, чьи часы спешат, и здешнее чтение ему бы проиграло. */
     private fun readNow() { readAt = maxOf(wall(), readAt + 1) }
     /** Запись книги, какой ее открыли. */
@@ -623,7 +627,7 @@ class PlayerService : MediaLibraryService() {
     private fun halt(byFocus: Boolean = false) {
         reopening = null; dropTaps()
         val at = loop!!.pause()
-        playing = false; sounding = false; firing = false; focusPaused = byFocus; atImage = false
+        beat(); playing = false; sounding = false; firing = false; focusPaused = byFocus; atImage = false
         effects.set(false)
         if (!byFocus) { abandonFocus(); main.removeCallbacks(tick) }
         timerLeft = timer.remainingMs
@@ -671,7 +675,7 @@ class PlayerService : MediaLibraryService() {
         val doc = book!!.doc
         // смена сцены и то, что просили не читать, молчат: место - предложение после нее
         val to = l.sentenceStart(offset.coerceIn(0, doc.length - 1)).let { at -> val (c, p) = doc.paraAt(at); if (doc.chapters[c].paras[p].kind == ParaKind.SCENE || l.muted(at)) l.skipFrom(at, 1) else at }
-        if (playing) { sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to) } else if (l.active) l.seekTo(to)
+        if (playing) { beat(); sounding = false; unduck(); if (afterNote) l.playAfterNote(offset) else l.play(to) } else if (l.active) l.seekTo(to)
         ended = false; stoppedByTimer = false; passEnd = false
         chosen = !playing   // на ходу - обычное чтение дальше, следующий play выбирает место сам
         speed.jump()
@@ -740,7 +744,7 @@ class PlayerService : MediaLibraryService() {
             main.post { if (loop === l && l.generation == g) f(l) }
         }
         override fun onWord(bookStart: Int, bookEnd: Int) = post { if (playing) heard(bookStart, bookEnd) }
-        override fun onSound() = post { speed.jump(); if (playing && !sounding) { sounding = true; trouble = null; changed() } }
+        override fun onSound() = post { speed.jump(); if (playing && !sounding) { sounding = true; heardAt = clock(); trouble = null; changed() } }
         override fun onSentence(bookStart: Int, bookEnd: Int) {}
         override fun onProgress(chars: Int, audioMs: Long) {}
         /** На главном потоке это эхо нашей же pause(). */
@@ -1217,7 +1221,7 @@ class PlayerService : MediaLibraryService() {
         val l = loop!!
         if (playing && l.waiting) timerStopped()   // вывод уже встал по таймеру, а onEnd еще в очереди: новое чтение его отменит
         val at = here()
-        if (renewLoop()) { if (playing) { sounding = false; loop!!.play(at); player.refresh() } }   // на паузе начнет play
+        if (renewLoop()) { if (playing) { beat(); sounding = false; loop!!.play(at); player.refresh() } }   // на паузе начнет play
         else if (turned) l.notesChanged()   // звучащая фраза доигрывает
         else if (l.active) l.refresh()
         if (firing) { firing = false; fire() }   // новое чтение просьбу дочитать не помнит
@@ -1622,9 +1626,10 @@ class PlayerService : MediaLibraryService() {
         val at = position; val marks = marks; val slept = slept; val byTimer = stoppedByTimer; val again = timerBack; val on = playing; val anchor = anchorAt(at)
         // во время чтения - последний раз, когда точно читали: убитый процесс паузу записать не успеет
         if (on) readNow()
+        beat(); val more = heard; heard = 0
         val paused = if (on) now else pausedAt; val read = readAt
         // более позднее время в записи - от страницы, которую листали глазами, или с телефона, чьи часы спешат: место все равно новее
-        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(if (on) it.readAt + 1 else it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor) }
+        val job = write(share = !on) { it.copy(position = at, pausedAt = paused, readAt = maxOf(if (on) it.readAt + 1 else it.readAt, read), marks = marks, slept = slept, stoppedByTimer = byTimer, timer = again, playing = on, anchor = anchor ?: it.anchor, heardMs = it.heardMs + more) }
         if (wait) try { job.get(2, TimeUnit.SECONDS) } catch (e: Exception) { Log.e(SileroModels.TAG, "плеер: место не записано вовремя", e) }
     }
 

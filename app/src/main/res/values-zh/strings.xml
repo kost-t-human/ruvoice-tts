@@ -2444,4 +2444,20 @@
     <string name="ps_shade_say">正在朗读的句子</string>
     <string name="ps_head_inside">本章页码</string>
     <string name="reader_page_inside">本章第 %1$d 页，共 %2$d 页</string>
+    <string name="about_format">格式：%s</string>
+    <string name="about_size">大小：%s</string>
+    <string name="about_file">文件：%s</string>
+    <string name="about_started">开始阅读：%s</string>
+    <string name="about_heard">已收听：%s</string>
+    <string name="about_note">笔记：%s</string>
+    <string name="about_note_add">笔记</string>
+    <string name="about_note_edit">编辑笔记</string>
+    <string name="about_note_title">本书笔记</string>
+    <string name="ps_cover_size">封面大小</string>
+    <string name="ps_cover_usual">普通</string>
+    <string name="ps_cover_large">大</string>
+    <string name="ps_cover_huge">特大</string>
+    <string name="ps_full_titles">完整显示书名</string>
+    <string name="ps_full_titles_hint">书单中的长书名按需要占多行。关闭时，过长的书名末尾会被隐藏。</string>
+    <string name="ps_words_titles">长, 多行, 截断, 省略号, 书库</string>
 </resources>

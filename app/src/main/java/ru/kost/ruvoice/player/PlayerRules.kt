@@ -257,7 +257,7 @@ object PlayerRules {
     /** Записи о книге с содержимым [content] одной; первой - та, что под [uri]. */
     private fun known(all: List<BookEntry>, uri: String, content: String, now: Long): BookEntry? =
         all.filter { it.content == content }.sortedByDescending { it.uri == uri }.reduceOrNull { a, b -> merge(a, b, now) }
-    private fun blank(e: BookEntry) = e.position <= 0 && e.view <= 0 && e.finishedAt == 0L && e.places.isEmpty() && e.bookmarks.isEmpty() && e.edits.isEmpty()
+    private fun blank(e: BookEntry) = e.position <= 0 && e.view <= 0 && e.finishedAt == 0L && e.places.isEmpty() && e.bookmarks.isEmpty() && e.edits.isEmpty() && e.note.isEmpty()
 
     /** Файла книги [e] по ее uri больше нет, там другая: запись ждет его под [LOST], как книга с другого телефона, но в последних
      * не видна (openedAt 0). Пустую хранить незачем; из ждущих без закладок и правок остаются [MAX_SHELVED] последних. */
@@ -476,14 +476,15 @@ object PlayerRules {
     class Auto(val gone: Map<String, Long>, val open: String?)
     /** Когда с книгой [e] последний раз что то делали. Открыли и не читали - не в счет: это время чужих спешащих часов обрезано по
      * здешним ([BookStore.fromJson]) и при каждом чтении файла было бы новым; у старых записей без readAt оно там же и сохранено. */
-    fun touchedAt(e: BookEntry) = maxOf(readAt(e), maxOf(e.finishedAt, e.unfinishedAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
+    fun touchedAt(e: BookEntry) = maxOf(readAt(e), maxOf(e.finishedAt, e.unfinishedAt, e.noteAt), (e.bookmarks + e.removed).maxOfOrNull { it.at } ?: 0)
 
     /** Снятая закладка помнится полгода: телефон, который за это время ни разу не достал до общей папки, вернет ее. */
     const val GONE_MS = 180 * 24 * 60 * MIN
     fun unmark(e: BookEntry, p: Place, now: Long) = e.copy(bookmarks = e.bookmarks.filterNot { same(it, p) }, removed = e.removed.filter { now - it.at < GONE_MS && !same(it, p) } + Place(p.offset, maxOf(now, p.at, p.noteAt), p.words))
-    /** Запись [e], в которой человек сменил правки или "не читать" записи [was]: когда. */
-    fun timed(was: BookEntry, e: BookEntry, now: Long): BookEntry = if (e.edits == was.edits && e.skips == was.skips) e
-        else e.copy(editsAt = was.edits().changed(e.edits().set, now).at, skipsAt = was.skips().changed(e.skips().set, now).at)
+    /** Запись [e], в которой человек сменил правки или "не читать" записи [was]: когда. И когда книгу начали. */
+    fun timed(was: BookEntry, e: BookEntry, now: Long): BookEntry = began(was, if (e.edits == was.edits && e.skips == was.skips) e
+        else e.copy(editsAt = was.edits().changed(e.edits().set, now).at, skipsAt = was.skips().changed(e.skips().set, now).at), now)
+    private fun began(was: BookEntry, e: BookEntry, now: Long) = if (was.readAt == 0L && was.position <= 0 && e.readAt > 0 && e.startedAt == 0L) e.copy(startedAt = now) else e
     /** Правки и "не читать" обеих записей ([Fixes.merge]). [mixed] - смещения в них по разным разборам: из общей папки тогда берется
      * только то, что не привязано к месту. Остальное - когда обе книги откроют в одной версии. */
     private fun fixed(here: BookEntry, there: BookEntry, now: Long, mixed: Boolean, auto: Boolean): BookEntry {
@@ -527,8 +528,11 @@ object PlayerRules {
         val marks = theirs.filter { t -> mine.none { twin(it, t) } }.distinct().takeLast((MAX_MARKS - mine.size).coerceAtLeast(0))
         val bookmarks = if (marks.isEmpty()) mine else (mine + marks).sortedBy { it.at }
         val places = places(here.places, there.places)
+        // сколько звучала: телефоны слушают по очереди и передают счет дальше, поэтому больший, а не сумма
+        val word = if (there.noteAt > here.noteAt) there else here
+        fun BookEntry.told() = copy(note = word.note, noteAt = word.noteAt, startedAt = listOf(here.startedAt, there.startedAt).filter { it > 0 }.minOrNull() ?: 0, heardMs = maxOf(here.heardMs, there.heardMs))
         val fixes = fixed(here, there, now, mixed, auto != null)
-        if (here.uri == auto?.open) return fixes.copy(bookmarks = bookmarks, removed = removed, places = places)
+        if (here.uri == auto?.open) return fixes.copy(bookmarks = bookmarks, removed = removed, places = places).told()
         val lost = (if (later) here else there).position
         // отметка "дочитана" с другого телефона гаснет, если здесь после нее читали или где то ее потом сняли
         val unfinished = maxOf(here.unfinishedAt, there.unfinishedAt)
@@ -539,7 +543,7 @@ object PlayerRules {
             places = if (lost <= 0 || lost == place.position || places.any { it.offset == lost }) places
                 else if (auto != null && !later) places(places, listOf(Place(lost, readAt(there), ""))) else (places + Place(lost, now, "")).takeLast(PLACES),
             edits = fixes.edits, editsAt = fixes.editsAt, skips = fixes.skips, skipsAt = fixes.skipsAt, signs = if (auto != null) here.signs else here.signs.or(there.signs),
-            offered = here.offered || there.offered, heads = if (auto != null) here.heads else here.heads.ifEmpty { there.heads })
+            offered = here.offered || there.offered, heads = if (auto != null) here.heads else here.heads.ifEmpty { there.heads }).told()
         return if (!mixed || got == here) got else got.copy(parser = 0)   // места по разным разборам: сверить при открытии
     }
 

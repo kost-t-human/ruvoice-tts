@@ -13,6 +13,7 @@ import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.book.BookParser
 import ru.kost.ruvoice.library.LibSort
 import ru.kost.ruvoice.reader.BookAct
+import ru.kost.ruvoice.reader.Covers
 import ru.kost.ruvoice.reader.FootLine
 import ru.kost.ruvoice.reader.FootPart
 import ru.kost.ruvoice.reader.FootPlace
@@ -82,7 +83,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             val edits = e.edits.filter { it.replacement.length <= MAX_TEXT && it.word.length <= MAX_TEXT }.takeLast(MAX_LIST); val skips = e.skips.filter { it !is SkipRule.Line || it.text.length <= MAX_TEXT }.takeLast(MAX_LIST)
             // время без самой правки значило бы, что ее сняли
             fun <K, V> times(all: Fixes<K, V>, kept: Set<K>) = (all.at - (all.set.keys - kept)).toList().takeLast(2 * MAX_LIST).toMap()
-            return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), heads = e.heads.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), marks = e.marks.takeLast(MAX_LIST),
+            return e.copy(queue = "", order = 0, pages = 0, pagesFor = 0, voice = e.voice.take(MAX_TEXT), heads = e.heads.take(MAX_TEXT), title = e.title.take(MAX_TEXT), author = e.author.take(MAX_TEXT), note = e.note.take(Place.MAX_ABOUT), marks = e.marks.takeLast(MAX_LIST),
                 places = places(e.places, PlayerRules.PLACES), bookmarks = places(e.bookmarks, PlayerRules.MAX_MARKS), removed = places(e.removed, MAX_LIST), sessionStart = e.sessionStart?.let { places(listOf(it), 1)[0] }, anchor = e.anchor?.let { places(listOf(it), 1)[0] }, timerAt = e.timerAt?.let { places(listOf(it), 1)[0] },
                 edits = edits, editsAt = times(e.edits(), edits.mapTo(HashSet()) { it.key }), skips = skips, skipsAt = times(e.skips(), skips.toSet()))
         }
@@ -182,7 +183,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "timerMinutes" to int(-PlayerRules.MAX_CHAPTERS, 24 * 60), "timerEveryStart" to bool,
             "timerNight" to bool, "timerNightFrom" to int(0, 23), "timerNightTo" to int(0, 23), "timerSeconds" to bool, "timerWarning" to int(0, 2), "timerChapterMin" to int(0, 60), "pressExtends" to bool, "timerPause" to bool,
             "motion" to bool, "motionThreshold" to num(PlayerRules.NOISE, PlayerRules.MAX_FORCE), "stirThreshold" to num(0f, PlayerRules.MAX_FORCE), "motionMode" to int(0, 1), "motionVibrate" to bool, "faceDownPause" to bool,
-            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 600), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "aheadMinutes" to int(0, 1440), "aheadMb" to int(0, 100_000), "aheadDays" to int(0, 365), "secondPress" to bool, "secondPressSec" to int(1, 120), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 120), "charsPerMin" to int(ReadSpeed.MIN, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
+            "resumeFromAsleep" to bool, "illustrationArtwork" to bool, "imageStop" to int(-1, 600), "barChapter" to bool, "keepBooks" to bool, "covers" to bool, "coverSize" to one(Covers.SIZES), "fullTitles" to bool, "aheadMinutes" to int(0, 1440), "aheadMb" to int(0, 100_000), "aheadDays" to int(0, 365), "secondPress" to bool, "secondPressSec" to int(1, 120), "asleepBack" to int(0, 10), "asleepBackMin" to int(0, 120), "charsPerMin" to int(ReadSpeed.MIN, 5000), "libraryBy" to int(0, 2), "librarySort" to SORT,
             "recentSort" to SORT, "keepFilter" to bool, "libraryFilter" to str, "recentFilter" to str,
             "recordKbps" to { v -> (v as? Number)?.toInt()?.takeIf { it in AacFile.KBPS } }, "recordByChapter" to bool, "recordTempo" to bool,
             "openList" to bool, "readShared" to bool, "nextFile" to bool, "nextSeries" to int(PlayerRules.SERIES_OFFER, PlayerRules.SERIES_NEVER),
@@ -213,7 +214,7 @@ class BooksFile(val books: List<BookEntry>, private val player: Map<String, Any>
             "motion" to true, "motionThreshold" to 2.5f, "stirThreshold" to PlayerPrefs.STIR, "motionMode" to 0, "motionVibrate" to true, "faceDownPause" to false,
             "recordKbps" to AacFile.USUAL, "recordByChapter" to false, "recordTempo" to true,
             "openList" to false, "readShared" to false, "nextFile" to true, "nextSeries" to PlayerRules.SERIES_OFFER,
-            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to true, "covers" to true, "aheadMinutes" to 0, "aheadMb" to 500, "aheadDays" to 7, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
+            "resumeFromAsleep" to true, "illustrationArtwork" to true, "imageStop" to 0, "barChapter" to false, "keepBooks" to true, "covers" to true, "coverSize" to 100, "fullTitles" to false, "aheadMinutes" to 0, "aheadMb" to 500, "aheadDays" to 7, "secondPress" to false, "secondPressSec" to 10, "asleepBack" to 2, "asleepBackMin" to 0, "charsPerMin" to ReadSpeed.GUESS, "libraryBy" to 0, "librarySort" to LibSort.NAME.ordinal, "recentSort" to LibSort.OPENED.ordinal, "keepFilter" to false, "libraryFilter" to "", "recentFilter" to "",
             "tempos" to PlayerRules.TEMPOS.joinToString(";"), "tempoStep" to 0.05f, "tempoShared" to false,
             "noteWords" to 0, "noteVoice" to "", "noteTempo" to 1f, "notePitch" to 1f, "imageWords" to 0, "skipBrackets" to 0, "signPairs" to 0, "signMath" to 0, "signChess" to 0, "breakPauses" to 1, "chapterSound" to "", "leadIn" to -1,
             "timerWarnSec" to 60, "timerMoreMin" to 10, "timerTouch" to 0, "timerVolume" to true, "shakeSec" to 60, "timerAgain" to false)

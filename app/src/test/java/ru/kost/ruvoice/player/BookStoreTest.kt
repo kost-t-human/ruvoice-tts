@@ -13,6 +13,12 @@ class BookStoreTest {
         uri, "Название $uri", "Автор", 123, opened, listOf(AwakeMark(5, 100L), AwakeMark(9, 200L)), 10..20, true,
         listOf(ParaEdit(40, 1, 4, "ударение")), length = 5000)
 
+    @Test fun noteAndTimeAreKept() {
+        val a = entry("u", 5).copy(note = "Пересказ\nв две строки", noteAt = 7, startedAt = 3, heardMs = 61_000)
+        BookStore.fromJson(BookStore.toJson(a)).run { assertEquals(a.note, note); assertEquals(listOf(7L, 3L, 61_000L), listOf(noteAt, startedAt, heardMs)) }
+        BookStore.fromJson(BookStore.toJson(entry("u", 5))).run { assertEquals("", note); assertEquals(0, heardMs) }
+    }
+
     @Test fun roundTrip() {
         val f = tmp.newFile("books.json")
         val s = BookStore(f)

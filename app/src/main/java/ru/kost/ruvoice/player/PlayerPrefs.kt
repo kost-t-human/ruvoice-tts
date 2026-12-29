@@ -351,6 +351,14 @@ class PlayerPrefs(ctx: Context) {
     var covers: Boolean
         get() = bool("covers")
         set(v) { p.edit().putBoolean("covers", v).apply() }
+    /** Обложки в списках, % от обычных ([Covers.SIZES]). */
+    var coverSize: Int
+        get() = int("coverSize")
+        set(v) { p.edit().putInt("coverSize", v).apply() }
+    /** Названия в списках целиком, сколько бы строк ни вышло. */
+    var fullTitles: Boolean
+        get() = bool("fullTitles")
+        set(v) { p.edit().putBoolean("fullTitles", v).apply() }
     /** На сколько минут вперед готовить звук книги, пока телефон на зарядке ([AheadMaker]); 0 - не готовить. */
     var aheadMinutes: Int
         get() = int("aheadMinutes")

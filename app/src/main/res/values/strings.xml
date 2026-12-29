@@ -2576,4 +2576,20 @@
     <string name="ps_shade_say">Читаемое предложение</string>
     <string name="ps_head_inside">Страница в главе</string>
     <string name="reader_page_inside">страница главы %1$d из %2$d</string>
+    <string name="about_format">Формат: %s</string>
+    <string name="about_size">Размер: %s</string>
+    <string name="about_file">Файл: %s</string>
+    <string name="about_started">Начата: %s</string>
+    <string name="about_heard">Прослушано: %s</string>
+    <string name="about_note">Заметка: %s</string>
+    <string name="about_note_add">Заметка</string>
+    <string name="about_note_edit">Изменить заметку</string>
+    <string name="about_note_title">Заметка о книге</string>
+    <string name="ps_cover_size">Размер обложек</string>
+    <string name="ps_cover_usual">Обычный</string>
+    <string name="ps_cover_large">Крупный</string>
+    <string name="ps_cover_huge">Очень крупный</string>
+    <string name="ps_full_titles">Названия целиком</string>
+    <string name="ps_full_titles_hint">Длинное название в списке книг занимает столько строк, сколько ему нужно. Выключено: конец длинного названия скрыт.</string>
+    <string name="ps_words_titles">длинные, строки, обрезано, многоточие, библиотека</string>
 </resources>

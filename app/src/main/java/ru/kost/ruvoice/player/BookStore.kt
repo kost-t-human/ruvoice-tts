@@ -89,6 +89,10 @@ data class BookEntry(
     /** Когда человек менял правки и "не читать" и что из них снял ([Fixes.at]); ставит [BookStore.update]. */
     val editsAt: Map<ParaEdit, Long> = emptyMap(),
     val skipsAt: Map<SkipRule, Long> = emptyMap(),
+    /** Заметка человека о книге целиком и когда ее правили. */
+    val note: String = "", val noteAt: Long = 0,
+    /** Когда книгу начали читать и сколько мс она звучала; 0 - неизвестно, это записывают с версии 1.2.5. */
+    val startedAt: Long = 0, val heardMs: Long = 0,
 ) {
     fun edits() = Fixes(edits.associateBy { it.key }, editsAt)
     fun skips() = Fixes(skips.associateWith { it }, skipsAt)
@@ -96,7 +100,7 @@ data class BookEntry(
 /** Место в книге: начало предложения, когда записано (обычные часы) и первые слова. У закладки - и заметка человека, [noteAt] - когда ее
  * правили, 0 - никогда. Прежняя версия этих двух в файле не видит. */
 data class Place(val offset: Int, val at: Long, val words: String, val note: String = "", val noteAt: Long = 0) {
-    companion object { const val MAX_NOTE = 500 }
+    companion object { const val MAX_NOTE = 500; /** Заметка о книге: сюда пишут и пересказ. */ const val MAX_ABOUT = 5000 }
 }
 
 /** Последние книги одним json-файлом; запись атомарна (tmp + rename). Блокировка общая для всех экземпляров
@@ -159,7 +163,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
     /** Каким здешним книгам (uri) [merge] сменит то, что плеер держит у себя. Недавние места, закладки и отметку "дочитана" он не держит. */
     fun touched(list: List<BookEntry>): Set<String> {
         val old = all()
-        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt, offered = a.offered, editsAt = a.editsAt, skipsAt = a.skipsAt) }.mapTo(HashSet()) { it.first.uri }
+        return old.zip(PlayerRules.merge(old, list)).filter { (a, b) -> a != b.copy(places = a.places, bookmarks = a.bookmarks, finishedAt = a.finishedAt, removed = a.removed, unfinishedAt = a.unfinishedAt, offered = a.offered, editsAt = a.editsAt, skipsAt = a.skipsAt, note = a.note, noteAt = a.noteAt, startedAt = a.startedAt, heardMs = a.heardMs) }.mapTo(HashSet()) { it.first.uri }
     }
 
     /** Какой файл лежит под именем: после каждой записи он новый. null - файла нет или узнать нельзя (Android до 8). */
@@ -222,7 +226,8 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             .put("sessionStart", e.sessionStart?.let(::toJson) ?: JSONObject.NULL).put("playing", e.playing).put("queue", e.queue).put("order", e.order).put("parser", e.parser).put("voice", e.voice).put("finishedAt", e.finishedAt)
             .put("pages", e.pages).put("pagesFor", e.pagesFor).put("readAt", e.readAt).put("timer", e.timer)
             .put("skips", JSONArray(e.skips.map(::text)))
-            .apply { if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; e.timerAt?.let { put("timerAt", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true); if (e.heads.isNotEmpty()) put("heads", e.heads)
+            .apply { if (e.noteAt > 0) put("note", e.note).put("noteAt", e.noteAt); if (e.startedAt > 0) put("startedAt", e.startedAt); if (e.heardMs > 0) put("heardMs", e.heardMs)
+                if (e.removed.isNotEmpty()) put("removed", JSONArray(e.removed.map(::toJson))); if (e.unfinishedAt > 0) put("unfinishedAt", e.unfinishedAt); e.anchor?.let { put("anchor", toJson(it)) }; e.timerAt?.let { put("timerAt", toJson(it)) }; if (e.signs != Signs()) put("signs", JSONArray(listOf(e.signs.pair, e.signs.math, e.signs.chess))); if (e.signs.chess == Signs.CHESS_OFF) put("noChess", true); if (e.offered) put("offered", true); if (e.heads.isNotEmpty()) put("heads", e.heads)
                 if (e.editsAt.isNotEmpty()) put("editsAt", JSONArray(e.editsAt.map { (k, t) -> JSONArray().put(k.paraStart).put(k.from).put(k.to).put(k.word).put(t) })); if (e.skipsAt.isNotEmpty()) put("skipsAt", JSONArray(e.skipsAt.map { (k, t) -> JSONArray().put(text(k)).put(t) })) }
         private fun toJson(p: Place) = JSONArray().put(p.offset).put(p.at).put(p.words).apply { if (p.note.isNotEmpty() || p.noteAt > 0) put(p.note).put(p.noteAt) }
         private fun place(a: JSONArray, now: Long) = Place(a.getInt(0), a.getLong(1).coerceAtMost(now), a.getString(2), (a.opt(3) as? String).orEmpty().take(Place.MAX_NOTE), a.optLong(4).coerceIn(0, now)).takeIf { it.offset >= 0 }
@@ -254,6 +259,7 @@ class BookStore(private val file: File, private val keep: Boolean = false) {
             signs = o.optJSONArray("signs")?.let { Signs.of(it.optInt(0), it.optInt(1), it.optInt(2)) } ?: Signs(chess = if (o.optBoolean("noChess")) Signs.CHESS_OFF else 0),
             offered = o.optBoolean("offered"), heads = o.optString("heads"),
             editsAt = times(o.optJSONArray("editsAt"), 4) { ParaEdit(it.getInt(0), it.getInt(1), it.getInt(2), "", it.getString(3)) }, skipsAt = times(o.optJSONArray("skipsAt"), 1) { skip(it.getString(0)) },
+            note = o.optString("note").take(Place.MAX_ABOUT), noteAt = Fixes.time(o.optLong("noteAt")), startedAt = o.optLong("startedAt").coerceIn(0, now), heardMs = o.optLong("heardMs").coerceAtLeast(0),
         ).let { e ->
             // старая запись без readAt с телефона, чьи часы спешат: обрезанное время было бы новым при каждом чтении файла
             val at = PlayerRules.readAt(e.copy(openedAt = o.getLong("openedAt"), pausedAt = o.optLong("pausedAt", 0)))

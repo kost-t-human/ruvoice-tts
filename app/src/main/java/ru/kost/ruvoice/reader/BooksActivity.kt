@@ -452,10 +452,14 @@ class BooksActivity : AppCompatActivity() {
             if (e != null && e.position > 0) R.string.books_restart to {
                 PlayerService.restart(app, Uri.parse(uri)) { r -> if (!isDestroyed) { load(); snack(r.fold({ getString(R.string.books_restarted) }, { errorText(it) })) } }
             } else null,
-            if (lost || OwnText.mine(uri)) null else R.string.book_about to {
-                disk({ AboutDialog.read(this, Uri.parse(uri)) }) { h -> AboutDialog.show(this, h, if (e != null) title(e) else b!!.label, (e?.author ?: b?.author).orEmpty()) { ReaderActivity.open(this, Uri.parse(uri)) } }
-            },
+            if (lost) null else R.string.book_about to { about(uri, if (e != null) title(e) else b!!.label, (e?.author ?: b?.author).orEmpty()) },
             if (pins && !lost) R.string.books_pin to { pin(uri, if (e != null) title(e) else b!!.label, if (b != null) Covers.of(b) else Covers.of(uri)) } else null)
+    }
+
+    private fun about(uri: String, title: String, author: String) {
+        disk({ AboutDialog.read(this, uri) }) { h ->
+            AboutDialog.show(this, h, title, author, { t -> disk({ AboutDialog.keep(applicationContext, uri, title, author, t) }) { about(uri, title, author) } }) { ReaderActivity.open(this, Uri.parse(uri)) }
+        }
     }
 
     /** Лаунчер ставит ярлыки по просьбе программы (Android 8+). */
@@ -486,8 +490,8 @@ class BooksActivity : AppCompatActivity() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val book: View = v.findViewById(R.id.book)
             val cover: TextView = v.findViewById(R.id.cover)
-            val pic = covers.Slot(cover)
             val title: TextView = v.findViewById(R.id.title)
+            val pic = covers.Slot(cover, title, 2)
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
             val more: View = v.findViewById(R.id.more)

@@ -2482,4 +2482,20 @@
     <string name="ps_shade_say">Sentence being read</string>
     <string name="ps_head_inside">Page in the chapter</string>
     <string name="reader_page_inside">page %1$d of %2$d in the chapter</string>
+    <string name="about_format">Format: %s</string>
+    <string name="about_size">Size: %s</string>
+    <string name="about_file">File: %s</string>
+    <string name="about_started">Started: %s</string>
+    <string name="about_heard">Listened: %s</string>
+    <string name="about_note">Note: %s</string>
+    <string name="about_note_add">Note</string>
+    <string name="about_note_edit">Edit note</string>
+    <string name="about_note_title">Note about the book</string>
+    <string name="ps_cover_size">Cover size</string>
+    <string name="ps_cover_usual">Normal</string>
+    <string name="ps_cover_large">Large</string>
+    <string name="ps_cover_huge">Very large</string>
+    <string name="ps_full_titles">Full titles</string>
+    <string name="ps_full_titles_hint">A long title in the book list takes as many lines as it needs. When off, the end of a long title is hidden.</string>
+    <string name="ps_words_titles">long, lines, cut off, ellipsis, library</string>
 </resources>

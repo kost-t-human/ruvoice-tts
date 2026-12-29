@@ -1036,6 +1036,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
         toggle(R.string.ps_shared, R.string.ps_shared_hint, p::readShared) { p.readShared = it }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
+        choice(R.string.ps_cover_size, listOf(R.string.ps_cover_usual, R.string.ps_cover_large, R.string.ps_cover_huge).map { getString(it) }, { Covers.SIZES.indexOf(p.coverSize) }, back = keys("coverSize")) { p.coverSize = Covers.SIZES[it] }
+        toggle(R.string.ps_full_titles, R.string.ps_full_titles_hint, p::fullTitles) { p.fullTitles = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         pick(R.string.places_folder, { PlacesFolder.name(this) ?: getString(R.string.ps_places_off) }, null, note = { PlacesFolder.trouble?.let(::getString) ?: getString(R.string.ps_places_hint) }) { places.show() }
