@@ -1409,7 +1409,7 @@ class PageView(ctx: Context) : View(ctx) {
     /** Верх первой и низ последней строки, видной целиком: остальное у стоящего свитка не рисуется ([ReadingPrefs.scrollWhole]). Картинка
      * у края остается, она бывает в пол-экрана. null - рисовать все. */
     internal fun whole(): Pair<Float, Float>? {
-        if (!scroll || !prefs.scrollWhole || moving || held && rolls == true) return null
+        if (!scroll || !prefs.scrollWhole || moving || byHand || held && rolls == true) return null
         val (a, i) = first ?: return null; val (z, j) = last ?: return null
         var top = a.origin + a.c.lineTop(a.para, i); var bottom = z.origin + z.c.lineBottom(z.para, j)
         for (s in segs) if (s.bottom > drift && s.top < drift + height && s.c.image(s.para) != null) { top = min(top, s.top); bottom = max(bottom, s.bottom) }
@@ -1443,8 +1443,11 @@ class PageView(ctx: Context) : View(ctx) {
         moving = true; rolled = 0; scroller.startScroll(0, 0, 0, dy, 350); postInvalidateOnAnimation()
     }
     fun smooth() = prefs.scrollSmooth && animates()
+    private fun explored() = context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+    /** Автолистание везет свиток, даже если прокрутка без плавности: иначе он почти минуту стоит, и кажется, что не работает. С чтецом - по экрану. */
+    fun creeps() = scroll && !explored()
     /** Экрану чтеца и тем, кто выключил движение во всем телефоне, все меняется сразу. */
-    private fun animates() = isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
+    private fun animates() = isAttachedToWindow && !explored() &&
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0
     /** Человек перешел в другое место: бросок и доезд дальше не нужны. */
     fun halt() { if (moving) { stop(); rest(byHand) } }

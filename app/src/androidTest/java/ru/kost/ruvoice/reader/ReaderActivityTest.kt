@@ -1420,6 +1420,17 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Свиток едет и на обычной скорости, и без плавной прокрутки: стоял почти минуту, пока не прочтут экран. Обрезанные строки на ходу не прячутся. */
+    @Test fun autoCreepsWithoutSmooth() {
+        val r = ReadingPrefs(ctx); r.scroll = true; r.autoSpeed = 200; r.scrollSmooth = false; r.scrollWhole = true
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val from = main { pv.page!!.startOffset }; main { a.act(BookAct.AUTO) }
+            waitFor("едет", 10_000) { main { pv.page!!.startOffset } > from }; assertNull(main { pv.whole() })
+            tap(0.5f); waitFor("встал") { !main { a.autoOn } }; assertNotNull(main { pv.whole() })
+        }
+    }
+
     /** Автолистание предлагает свою кнопку в шапку; она включает и выключает, а предложения больше нет. */
     @Test fun autoOffersButton() {
         val r = ReadingPrefs(ctx); assertFalse(BookAct.AUTO in r.headButtons)

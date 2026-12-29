@@ -876,7 +876,7 @@ class ReaderActivity : AppCompatActivity() {
         override fun run() {
             if (!kept.auto) return
             val t = SystemClock.uptimeMillis(); val dt = (t - autoAt).coerceAtMost(500); autoAt = t
-            val creeps = pv.scroll && pv.smooth()
+            val creeps = pv.creeps()
             autoStep(dt, creeps)
             if (kept.auto) if (creeps) pv.postOnAnimation(this) else pv.postDelayed(this, 250)
         }
