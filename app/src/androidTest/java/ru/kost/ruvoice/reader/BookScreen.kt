@@ -17,7 +17,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.accessibility.AccessibilityChecks
+import ru.kost.ruvoice.accessibilityChecks
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -53,7 +53,7 @@ abstract class BookScreen {
     private fun files() = dirs.flatMap { it.listFiles().orEmpty().toList() }.toSet()
 
     @Before fun setUpScreen() {
-        runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
+        accessibilityChecks()
         for (n in listOf("player", "reading")) ctx.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; rate = 1f; setRule("en_proxy_books", false); setupShown = true }
         PlayerPrefs(ctx).apply { motion = false; stirThreshold = 0f }

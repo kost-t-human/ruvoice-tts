@@ -27,6 +27,7 @@ import ru.kost.ruvoice.library.LibBook
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.player.PlayerPrefs
+import kotlin.math.roundToInt
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -76,9 +77,9 @@ class Covers(private val a: Activity) {
         fun stop() { job?.cancel(true); job = null }
 
         private fun fit() {
-            val dm = a.resources.displayMetrics.density; val w = (46 * size / 100 * dm).toInt()
-            if (v.layoutParams.width != w) { stop(); v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22 * size / 100 * dm); v.layoutParams = v.layoutParams.apply { width = w; height = (64 * size / 100 * dm).toInt() }; drawn = null; v.overlay.clear() }
-            title.maxLines = if (whole) Int.MAX_VALUE else lines
+            val dm = a.resources.displayMetrics.density; val w = (46 * size / 100 * dm).roundToInt()
+            if (v.layoutParams.width != w) { stop(); v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22 * size / 100 * dm); v.layoutParams = v.layoutParams.apply { width = w; height = (64 * size / 100 * dm).roundToInt() }; drawn = null; v.overlay.clear() }
+            val n = if (whole) Int.MAX_VALUE else lines; if (title.maxLines != n) title.maxLines = n   // та же строка заново не верстается: чтец заметил бы
         }
 
         fun show() {

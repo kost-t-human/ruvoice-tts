@@ -179,7 +179,7 @@ class LibraryScreenTest : BookScreen() {
     @Test fun newsDoesNotLoseEntry() {
         docs.many("Books", 3000, Docs.fb2("Книга NN"))
         screen {
-            pick("mem:Books"); waitFor("полки", 60_000) { titles().firstOrNull() == "Полка 0" }
+            pick("mem:Books"); waitFor("полки", 60_000) { main { v<RecyclerView>(R.id.libraryRows).adapter!!.itemCount } == 30 }
             fun pane() = main { ViewCompat.getAccessibilityPaneTitle(v<View>(R.id.libraryRows))?.toString() }
             main { v<RecyclerView>(R.id.libraryRows).scrollToPosition(25) }; waitFor("нижние") { "Полка 25" in titles() }
             tap("Полка 25", news = true); waitFor("вошли") { titles().first().startsWith("Книга") }
@@ -399,7 +399,7 @@ class LibraryScreenTest : BookScreen() {
     @Test fun thousandsOnScreen() {
         docs.many("Books", Docs.BIG, Docs.big())
         screen {
-            pick("mem:Books"); waitFor("полки", 60_000) { titles().firstOrNull() == "Полка 0" }
+            pick("mem:Books"); waitFor("полки", 60_000) { main { v<RecyclerView>(R.id.libraryRows).adapter!!.itemCount } == 30 }
             tap("Полка 0"); waitFor("книги") { titles().firstOrNull()?.startsWith("Книга") == true }
             var worst = 0L; val t = SystemClock.elapsedRealtime()
             while (Library.index.books.any { !it.read } && SystemClock.elapsedRealtime() - t < 120_000) { val s = SystemClock.elapsedRealtime(); main {}; worst = maxOf(worst, SystemClock.elapsedRealtime() - s); Thread.sleep(15) }

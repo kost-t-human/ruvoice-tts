@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.accessibility.AccessibilityChecks
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
@@ -44,7 +43,7 @@ class LargeTextTest {
 
         @BeforeClass @JvmStatic fun bigTextDark() {
             // второй enable() в том же процессе (после AccessibilityChecksTest) бросает исключение
-            runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
+            accessibilityChecks()
             oldScale = sh("settings get system font_scale")
             oldNight = sh("cmd uimode night").substringAfter(": ").trim()
             sh("settings put system font_scale 2.0")

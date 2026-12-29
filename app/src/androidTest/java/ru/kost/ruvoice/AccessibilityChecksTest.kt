@@ -4,7 +4,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.accessibility.AccessibilityChecks
 import androidx.test.espresso.action.ViewActions.clearText
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
@@ -45,7 +44,7 @@ class AccessibilityChecksTest {
     companion object {
         @BeforeClass @JvmStatic fun enableChecks() {
             // второй enable() в том же процессе (после LargeTextTest) бросает исключение
-            runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
+            accessibilityChecks()
         }
     }
 

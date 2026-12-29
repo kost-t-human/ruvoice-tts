@@ -18,7 +18,7 @@ import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.accessibility.AccessibilityChecks
+import ru.kost.ruvoice.accessibilityChecks
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -361,7 +361,7 @@ class PageViewDeviceTest {
     }
 
     @Test fun accessibilityChecksPass() {
-        runCatching { AccessibilityChecks.enable().setRunChecksFromRootView(true) }
+        accessibilityChecks()
         val note = "Абзац со сноской[1] посередине."
         withView(book(ParaKind.TITLE to "Глава первая", ParaKind.TEXT to long, ParaKind.TEXT to note,
             notes = mapOf(2 to listOf(NoteRef(note.indexOf("[1]") + 3, "n1", "[1]"))))) { _, _ ->

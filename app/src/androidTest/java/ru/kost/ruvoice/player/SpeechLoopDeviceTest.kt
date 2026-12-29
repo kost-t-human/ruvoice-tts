@@ -54,7 +54,7 @@ class SpeechLoopDeviceTest {
 
     @Before fun save() {
         liveSaved = HashMap(live.all); playerSaved = HashMap(player.all)
-        Prefs(ctx).apply { voice = "xenia"; rate = 1f; setRule("en_proxy_books", false) }
+        Prefs(ctx).apply { voice = "xenia"; rate = 1f; volume = 1f; setRule("en_proxy_books", false) }
         PlayerPrefs(ctx).apply { voice = ""; tempo = 1f }
     }
 
