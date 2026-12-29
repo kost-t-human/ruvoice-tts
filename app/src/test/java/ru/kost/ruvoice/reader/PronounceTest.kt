@@ -221,6 +221,56 @@ class PronounceTest {
         assertEquals("армии сша = +армии сша", p.line(p.say(listOf("+армии", p.parts[1]))).second)
     }
 
+    /** Звездочка вместо слова фразы: в ключе "*", а здесь стоит слово книги. Последнее слово и единственное ею не станут. */
+    @Test fun starInPhrase() {
+        val p = at("Он видел Старый ржавый замок, что стоял.", "Старый").with(r = 2)
+        assertEquals("одно слово", emptySet<Int>(), at("Замок.", "Замок").let { it.star(0).stars }); assertFalse(at("Замок.", "Замок").canStar(0))
+        val s = p.star(1); assertEquals("старый * замок", s.key); assertEquals("место книги прежнее", "Старый ржавый замок", s.word)
+        assertTrue(s.canStar(0)); assertFalse("одни звездочки - любая фраза", s.star(0).canStar(2)); assertTrue("обратно можно", s.canStar(1)); assertEquals("старый ржавый замок", s.star(1).key)
+        assertEquals("* замок", s.without(false)!!.key); assertEquals("без опоры - снова слово", "ржавый", s.without(false)!!.without(true)!!.key)
+        assertEquals("старый * замок, что", (s + s.next(true)!!).key)
+        assertEquals(Dicts.Kind.REPLACE to "старый * замок = старый * з+амок", s.line("Старый * з+амок")); assertEquals(Dicts.Kind.REPLACE to "старый * замок = ", s.line(""))
+        assertEquals("старый * замок", s.edit("x", Pronounce.Scope.BOOK).word)
+        assertEquals("Старый ржавый з+амок", s.edit("Старый * з+амок").replacement); assertEquals("крепость", s.fill("крепость"))
+        assertEquals("край остается своим словом", "крепость ржавый", p.without(true)!!.star(1).fill("крепость"))
+        assertEquals("логическое ударение без звездочек в ключе", "*з+амок*", at("Замок.", "Замок").fill("*з+амок*"))
+    }
+
+    /** Поле замены вслед за звездочкой: слово на том же месте, сколько бы их ни было одинаковых; чужой текст не тронут. */
+    @Test fun starInField() {
+        val p = at("Старый ржавый замок.", "Старый").with(r = 2)
+        assertEquals("Стар+ый * з+амок", p.swapped("Стар+ый рж+авый з+амок", 1)); assertEquals("тоже по счету", "Древний * дом", p.swapped("Древний медный дом", 1))
+        assertEquals("слова нет", "крепость", p.swapped("крепость", 1)); assertEquals("найдено само", "сломанный *", p.swapped("сломанный з+амок", 2))
+        assertEquals("Стар+ый ржавый з+амок", p.star(1).swapped("Стар+ый * з+амок", 1)); assertEquals("крепость", p.star(1).swapped("крепость", 1))
+        assertEquals("какое из двух - не угадать", "и да", at("да и да", "да").with(r = 2).swapped("и да", 2))
+        assertEquals("Старый", p.star(1).without(true)!!.shrink("Старый *", true, emptyList()))
+    }
+
+    /** Правка всей книги со звездочкой: подходит любое слово, оно и читается; точная фраза сильнее, снимается она целиком. */
+    @Test fun starOfBook() {
+        val a = para("Старый ржавый замок на горе. Старый, медный замок.", 100); val b = para("Он видел старый кованый  замок. Старый. Медный замок. Старый замок.", 200)
+        val d = doc(a, b); fun read(p: Para, e: List<ParaEdit>) = TtsTexts.build(p, 0, d, false, e, "", "", "").text
+        val plain = Pronounce(a, 0..18); val s = plain.star(1); val e = s.save(emptyList(), "Стар+ый * з+амок", Pronounce.Scope.BOOK)
+        assertEquals(1, e.size)
+        assertEquals("запятая - другая фраза", "Стар+ый ржавый з+амок на горе. Старый, медный замок.", read(a, e)); assertEquals("Он видел стар+ый кованый з+амок. Старый. Медный замок. Старый замок.", read(b, e))
+        assertEquals("Крепость на горе.", read(a, s.save(emptyList(), "крепость", Pronounce.Scope.BOOK)).substringBefore(" Старый"))
+        // открывают то же место в другом абзаце - звездочка на месте
+        val again = at(b.text, "кованый").let { Pronounce(b, it.range) }.over(Pronounce.at(b, e)); val (q, say) = again.ofBook(e)!!
+        assertEquals("старый * замок", q.key); assertEquals("Стар+ый * з+амок", say); assertEquals(emptyList<ParaEdit>(), q.remove(e))
+        assertNull(plain.ofBook(emptyList()))
+        val exact = plain.save(e, "дворец", Pronounce.Scope.BOOK); assertEquals(2, exact.size); assertEquals("Дворец на горе", read(a, exact).substringBefore('.')); assertTrue("кованый з+амок" in read(b, exact))
+        val back = s.save(exact, "изба", Pronounce.Scope.BOOK); assertEquals("здесь слышно новое", "Изба на горе", read(a, back).substringBefore('.'))
+        assertEquals("во всех книгах: правка этой ее не глушит", emptyList<ParaEdit>(), s.save(e, "з+амок", Pronounce.Scope.ALL))
+        assertEquals("та же строка словаря", s.line("Стар+ый * з+амок"), Pronounce.line(e[0].word, e[0].replacement))
+    }
+
+    /** Строка со звездочкой: прозвучит ли, и кто ее заглушит. */
+    @Test fun starBlockers() {
+        val s = at("Старый ржавый замок. Старый медный замок.", "Старый").with(r = 2).star(1); val (kind, line) = s.line("старый * з+амок")
+        fun by(vararg r: String) = PronounceCheck(s, doc(s.para), emptyList(), emptySet(), listOf(Dicts.MAIN to emptyList(), "Мои" to r.toList()), emptyList(), Dicts.MAIN).blocker(kind, line, "старый * з+амок")
+        assertNull(by()); assertEquals("старый ржавый замок", by("старый ржавый замок = крепость"))
+    }
+
     private fun doc(vararg p: Para) = BookDoc("t", "a", "ru", listOf(Chapter("", p.toList())), emptyMap(), null)
 
     /** [right]: слово вместе с соседом справа. [r], [s] - списки по порядку: замены и ударения после "Основного". Как в [ru.kost.ruvoice.DictCache]. */

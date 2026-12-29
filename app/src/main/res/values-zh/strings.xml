@@ -1179,6 +1179,7 @@
     <string name="reader_copy">复制句子</string>
     <string name="reader_select">选择文本</string>
     <string name="reader_stress">重音</string>
+    <string name="reader_replace">加入替换</string>
     <string name="reader_signs">逐字符朗读</string>
     <string name="reader_copied">已复制</string>
     <string name="reader_marks_send">以文本发送</string>
@@ -1197,7 +1198,12 @@
     <string name="pron_pick">修正哪个词？</string>
     <string name="pron_title">如何朗读</string>
     <string name="pron_add">添加单词%s</string>
-    <string name="pron_drop">移除单词%s</string>
+    <string name="pron_drop">移除单词</string>
+    <string name="pron_star">任意单词</string>
+    <string name="pron_starred">任意单词，代替“%s”</string>
+    <string name="pron_unstar">恢复“%s”</string>
+    <string name="pron_word_menu">更改</string>
+    <string name="pron_star_hint">星号处可以是任意单词，并按原文朗读。因此修正对整本书或所有书生效</string>
     <string name="pron_listen">在句子中试听</string>
     <string name="pron_two_ways">这个词有多种读法。最好添加相邻的词，这样修正只在它们一起出现时生效</string>
     <string name="pron_in_dict">词典中：%s</string>
@@ -2099,7 +2105,7 @@
     <string name="ps_words_volume">音量键, 翻页</string>
     <string name="ps_words_touch">点按, 滑动, 区域, 左手, 翻页</string>
     <string name="ps_words_center">点按, 区域, 误触, 自动播放, 自动朗读, 按钮, 播放器</string>
-    <string name="ps_words_hold_text">长按, 菜单, 选中, 选择, 读音, 复制, 分享, 词典</string>
+    <string name="ps_words_hold_text">长按, 菜单, 选中, 选择, 读音, 短语替换, 复制, 分享, 词典</string>
     <string name="ps_words_edges">手势, 滑动, 误触, 返回, 亮度, 隐藏, 弹出</string>
     <string name="ps_words_headset">耳机, 蓝牙, 按键, 双击</string>
     <string name="ps_words_marks">书签, 标记, 振动, 通知栏, 手表</string>
@@ -2224,7 +2230,7 @@
     <string name="help_top">点按页面顶部边缘</string>
     <string name="help_top_text">恢复已隐藏的顶栏和按钮</string>
     <string name="help_hold">长按词语</string>
-    <string name="help_hold_text">选中词语。拖动两端可扩大范围，拖到页面顶部或底部会翻页。选区上方的工具栏：从这里朗读、复制、分享、修正词语重音。使用屏幕阅读器时打开词语菜单</string>
+    <string name="help_hold_text">选中词语。拖动两端可扩大范围，拖到页面顶部或底部会翻页。选区上方的工具栏：从这里朗读、复制、分享、修正词语重音、为最多五个词的短语添加替换。使用屏幕阅读器时打开词语菜单</string>
     <string name="help_hold_read">从这里朗读</string>
     <string name="help_hold_fix">修正该词读音或查看原因</string>
     <string name="help_edge">在边缘上下滑动</string>

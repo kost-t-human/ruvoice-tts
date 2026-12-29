@@ -349,10 +349,12 @@ class Replacements private constructor(private val rules: List<Rule>, private va
             val vw = value.split(' ').filter { it.isNotEmpty() }
             fun lead(w: String) = w.startsWith("*")
             fun trail(w: String) = w.endsWith("*") && w.length > 1
-            if (kw.size == vw.size && kw.all { '*' !in it.trim('*') })
+            if (kw.size == vw.size && kw.all { it != "*" && '*' !in it.trim('*') })
                 return kw.indices.joinToString(" ") { i -> (if (lead(kw[i])) "*" else "") + vw[i] + (if (trail(kw[i])) "*" else "") }
-            val pre = if (lead(key)) "*" else ""
-            val post = if (trail(key)) "*".repeat(key.count { it == '*' } - pre.length) else ""
+            // отдельная «*» — целое слово: оно остаётся через пробел, иначе слиплось бы с заменой
+            fun alone(i: Int) = key.getOrElse(i - 1) { ' ' } == ' ' && key.getOrElse(i + 1) { ' ' } == ' '
+            val pre = if (!lead(key)) "" else if (alone(0)) "* " else "*"
+            val post = if (trail(key)) key.indices.filter { key[it] == '*' }.drop(if (pre.isEmpty()) 0 else 1).joinToString("") { if (alone(it)) " *" else "*" } else ""
             return pre + value + post
         }
 

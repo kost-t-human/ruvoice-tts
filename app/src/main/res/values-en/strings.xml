@@ -1195,6 +1195,7 @@
     <string name="reader_copy">Copy phrase</string>
     <string name="reader_select">Select text</string>
     <string name="reader_stress">Stress</string>
+    <string name="reader_replace">Replace</string>
     <string name="reader_signs">Spell it out</string>
     <string name="reader_copied">Copied</string>
     <string name="reader_marks_send">Send as text</string>
@@ -1213,7 +1214,12 @@
     <string name="pron_pick">Which word to fix?</string>
     <string name="pron_title">How to read</string>
     <string name="pron_add">Add the word %s</string>
-    <string name="pron_drop">Remove the word %s</string>
+    <string name="pron_drop">Remove the word</string>
+    <string name="pron_star">Any word</string>
+    <string name="pron_starred">Any word instead of \"%s\"</string>
+    <string name="pron_unstar">Put \"%s\" back</string>
+    <string name="pron_word_menu">Change</string>
+    <string name="pron_star_hint">Any word fits in place of the asterisk and is read as it is. So the fix applies to the whole book or to all books</string>
     <string name="pron_listen">Listen in the sentence</string>
     <string name="pron_two_ways">This word is read in different ways. Better add a neighbouring word: then the fix applies only together with it</string>
     <string name="pron_in_dict">In the dictionary: %s</string>
@@ -2132,7 +2138,7 @@
     <string name="ps_words_volume">page turn, flip</string>
     <string name="ps_words_touch">taps, swipe, zones, left-handed, page turn</string>
     <string name="ps_words_center">taps, zones, by accident, starts by itself, plays by itself, buttons, player</string>
-    <string name="ps_words_hold_text">long press, word menu, select, selection, pronunciation, copy, share, dictionary</string>
+    <string name="ps_words_hold_text">long press, word menu, select, selection, pronunciation, replace a phrase, copy, share, dictionary</string>
     <string name="ps_words_edges">gestures, swipe, by accident, back, brightness, hide, pops up</string>
     <string name="ps_words_headset">earphones, headphones, bluetooth, button, double press</string>
     <string name="ps_words_marks">bookmarks, mark, vibration, notification, watch</string>
@@ -2260,7 +2266,7 @@
     <string name="help_top">Tap the page near the top edge</string>
     <string name="help_top_text">Bring back the hidden header and buttons</string>
     <string name="help_hold">Hold a word</string>
-    <string name="help_hold_text">Select it. Drag the ends, at the top or bottom the page turns. The panel above the selection: read from here, copy, share, fix the stress of a word. With a screen reader, the word menu</string>
+    <string name="help_hold_text">Select it. Drag the ends, at the top or bottom the page turns. The panel above the selection: read from here, copy, share, fix the stress of a word, replace a phrase of up to five words. With a screen reader, the word menu</string>
     <string name="help_hold_read">Read aloud from here</string>
     <string name="help_hold_fix">Fix its pronunciation or see why it reads so</string>
     <string name="help_edge">Slide up or down at the edge</string>

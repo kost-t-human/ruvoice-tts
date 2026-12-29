@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.book.ParaKind
 
 /** Выделение текста на странице: сквозные места книги включительно. */
 object PageSelection {
@@ -38,4 +39,12 @@ object PageSelection {
 
     /** Выделено ровно одно слово. */
     fun single(doc: BookDoc, sel: IntRange): Boolean = ReaderRules.para(doc, sel.first).let { p -> Pronounce.wordAt(p.text, sel.first - p.start) == sel.first - p.start..sel.last - p.start }
+
+    /** Больше слов из выделенного в замены не взять. */
+    const val PHRASE = 5
+    /** Выделенная фраза в 2-[PHRASE] слов, задетые слова целиком; null - слов не столько или между ними не только пробел и запятая. */
+    fun phrase(doc: BookDoc, sel: IntRange): Pronounce? {
+        val p = ReaderRules.para(doc, sel.first); if (p.kind == ParaKind.IMAGE || sel.last > p.start + p.text.length) return null
+        return Pronounce.phrase(p, sel.first - p.start..sel.last - p.start)?.takeIf { it.parts.size in 2..PHRASE }
+    }
 }

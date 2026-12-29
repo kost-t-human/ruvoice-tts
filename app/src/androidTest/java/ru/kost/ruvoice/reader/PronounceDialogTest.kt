@@ -83,7 +83,9 @@ class PronounceDialogTest : BookScreen() {
     private fun ViewGroup.findRow(start: Int) = children.firstOrNull { it.tag == start } as ViewGroup?
     private fun tapVowel(start: Int, pos: Int) = tapOn(allOf(withTagValue(`is`(pos as Any)), withParent(withTagValue(`is`(start as Any)))), isDialog())
     private fun addWord(w: String) = tapOn(withContentDescription(str(R.string.pron_add, w)), isDialog())
-    private fun dropWord(w: String) = tapOn(withContentDescription(str(R.string.pron_drop, w)), isDialog())
+    private fun wordMenu(w: String, what: String) { tapOn(withContentDescription(w), isDialog()); tapOn(withText(what), isPlatformPopup()) }
+    private fun dropWord(w: String) = wordMenu(w, str(R.string.pron_drop))
+    private fun starWord(w: String) = wordMenu(w, str(R.string.pron_star) + " (*)")
     private fun field() = main { a.pronouncing!!.dialog.findViewById<TextView>(R.id.readAs)!!.text.toString() }
     private fun type(t: String) = onView(withId(R.id.readAs)).inRoot(isDialog()).perform(replaceText(t))
     private fun read() = main { a.findViewById<View>(R.id.play).performClick() }.also { waitFor("слово", 90_000) { now.playing && now.wordEnd > now.offset } }
@@ -353,6 +355,33 @@ class PronounceDialogTest : BookScreen() {
         waitFor("записано") { replace.readText().isNotEmpty() }
         assertTrue(replace.readText(), Regex("старый замок = ст\\+?ар\\+?ый зам\\+ок\n").matches(replace.readText())); assertEquals("", stress.readText())
         val m = model(); assertTrue(m, "зам+ок" in m); assertTrue(m, "з+амок" in m.substringAfter("зам+ок"))
+    }
+
+    /** Звездочка вместо слова: правка на всю книгу подходит к любому слову, открывается с нею же и снимается целиком. */
+    @Test fun starForAnyWord() = reader("Старый ржавый замок виден издали.", "Старый медный замок виден издали.", "Кто-то вышел.") {
+        val at = paras[0].text.indexOf("замок"); fun para() = main { a.pronouncing!!.dialog.findViewById<View>(R.id.scopePara)!!.isEnabled }
+        fix("замок", 0); addWord("ржавый"); addWord("Старый"); tapVowel(at, 1); assertTrue(para())
+        starWord("ржавый"); assertEquals("Старый * замок", words()); assertFalse("только здесь - незачем", para()); assertEquals(1, checked(at))
+        seen(withText(R.string.pron_star_hint), isDialog()); assertEquals(R.id.scopeBook, main { a.pronouncing!!.dialog.findViewById<RadioGroup>(R.id.scopes)!!.checkedRadioButtonId })
+        turn(); tryFor { assertEquals("Старый * замок", words()) }
+        tapOn(withId(R.id.modeReplace), isDialog()); assertEquals("Старый * замок", field())
+        wordMenu(str(R.string.pron_starred, "ржавый"), str(R.string.pron_unstar, "ржавый")); assertEquals("Старый ржавый замок", field()); assertTrue(para())
+        starWord("ржавый"); type("Старый * дворец"); save()
+        waitFor("правка") { store.all().single().edits.singleOrNull()?.let { it.word == "старый * замок" && it.replacement == "Старый * дворец" } == true }
+        waitFor("окно закрыто") { main { a.hasWindowFocus() } }
+        val m = model().replace("+", ""); assertTrue(m, "ржавый дворец" in m && "медный дворец" in m)
+        fix("медный", 1); tryFor { assertEquals("Старый * замок", words()); assertEquals("Старый * дворец", field()) }
+        tapOn(withId(R.id.remove), isDialog()); waitFor("снята") { store.all().single().edits.isEmpty() }
+    }
+
+    /** Звездочка во всех книгах: строка замен с маской, крайнее слово тоже можно. */
+    @Test fun starEverywhere() = reader("Старый замок виден издали.", "Старый забор виден издали.", "Кто-то вышел.") {
+        fix("замок", 0); addWord("Старый"); starWord("замок")   // второй звездочки уже не поставить
+        tapOn(withContentDescription("Старый"), isDialog()); onView(withText(str(R.string.pron_star) + " (*)")).inRoot(isPlatformPopup()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+        androidx.test.espresso.Espresso.pressBack()
+        tapOn(withId(R.id.modeReplace), isDialog()); type("Древний *"); tapOn(withId(R.id.scopeAll), isDialog()); Thread.sleep(500); warned(null); save()
+        waitFor("записано") { replace.readText().isNotEmpty() }; assertEquals("старый * = Древний *\n", replace.readText())
+        val m = model().replace("+", ""); assertTrue(m, "древний замок" in m && "древний забор" in m)
     }
 
     /** Прежняя правка слова внутри новой фразы: видна, заменяется, "Отменить" ее возвращает. Слово открывается вместе с фразой. */
@@ -965,8 +994,8 @@ class PronounceDialogTest : BookScreen() {
         fix("замок", 0)
         for (id in listOf(R.string.save, R.string.cancel)) onView(withText(id)).inRoot(isDialog()).check(matches(isDisplayed()))
         addWord("Старый")
-        onView(withContentDescription(str(R.string.pron_drop, "Старый"))).inRoot(isDialog()).check(matches(withText("Старый")))
-        onView(withContentDescription(str(R.string.pron_drop, "замок"))).inRoot(isDialog()).check(matches(withText("замок")))
+        onView(withContentDescription("Старый")).inRoot(isDialog()).check(matches(withText("Старый")))
+        onView(withContentDescription("замок")).inRoot(isDialog()).check(matches(withText("замок")))
         onView(withContentDescription(str(R.string.pron_add, "стоял"))).inRoot(isDialog()).check(matches(withText("стоял")))
     }
 

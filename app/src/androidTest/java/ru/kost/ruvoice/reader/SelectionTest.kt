@@ -12,6 +12,7 @@ import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -80,6 +81,15 @@ class SelectionTest : BookScreen() {
         hold("Старик"); assertFalse("скобки рядом, но не в слове", offers(a, R.string.reader_skip)); stretch("сел"); chosen(a, R.string.reader_skip)
         tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skip_round, 1, 1)), androidx.test.espresso.matcher.RootMatchers.isDialog())
         waitFor("правило") { store.all().single().skips.size == 1 }
+    }
+
+    /** Фразу до пяти слов можно сразу взять в замены: окно открывается на поле с нею. */
+    @Test fun phraseToReplace() = reader {
+        hold("сел"); assertFalse("у слова - ударение", offers(a, R.string.reader_replace)); stretch("печи"); assertFalse(offers(a, R.string.reader_stress)); chosen(a, R.string.reader_replace); gone()
+        seen(withId(R.id.readAs), isDialog()); assertEquals("сел у печи", main { a.pronouncing!!.dialog.findViewById<android.widget.TextView>(R.id.readAs)!!.text.toString() })
+        androidx.test.espresso.Espresso.onView(withId(R.id.readAs)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("лег")); tapOn(withText(R.string.save), isDialog())
+        waitFor("записано") { store.all().single().edits.singleOrNull()?.replacement == "лег" }
+        hold("Старик"); stretch("сел"); assertFalse("скобка между словами", offers(a, R.string.reader_replace)); main { pv.deselect() }
     }
 
     /** Голос ушел со страницы: она на месте, пока выделено; сняли - догоняет. Листнули сами - остается, есть кнопка к чтению. */

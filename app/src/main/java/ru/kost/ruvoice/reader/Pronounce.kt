@@ -11,8 +11,8 @@ import ru.kost.ruvoice.player.TtsTexts
 import ru.kost.ruvoice.text.Replacements
 
 /** Поправка произношения слова или фразы из книги, решения без Android. [range] - от начала первого слова до конца последнего
- * в тексте абзаца [para]. */
-class Pronounce(val para: Para, val range: IntRange) {
+ * в тексте абзаца [para]. [marked] - места слов, вместо которых подойдет любое ("старый * замок"). */
+class Pronounce(val para: Para, val range: IntRange, marked: Set<Int> = emptySet()) {
     enum class Scope { /** Только это место книги. */ PARA, /** Все такие места этой книги. */ BOOK, /** Во всех книгах. */ ALL }
 
     private val all by lazy { WORD.findAll(para.text).map { it.range }.toList() }
@@ -23,6 +23,21 @@ class Pronounce(val para: Para, val range: IntRange) {
     val starts: List<Int> get() = words.map { it.first }
     /** Слово или вся фраза: между словами пробел или запятая с пробелом, сколько бы их ни стояло в книге. */
     val word: String by lazy { say(parts) }
+
+    /** Места звездочек. Хотя бы одно слово остается словом: одни звездочки подошли бы к любой фразе. */
+    val stars: Set<Int> by lazy { (marked intersect starts.toSet()).takeIf { it.size < words.size }.orEmpty() }
+    fun starred(i: Int) = words[i].first in stars
+    fun canStar(i: Int) = starred(i) || stars.size + 1 < words.size
+    /** Слово [i] - звездочкой, а звездочка - снова словом. */
+    fun star(i: Int) = Pronounce(para, range, words[i].first.let { if (it in stars) stars - it else stars + it })
+    /** Какой фразу ищут в книге и списках: строчными, со звездочками. */
+    val key: String by lazy { say(parts.mapIndexed { i, w -> if (starred(i)) "*" else w }).lowercase() }
+    /** Чтение [say] для этого места: вместо звездочек - слова книги, теми же правилами, что в словаре. */
+    fun fill(say: String): String {
+        if (stars.isEmpty()) return say
+        val own = parts.filterIndexed { i, _ -> starred(i) }.iterator()
+        return Replacements.implicitStars(key, say).map { if (it == '*' && own.hasNext()) own.next() else it.toString() }.joinToString("")
+    }
 
     /** Фраза, в которой слова читаются как [said]; пустое не читается. */
     fun say(said: List<String>): String = said.foldIndexed("") { i, s, w -> if (w.isEmpty()) s else if (s.isEmpty()) w else s + gap(words[i - 1], words[i]) + w }
@@ -38,17 +53,21 @@ class Pronounce(val para: Para, val range: IntRange) {
         return Pronounce(para, w).over(edits - here(edits).toSet()).takeIf { it.words.size + words.size <= MAX }
     }
     /** Вместе с соседом. */
-    operator fun plus(o: Pronounce) = Pronounce(para, minOf(range.first, o.range.first)..maxOf(range.last, o.range.last))
+    operator fun plus(o: Pronounce) = Pronounce(para, minOf(range.first, o.range.first)..maxOf(range.last, o.range.last), stars + o.stars)
     /** Без крайнего слова; единственное не убирается. */
-    fun without(after: Boolean): Pronounce? = if (words.size < 2) null else if (after) Pronounce(para, range.first..words[words.size - 2].last) else Pronounce(para, words[1].first..range.last)
+    fun without(after: Boolean): Pronounce? = if (words.size < 2) null else if (after) Pronounce(para, range.first..words[words.size - 2].last, stars) else Pronounce(para, words[1].first..range.last, stars)
     /** Вместе с прежней правкой, внутри которой это слово. */
-    fun over(edits: List<ParaEdit>): Pronounce = here(edits).fold(this) { p, e -> Pronounce(para, minOf(p.range.first, e.from)..maxOf(p.range.last, minOf(e.to, para.text.length) - 1)) }
+    fun over(edits: List<ParaEdit>): Pronounce = here(edits).fold(this) { p, e -> Pronounce(para, minOf(p.range.first, e.from)..maxOf(p.range.last, minOf(e.to, para.text.length) - 1), p.stars) }
 
     /** Слово [i] с ударением на гласной [vowel] (место в слове). */
     fun stressed(vowel: Int, i: Int = 0) = parts[i].replaceRange(vowel, vowel, "+")
 
     /** Что записать: замена места в книге или, со [scope] BOOK, всех таких мест. */
-    fun edit(say: String, scope: Scope = Scope.PARA) = if (scope == Scope.BOOK) ParaEdit(ParaEdit.BOOK, 0, 0, say, word.lowercase()) else ParaEdit(para.start, range.first, range.last + 1, say, para.text.substring(range))
+    fun edit(say: String, scope: Scope = Scope.PARA) = if (scope == Scope.BOOK) ParaEdit(ParaEdit.BOOK, 0, 0, say, key) else place(fill(say))
+    /** Замена этого места ровно на [text]. */
+    internal fun place(text: String) = ParaEdit(para.start, range.first, range.last + 1, text, para.text.substring(range))
+    /** То же, когда [say] записано для всей книги. */
+    private fun ofWhole(say: String) = place(cased(fill(say)))
 
     /** Чтение [say], записанное с другого места книги: регистр здешний, по нему конвейер видит начало предложения. */
     private fun cased(say: String): String {
@@ -92,24 +111,27 @@ class Pronounce(val para: Para, val range: IntRange) {
     /** Правки книги после "Сохранить"; со [scope] ALL - без тех, что заглушили бы здесь новую строку списка. */
     fun save(edits: List<ParaEdit>, say: String, scope: Scope): List<ParaEdit> {
         if (scope == Scope.PARA) return put(edits, listOf(edit(say)))
-        val key = word.lowercase()
         val got = put(edits.filterNot { it.whole && it.word == key }, emptyList()) + (if (scope == Scope.BOOK) listOf(edit(say, scope)) else emptyList())
         // фраза или слово из нее уже правлены на всю книгу: там они нужны, а здесь новое закрепляется своей правкой
         val now = here(at(para, got))
-        return if (if (scope == Scope.BOOK) now.singleOrNull()?.let { it.from == range.first && it.to == range.last + 1 } == true else now.isEmpty()) got else got + edit(say)
+        return if (if (scope == Scope.BOOK) now.singleOrNull()?.let { it == ofWhole(say) } == true else now.isEmpty()) got else got + if (scope == Scope.BOOK) ofWhole(say) else edit(say)
     }
     /** Правки книги без той, что здесь действует: своей у этого места, а если ее нет - на всю книгу. */
     fun remove(edits: List<ParaEdit>): List<ParaEdit> = here(edits).ifEmpty {
-        val keys = here(at(para, edits)).map { Pronounce(para, it.from until it.to).word.lowercase() }
+        val all = acting(para, edits); val now = here(all.map { it.second }); val keys = all.filter { it.second in now }.map { it.first.word }
         edits.filter { it.whole && it.word in keys }
     }.let { edits - it.toSet() }
+
+    /** Правка всей книги, что действует ровно здесь: фраза с ее звездочками и как она записана. */
+    fun ofBook(edits: List<ParaEdit>): Pair<Pronounce, String>? = acting(para, edits).firstOrNull { (e, here) -> e.whole && here.from == range.first && here.to == range.last + 1 }
+        ?.let { (e, _) -> Pronounce(para, range, clean(e.word).split(GAP).mapIndexedNotNullTo(HashSet()) { i, w -> starts.getOrNull(i)?.takeIf { w == "*" } }) to e.replacement }
 
     /** Прежняя правка шире этого места, которую [put] не поделит: с записью она пропадет вся. */
     fun lost(edits: List<ParaEdit>): ParaEdit? = here(edits).firstOrNull { !inside(it) && split(it) == null }
 
     /** Строка в свой список: [say] - как читать, пусто - не читать. Ударение на одно слово идет в ударения, остальное -
      * в замены; слово с апострофом тоже: словарь ударений русского языка его не ищет. */
-    fun line(say: String): Pair<Dicts.Kind, String> = line(word.lowercase(), say)
+    fun line(say: String): Pair<Dicts.Kind, String> = line(key, say)
 
     companion object {
         /** То же для слова или фразы [key] строчными. */
@@ -125,23 +147,33 @@ class Pronounce(val para: Para, val range: IntRange) {
         /** Слово книги: с дефисом и апострофом целиком, мягкий перенос его не рвет. Без буквы (одинокий перенос или ударение) - не слово. */
         val WORD = Regex("\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*(?:[-'\u2019]\u00AD*\\p{L}[\\p{L}\\p{M}\u00AD]*)*")
         private val GAP = Regex(",?[\\s\\p{Z}]+")
+        /** Слово или звездочка в поле замены. */
+        private val SAID = Regex("[^\\s\\p{Z},]+")
         internal fun clean(s: String) = Pipeline.twinLetters(s).filter { it != '\u0301' && it != '\u00AD' }.replace('\u2019', '\'')
         /** Слова текста [t], какими их ищет [at]. */
         fun words(t: String): Set<String> = WORD.findAll(t).mapTo(HashSet()) { clean(it.value).lowercase() }
 
         /** Правки [edits], которые действуют в абзаце [para]: свои и на всю книгу, каждая на своих местах. Своя сильнее, из остальных
          * сильнее та, где больше слов. */
-        fun at(para: Para, edits: List<ParaEdit>): List<ParaEdit> {
-            val own = edits.filter { it.paraStart == para.start && it.fits(para.text) }; val whole = edits.filter { it.whole }
+        fun at(para: Para, edits: List<ParaEdit>): List<ParaEdit> = acting(para, edits).map { it.second }
+        /** То же вместе с тем, откуда правка взялась. При равном числе слов сильнее та, где меньше звездочек. */
+        private fun acting(para: Para, edits: List<ParaEdit>): List<Pair<ParaEdit, ParaEdit>> {
+            val own = edits.filter { it.paraStart == para.start && it.fits(para.text) }.map { it to it }; val whole = edits.filter { it.whole }
             if (whole.isEmpty()) return own
             val all = WORD.findAll(para.text).map { it.range }.toList(); val low = all.map { clean(para.text.substring(it)).lowercase() }; val out = own.toMutableList()
-            for ((e, key) in whole.map { it to clean(it.word).split(GAP) }.sortedByDescending { it.second.size }) for (i in 0..all.size - key.size) {
-                if (low[i] != key[0] || (1 until key.size).any { !GAP.matches(para.text.substring(all[i + it - 1].last + 1, all[i + it].first)) }) continue
-                val p = Pronounce(para, all[i].first..all[i + key.size - 1].last)
-                if (p.word.equals(clean(e.word), true) && out.none { it.from <= p.range.last && it.to > p.range.first }) out += p.edit(p.cased(e.replacement))
+            for ((e, key) in whole.map { it to clean(it.word).split(GAP) }.sortedWith(compareByDescending<Pair<ParaEdit, List<String>>> { it.second.size }.thenBy { (_, k) -> k.count { it == "*" } })) for (i in 0..all.size - key.size) {
+                if (key[0] != "*" && low[i] != key[0] || (1 until key.size).any { !GAP.matches(para.text.substring(all[i + it - 1].last + 1, all[i + it].first)) }) continue
+                val p = phrase(para, all.subList(i, i + key.size), key.indices.filter { key[it] == "*" })
+                if (p.key.equals(clean(e.word), true) && out.none { (_, o) -> o.from <= p.range.last && o.to > p.range.first }) out += e to p.ofWhole(e.replacement)
             }
             return out
         }
+
+        /** Фраза из слов [ws], [stars] - какие по счету звездочкой. */
+        internal fun phrase(para: Para, ws: List<IntRange>, stars: List<Int>) = Pronounce(para, ws.first().first..ws.last().last, stars.mapTo(HashSet()) { ws[it].first })
+        /** Слова, которые задевает [r], если между ними только пробел или запятая. */
+        fun phrase(para: Para, r: IntRange): Pronounce? = WORD.findAll(para.text).map { it.range }.filter { it.last >= r.first && it.first <= r.last }.toList()
+            .takeIf { ws -> ws.isNotEmpty() && ws.zipWithNext().all { (a, b) -> GAP.matches(para.text.substring(a.last + 1, b.first)) } }?.let { phrase(para, it, emptyList()) }
 
         /** Слово, на которое показали: [at] - место в тексте абзаца, конец слова тоже считается. */
         fun wordAt(text: String, at: Int): IntRange? = WORD.findAll(text).firstOrNull { at in it.range.first..it.range.last + 1 }?.range
@@ -162,7 +194,18 @@ class Pronounce(val para: Para, val range: IntRange) {
     /** Из текста поля - крайнее слово: каким его читала прежняя правка или само. */
     fun shrink(text: String, after: Boolean, edits: List<ParaEdit>): String {
         val i = if (after) parts.lastIndex else 0
-        return listOfNotNull(read(edits)[i], parts[i]).firstNotNullOfOrNull { said -> shrink(text, said, after).takeIf { it != text } } ?: text
+        return listOfNotNull("*".takeIf { starred(i) }, read(edits)[i], parts[i]).firstNotNullOfOrNull { said -> shrink(text, said, after).takeIf { it != text } } ?: text
+    }
+    /** Текст поля, когда слово [i] станет звездочкой ([star]) или снова словом. Не найти его там - прежний. */
+    fun swapped(text: String, i: Int): String {
+        fun shown(k: Int) = if (starred(k)) "*" else parts[k]
+        fun same(s: String) = s.replace("+", "").equals(shown(i), true)
+        val said = SAID.findAll(text).toList()
+        val at = (if (said.size == parts.size) said[i] else {
+            val there = said.filter { same(it.value) }; val here = parts.indices.filter { same(shown(it)) }
+            if (there.size == here.size) there[here.indexOf(i)] else null
+        }) ?: return text
+        return text.replaceRange(at.range, if (starred(i)) parts[i] else "*")
     }
     /** К тексту поля [text] - чтение соседа [o], который встал с этой стороны. */
     fun grow(text: String, o: Pronounce, said: String, after: Boolean): String {
@@ -177,7 +220,7 @@ class Pronounce(val para: Para, val range: IntRange) {
  * [into] - куда ляжет строка; [stress] - свои списки ударений после того, куда ляжет ударение; [user] - слова, о которых пользователь сказал сам; [edits] - правки книги. */
 class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdit>, private val user: Set<String>,
                      replace: List<Pair<String, List<String>>>, stress: List<Pair<String, List<String>>>, private val into: String = Dicts.MAIN) {
-    private val key = p.word.lowercase()
+    private val key = p.key
     /** Абзац, где это слово (фраза) осталось одно: такие же рядом закрыты и ответ не путают. */
     private val text: String
     /** Он же без самого слова: что в нем нашлось, прозвучит не здесь. */
@@ -186,11 +229,11 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
     private val later: String?
 
     init {
-        val same = Pronounce.WORD.findAll(p.para.text).map { it.range }.toList().windowed(p.parts.size) { Pronounce(p.para, it.first().first..it.last().last) }
-            .filter { (it.range.last < p.range.first || it.range.first > p.range.last) && it.word.equals(p.word, true) }
-        val others = same.fold(p.put(edits, emptyList())) { l, o -> l.filter { it !in o.here(l) } + o.edit("ъ".repeat(o.word.length)) }
+        val same = Pronounce.WORD.findAll(p.para.text).map { it.range }.toList().windowed(p.parts.size) { Pronounce.phrase(p.para, it, p.parts.indices.filter(p::starred)) }
+            .filter { (it.range.last < p.range.first || it.range.first > p.range.last) && it.key == p.key }
+        val others = same.fold(p.put(edits, emptyList())) { l, o -> l.filter { it !in o.here(l) } + o.place("ъ".repeat(o.word.length)) }
         fun built(l: List<ParaEdit>) = TtsTexts.build(p.para, 0, doc, false, l, "", "", "").text
-        text = built(others); rest = built(others + p.edit("ъ".repeat(p.word.length)))
+        text = built(others); rest = built(others + p.place("ъ".repeat(p.word.length)))
         val words = TOKEN.findAll(text.lowercase()).mapTo(HashSet()) { it.value }
         this.replace = replace.map { (n, lines) -> n to lines.filter { l ->
             Replacements.split(l)?.first?.let { k -> k.startsWith("~") || '*' in k || TOKEN.findAll(k.lowercase()).all { it.value in words } } == true } }
@@ -203,15 +246,16 @@ class PronounceCheck(private val p: Pronounce, doc: BookDoc, edits: List<ParaEdi
         val probe = if (replaces) Replacements.split(line)?.first ?: return null else key
         val all = DictCache.oneWord(probe)?.let { user + it } ?: user
         val mine = if (replaces) "$probe = $MARK" else null
+        val stood = if (p.stars.isEmpty()) probe else p.word.lowercase(); val said = p.fill(say)
         val lines = replace.flatMap { (n, l) -> (if (n == Dicts.SYSTEM) l.filter { DictCache.keeps(it, all) } else l) + (if (n == into) listOfNotNull(mine) else emptyList()) }
         val rules = Replacements.parse(lines); val out = marks(rules.apply(text))
         val apart = marks(rules.apply(rest))
         fun here(w: String) = count(out, w) > count(apart, w)
-        if (MARK in out || say.isNotEmpty() && here(say)) return null
+        if (MARK in out || said.isNotEmpty() && here(said)) return null
         if (!replaces && here(key)) return later?.takeIf { !DictLines.parseStress(it)?.second.equals(say, true) }
-        if (!has(marks(text), probe)) return ""
+        if (!has(marks(text), stood)) return ""
         return lines.filter { it != mine }.sortedByDescending { Replacements.split(it)?.first?.length ?: 0 }
-            .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), probe) }?.let { Replacements.split(it)?.first } ?: probe
+            .firstOrNull { !has(marks(Replacements.parse(listOf(it)).apply(text)), stood) }?.let { Replacements.split(it)?.first } ?: probe
     }
 
     private fun has(t: String, w: String) = count(t, w) > 0

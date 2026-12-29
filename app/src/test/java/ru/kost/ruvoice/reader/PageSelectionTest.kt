@@ -67,4 +67,15 @@ class PageSelectionTest {
         assertTrue(one("Кто-то")); assertTrue(one("во\u00ADшел"))
         for (s in listOf("Раз - два", "три.", "1945", "Кто", " в")) assertFalse(s, one(s))
     }
+
+    /** Фраза для замены: от двух до пяти слов подряд, задетое слово целиком; через точку, скобку и абзац - нет. */
+    @Test fun phrase() {
+        val p = Para(ParaKind.TEXT, "Он видел старый, ржавый замок на горе. Кто-то вышел (тихо).", emptyList(), emptyList(), 50); val next = Para(ParaKind.TEXT, "Утро", emptyList(), emptyList(), 50 + p.text.length + 1)
+        val d = BookDoc("t", "a", "ru", listOf(Chapter("", listOf(p, next))), emptyMap(), null)
+        fun of(s: String) = (50 + p.text.indexOf(s)).let { PageSelection.phrase(d, it until it + s.length)?.word }
+        assertEquals("видел старый", of("видел старый")); assertEquals("задетые и знаки", "старый, ржавый", of("рый, ржав")); assertEquals("замок на горе", of(" замок на горе."))
+        assertEquals("Он видел старый, ржавый замок", of("Он видел старый, ржавый замок")); assertNull("шесть", of("Он видел старый, ржавый замок на"))
+        assertNull("одно слово", of("старый")); assertNull(of("горе. Кто-то")); assertNull(of("вышел (тихо"))
+        assertNull("два абзаца", PageSelection.phrase(d, 50 + p.text.indexOf("Кто")..next.start + 2)); assertNull(PageSelection.phrase(d, next.start..next.start + 3))
+    }
 }

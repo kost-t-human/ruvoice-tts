@@ -820,7 +820,7 @@ class ReaderActivity : AppCompatActivity() {
         if (kept.toPause && s.playing) { kept.toPause = false; play.postDelayed({ if (now.playing) focusPlay() }, 400) }
         toc?.update(::where, chapterNow())
         if (noting?.isShowing != true) kept.draft?.let { (p, text) -> editNote(p, text, returning()) }   // после поворота
-        if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, returning()) }
+        if (pronouncing?.dialog?.isShowing != true) kept.wording?.let { pronounce(doc, s.uri, it.place, it.edits, it, refocus = returning()) }
         light()
     }
     /** Книгу открыли через сутки и больше: один раз предложить начать оттуда же, откуда прошлый раз. Место [e] прочитано до запуска, "Играть" его
@@ -1686,20 +1686,22 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Окно "Как читать": открывается, когда прочитаны правки книги. */
-    private fun pronounce(word: Pronounce) {
+    private fun pronounce(word: Pronounce) = fixPhrase(word, replace = false)
+    /** [replace] - сразу на замене. */
+    private fun fixPhrase(word: Pronounce, replace: Boolean) {
         val doc = kept.doc ?: return; val uri = kept.uri ?: return
         val refocus = returning(); val turn = kept.turn
-        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (kept.doc === doc && kept.turn == turn && unwatch != null) pronounce(doc, uri, word, it, refocus = refocus) }
+        disk({ PlayerService.store(this).get(uri)?.edits.orEmpty() }) { if (kept.doc === doc && kept.turn == turn && unwatch != null) pronounce(doc, uri, word, it, replace = replace, refocus = refocus) }
     }
 
     /** После записи плеер считает остаток книги заново: правка слышна сразу. Не записалась - окно вернется с выбранным ([draft]). */
-    private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, draft: PronounceDialog.Draft? = null, refocus: () -> Unit) {
+    private fun pronounce(doc: BookDoc, uri: String, word: Pronounce, edits: List<ParaEdit>, draft: PronounceDialog.Draft? = null, replace: Boolean = false, refocus: () -> Unit) {
         val store = PlayerService.store(this); val turn = kept.turn
         lateinit var w: PronounceDialog
         w = PronounceDialog(this, doc, word, edits, whole = !OwnText.mine(uri), PlayerService.mute,
             pause = { now.playing.also { if (it) link.run { c -> c.pause() } } },
             resume = { if (kept.doc === doc && kept.turn == turn) sameBook { it.play() } },   // не ту, что просили открыть за это время
-            draft, keep = { kept.wording = it }) { p, scope, say, forms ->
+            draft, replace, keep = { kept.wording = it }) { p, scope, say, forms ->
             val was = kept.wording; kept.wording = null; var failed = true
             val to = Prefs(this).let { Dicts.Kind.values().associateWith(it::fixDict) }
             // запись и ее отмена; файлы - не на главном потоке
@@ -1727,11 +1729,11 @@ class ReaderActivity : AppCompatActivity() {
                 failed = false; back
             }, done = { if (!failed) w.goOn() }, last = {
                 // экран скрыт - окно откроет onState, когда вернутся
-                if (failed && kept.doc === doc && kept.wording == null) { kept.wording = was; if (was != null && unwatch != null) pronounce(doc, uri, word, edits, was, refocus) }
+                if (failed && kept.doc === doc && kept.wording == null) { kept.wording = was; if (was != null && unwatch != null) pronounce(doc, uri, word, edits, was, refocus = refocus) }
                 // открыто это или другое слово: книга ждет, пока закроют его; за это время просили другого - не ждет ничего
                 if (failed) pronouncing?.takeIf { it !== w && it.dialog.isShowing }?.let { if (kept.turn == turn) it.after(w) } ?: w.goOn()
             }) { undo ->
-                val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, p.word) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay)).let { if (forms.isEmpty()) it else getString(R.string.pron_saved_forms, it, forms.size) }
+                val text = if (say == null) getString(R.string.pron_removed) else if (say.isEmpty()) getString(R.string.pron_saved_skip, if (p.stars.isEmpty()) p.word else p.key) else getString(R.string.pron_saved, say.split(" ").joinToString(" ", transform = DictLines::accentDisplay)).let { if (forms.isEmpty()) it else getString(R.string.pron_saved_forms, it, forms.size) }
                 bar = snack(findViewById(R.id.root), text) { low().patient().setAction(R.string.undo) { write({ undo(); {} }) {} } }
             }
         }
@@ -2069,7 +2071,7 @@ class ReaderActivity : AppCompatActivity() {
         item(R.string.reader_read_from_here, main = true) { jump(r.first, play = true) }   // снимет его сам, см. [follow]
         item(android.R.string.copy, main = true) { copy(text()) }
         item(R.string.rec_share, main = true) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text()), null)) }
-        word?.let { w -> item(R.string.reader_stress, main = true) { pronounce(w) } }
+        word?.let { w -> item(R.string.reader_stress, main = true) { pronounce(w) } } ?: PageSelection.phrase(doc, r)?.let { w -> item(R.string.reader_replace, main = true) { fixPhrase(w, replace = true) } }
         item(lookupName()) { lookup(word?.word ?: text()) }
         word?.let { w ->
             item(R.string.reader_was) { was(w) }

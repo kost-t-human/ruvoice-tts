@@ -130,4 +130,15 @@ class ReplacementsWildTest {
         assertEquals("", Replacements.implicitStars("а*", ""))
         assertEquals("б", Replacements.implicitStars("***", "б"))
     }
+
+    /** Отдельная "*" - целое слово: без нее в замене слово остается своим, а не слипается с заменой. */
+    @Test fun loneStarStaysWord() {
+        fun read(rule: String, t: String) = Replacements.parse(listOf(rule)).apply(t)
+        assertEquals("крепость двери виден", read("замок * = крепость", "замок двери виден"))
+        assertEquals("старая крепость двери", read("замок * = старая крепость", "замок двери"))
+        assertEquals("большой старый дом", read("* замок = старый дом", "большой замок"))
+        assertEquals("новая крепость", read("старый * замок = новая крепость", "старый ржавый замок"))
+        assertEquals("новая большая крепость", read("старый * замок = новая большая крепость", "старый ржавый замок"))
+        assertEquals("старый ржавый з+амок", read("старый * замок = старый * з+амок", "старый ржавый замок"))
+    }
 }

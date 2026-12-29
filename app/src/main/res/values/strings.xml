@@ -1238,6 +1238,7 @@
     <string name="reader_copy">Скопировать фразу</string>
     <string name="reader_select">Выделить текст</string>
     <string name="reader_stress">Ударение</string>
+    <string name="reader_replace">В замены</string>
     <string name="reader_signs">Прочитать по буквам</string>
     <string name="reader_copied">Скопировано</string>
     <string name="reader_marks_send">Отправить текстом</string>
@@ -1256,7 +1257,12 @@
     <string name="pron_pick">Какое слово исправить?</string>
     <string name="pron_title">Как читать</string>
     <string name="pron_add">Добавить слово %s</string>
-    <string name="pron_drop">Убрать слово %s</string>
+    <string name="pron_drop">Убрать слово</string>
+    <string name="pron_star">Любое слово</string>
+    <string name="pron_starred">Любое слово вместо \"%s\"</string>
+    <string name="pron_unstar">Вернуть \"%s\"</string>
+    <string name="pron_word_menu">Изменить</string>
+    <string name="pron_star_hint">На месте звёздочки подойдёт любое слово, оно и прочитается. Поэтому правка действует во всей книге или во всех книгах</string>
     <string name="pron_listen">Прослушать в предложении</string>
     <string name="pron_two_ways">Это слово читается по-разному. Лучше добавить соседнее слово: тогда правка сработает только вместе с ним</string>
     <string name="pron_in_dict">В словаре: %s</string>
@@ -2212,7 +2218,7 @@
     <string name="ps_words_volume">громкость, перелистывать, перевернуть страницу</string>
     <string name="ps_words_touch">касания, свайп, зоны, левша, перелистывать</string>
     <string name="ps_words_center">касания, зоны, случайно, запускается само, само играет, включается сама, кнопки, плеер</string>
-    <string name="ps_words_hold_text">долгое нажатие, меню слова, выделить, выделение, произношение, скопировать, поделиться, словарь</string>
+    <string name="ps_words_hold_text">долгое нажатие, меню слова, выделить, выделение, произношение, замена фразы, скопировать, поделиться, словарь</string>
     <string name="ps_words_edges">жесты, свайп, случайно, назад, яркость, край, скрыть, выскакивает, выезжает</string>
     <string name="ps_words_headset">гарнитура, блютуз, bluetooth, кнопка, двойное нажатие</string>
     <string name="ps_words_marks">закладки, отметить, вибрация, шторка, часы</string>
@@ -2348,7 +2354,7 @@
     <string name="help_top">Коснуться страницы у верхнего края</string>
     <string name="help_top_text">Вернуть спрятанные шапку и кнопки</string>
     <string name="help_hold">Удерживать слово</string>
-    <string name="help_hold_text">Выделить. Тяните за края, у верха или низа страница перелистнётся. Панель над выделенным: читать отсюда, скопировать, поделиться, исправить ударение слова. С экранным чтецом - меню слова</string>
+    <string name="help_hold_text">Выделить. Тяните за края, у верха или низа страница перелистнётся. Панель над выделенным: читать отсюда, скопировать, поделиться, исправить ударение слова, добавить в замены фразу до пяти слов. С экранным чтецом - меню слова</string>
     <string name="help_hold_read">Читать вслух отсюда</string>
     <string name="help_hold_fix">Исправить его произношение или узнать, почему так читается</string>
     <string name="help_edge">Вести вверх или вниз у края</string>
