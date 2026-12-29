@@ -67,7 +67,7 @@ class SynthJobDeviceTest {
     @Before fun save() {
         liveSaved = HashMap(live.all); storeSaved = HashMap(store.all)
         assertFalse("выключите экранный чтец на время теста", ScreenReaders.anyActive(ctx))
-        Prefs(ctx).apply { voice = "xenia"; setRule("en_proxy_books", false); setRule("en_proxy_sr", false); if (allCores) setRule("fast_cores", false) }
+        Prefs(ctx).apply { voice = "xenia"; volume = 1f; setRule("en_proxy_books", false); setRule("en_proxy_sr", false); if (allCores) setRule("fast_cores", false) }
     }
 
     @After fun restore() { ScreenReaders.selfAs = null; restorePrefs(live, liveSaved); restorePrefs(store, storeSaved) }
