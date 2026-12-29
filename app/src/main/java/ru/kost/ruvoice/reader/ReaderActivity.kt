@@ -124,6 +124,7 @@ import ru.kost.ruvoice.player.RecordState
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
 import ru.kost.ruvoice.player.Trouble
+import ru.kost.ruvoice.reader.RecordedActivity.Companion.buttons
 import ru.kost.ruvoice.reader.RecordedActivity.Companion.handOut
 import ru.kost.ruvoice.say
 import ru.kost.ruvoice.snack
@@ -855,6 +856,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun light() {
         val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit || kept.auto
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
+        heading[BookAct.AUTO].run { if (isSelected != kept.auto) { isSelected = kept.auto; setIconResource(if (kept.auto) R.drawable.ic_stop else R.drawable.ic_auto) } }
     }
     private var lit = false
     @VisibleForTesting internal var litMs: Long? = null
@@ -900,7 +902,12 @@ class ReaderActivity : AppCompatActivity() {
     private fun autoStart() {
         if (now.playing) link.run { it.pause() }
         kept.auto = true; light(); autoRun()
-        bar = snack(findViewById(R.id.root), getString(R.string.auto_on, prefs.autoSpeed), noticeMs().toInt()) { low().setTextMaxLines(8).patient().setAction(R.string.auto_tune) { tuning = ReaderSheets.auto(this@ReaderActivity, prefs).own() } }
+        bar = snack(findViewById(R.id.root), getString(R.string.auto_on, prefs.autoSpeed), noticeMs().toInt()) {
+            low().setTextMaxLines(8).patient()
+            val tune = { tuning = ReaderSheets.auto(this@ReaderActivity, prefs).own() }
+            if (BookAct.AUTO in prefs.headButtons) setAction(R.string.auto_tune) { tune() }
+            else buttons(listOf(R.string.auto_tune to { dismiss(); tune() }, R.string.auto_add to { dismiss(); prefs.headButtons += BookAct.AUTO; heading.arrange() }))
+        }
     }
     /** Касание середины, пункт меню, конец книги; [quiet] - включили голос или открыли другую книгу, это видно и так. */
     private fun autoStop(quiet: Boolean = false) {

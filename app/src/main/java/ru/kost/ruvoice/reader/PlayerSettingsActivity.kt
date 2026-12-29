@@ -766,6 +766,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         amount(R.string.ps_flip_ms, "turnMs", R.string.ps_num_ms, listOf(150, 300, 500, 800), { getString(R.string.ps_ms, it) }, r::turnMs, turns) { r.turnMs = it }
         toggle(R.string.ps_flip_voice, R.string.ps_flip_voice_hint, r::turnVoice, turns) { r.turnVoice = it }
         slider(R.string.auto_speed, { 60f }, 800f, 10f, { getString(R.string.auto_wpm, it.toInt()) }, { r.autoSpeed.toFloat() }, R.string.auto_speed_hint, back = keys("autoSpeed")) { r.autoSpeed = it.toInt() }
+        part(R.string.auto_button, BookAct.AUTO, r::headButtons, emptyList()) { r.headButtons = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
         section(R.string.ps_headset)
         into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })

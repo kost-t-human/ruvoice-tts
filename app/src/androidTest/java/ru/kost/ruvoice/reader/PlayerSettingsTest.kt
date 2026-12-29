@@ -410,6 +410,7 @@ class PlayerSettingsTest : BookScreen() {
         for ((i, n) in listOf(10, 30, 60, 180).withIndex().reversed()) { pick(R.string.ps_hold, i); assertEquals(n, p.holdMinutes) }
         for ((i, a) in HeadsetAct.SIDES.withIndex().reversed()) { pick(R.string.ps_side_short, i); assertEquals(a, p.sideShort); pick(R.string.ps_side_long, i); assertEquals(a, p.sideLong) }
         flip(R.string.ps_panel_timer); assertTrue(p.panelTimer)
+        slide(R.string.auto_speed, 300f); assertEquals(300, r.autoSpeed); flip(R.string.auto_button); assertEquals(BookAct.AUTO, r.headButtons.last()); flip(R.string.auto_button); assertFalse(BookAct.AUTO in r.headButtons)
         for ((i, a) in HeadsetAct.SHADE.withIndex().reversed()) { pick(R.string.ps_shade_first, i); assertEquals(a, p.shadeFirst); pick(R.string.ps_shade_second, i); assertEquals(a, p.shadeSecond) }
         main { row(R.string.ps_shade_line).performClick() }; tapOn(withText(R.string.ps_shade_left), isDialog()); tapOn(withText(R.string.save), isDialog()); assertEquals(ShadePart.entries.toSet() - ShadePart.SAY, p.shadeLine)
         for (i in 2 downTo 0) { pick(R.string.ps_back_over, i); assertEquals(i, p.backOver); for (t in listOf(R.string.ps_back_shown, R.string.ps_reading_shown)) assertEquals("срок кнопки, которой нет", i != 2, shown(t)) }

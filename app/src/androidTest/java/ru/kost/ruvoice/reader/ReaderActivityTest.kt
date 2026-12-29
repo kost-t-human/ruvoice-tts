@@ -1420,6 +1420,20 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Автолистание предлагает свою кнопку в шапку; она включает и выключает, а предложения больше нет. */
+    @Test fun autoOffersButton() {
+        val r = ReadingPrefs(ctx); assertFalse(BookAct.AUTO in r.headButtons)
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val b = main { a.findViewById<View>(R.id.auto) }; assertFalse(main { b.isShown })
+            main { a.act(BookAct.AUTO) }; tapOn(withText(R.string.auto_add), androidx.test.espresso.matcher.RootMatchers.withDecorView(org.hamcrest.Matchers.`is`(main { a.window.decorView })))
+            waitFor("кнопка в шапке") { main { b.isShown } }; assertEquals(BookAct.AUTO, r.headButtons.last()); assertTrue(main { a.autoOn && b.isSelected })
+            press(R.id.auto); waitFor("выключено") { !main { a.autoOn || b.isSelected } }
+            press(R.id.auto); waitFor("включено") { main { a.autoOn && b.isSelected } }; onView(withText(R.string.auto_add)).check(doesNotExist())
+            press(R.id.auto); waitFor("снова выключено") { !main { a.autoOn } }
+        }
+    }
+
     /** Кнопки шапки: выбранные и по порядку; быстрое меню открывается кнопкой, значок закрывает его и делает свое. */
     @Test fun quickMenu() {
         val r = ReadingPrefs(ctx); r.headButtons = listOf(BookAct.QUICK, BookAct.CONTENTS, BookAct.VOICE); r.quick = listOf(BookAct.FIND, BookAct.FULL)

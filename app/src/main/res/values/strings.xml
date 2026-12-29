@@ -2614,6 +2614,8 @@
     <string name="auto_speed">Скорость автолистания</string>
     <string name="auto_wpm">%d слов в минуту</string>
     <string name="auto_tune">Скорость</string>
+    <string name="auto_button">Кнопка автолистания в шапке книги</string>
+    <string name="auto_add">Кнопку в шапку</string>
     <string name="auto_off">Автолистание остановлено</string>
     <string name="auto_on">Автолистание: %d слов в минуту. Касание середины страницы остановит его.</string>
     <string name="auto_speed_hint">Для чтения глазами, без голоса. Включается в книге: «⋮», «Дополнительно», «Автолистание», или кнопкой в шапке и быстром меню. Свиток едет плавно, страницы листаются сами.</string>
