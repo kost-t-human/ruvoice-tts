@@ -1398,6 +1398,28 @@ class ReaderActivityTest : BookScreen() {
         }
     }
 
+    /** Автолистание: страница уходит сама, касание середины останавливает, голос тоже; свиток едет, экран не гаснет. */
+    @Test fun autoTurns() {
+        val r = ReadingPrefs(ctx); r.autoSpeed = 800
+        fun at() = main { pv.page!!.startOffset }
+        reader { sc ->
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val from = at(); main { a.act(BookAct.AUTO) }; assertTrue(main { pv.keepScreenOn })
+            waitFor("листнула", 30_000) { at() > from }; assertFalse(now.playing)
+            recreate(sc); val turned = at(); waitFor("и после поворота", 30_000) { at() > turned }
+            tap(0.5f); waitFor("остановлено") { !main { pv.keepScreenOn } }; assertFalse("касание не читает", now.playing)
+            val stays = at(); Thread.sleep(4000); assertEquals(stays, at())
+            main { a.act(BookAct.AUTO) }; press(R.id.play); playing(); waitFor("голос важнее") { !main { a.autoOn } }
+            press(R.id.play)
+        }
+        r.scroll = true
+        reader {
+            waitFor("сверстано") { !main { pv.book!!.estimated() } }
+            val from = at(); main { a.act(BookAct.AUTO) }; waitFor("едет", 20_000) { at() > from }
+            tap(0.5f); waitFor("встал") { !main { a.autoOn } }; val stays = at(); Thread.sleep(1500); assertEquals(stays, at())
+        }
+    }
+
     /** Кнопки шапки: выбранные и по порядку; быстрое меню открывается кнопкой, значок закрывает его и делает свое. */
     @Test fun quickMenu() {
         val r = ReadingPrefs(ctx); r.headButtons = listOf(BookAct.QUICK, BookAct.CONTENTS, BookAct.VOICE); r.quick = listOf(BookAct.FIND, BookAct.FULL)

@@ -88,7 +88,7 @@ object Help {
             if (r.footPlace == FootPlace.OFF || spoken) null else if (FootPart.TITLE in r.foot) row(R.string.help_foot, R.string.help_foot_text) else if (FootPart.NAME in r.foot) row(R.string.help_foot_chapter, R.string.reader_contents) else null,
             if (r.pinchFont) row(R.string.help_pinch, R.string.help_pinch_text) else null,
             row(R.string.help_note, R.string.help_note_text), if (r.markNotes) row(R.string.help_mark, R.string.help_mark_text) else null, if (r.markFixes) row(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint) else null, if (r.sleptBar) row(R.string.help_slept, R.string.help_slept_text) else null, row(R.string.help_image, R.string.help_image_text),
-            volume.ifEmpty { null }?.let { R.string.help_volume to it })
+            volume.ifEmpty { null }?.let { R.string.help_volume to it }, if (spoken) null else row(R.string.auto_title, R.string.auto_help))
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),
             row(R.string.help_number, R.string.help_number_text),

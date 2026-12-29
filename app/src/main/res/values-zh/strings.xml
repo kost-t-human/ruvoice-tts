@@ -2462,4 +2462,13 @@
     <string name="ps_words_titles">长, 多行, 截断, 省略号, 书库</string>
     <string name="reader_ahead_page">前进到第 %1$d 页</string>
     <string name="reader_ahead_place">前进：%s</string>
+    <string name="auto_title">自动翻页</string>
+    <string name="auto_speed">自动翻页速度</string>
+    <string name="auto_wpm">每分钟 %d 词</string>
+    <string name="auto_tune">速度</string>
+    <string name="auto_off">自动翻页已停止</string>
+    <string name="auto_on">自动翻页：每分钟 %d 词。点按页面中间即可停止。</string>
+    <string name="auto_speed_hint">用于不听语音、用眼睛阅读。在书中开启：“⋮”→“更多”→“自动翻页”，或使用页眉和快捷菜单中的按钮。滚动模式平滑移动，分页模式自动翻页。</string>
+    <string name="auto_help">在“⋮”菜单的“更多”中开启：页面自动翻动，滚动模式平滑移动，屏幕保持常亮。点按中间停止。</string>
+    <string name="ps_words_auto">自动, 自动滚动, 免手, 用眼睛, 提词器</string>
 </resources>

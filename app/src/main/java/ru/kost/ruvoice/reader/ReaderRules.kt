@@ -234,4 +234,9 @@ object ReaderRules {
         val words = text(doc, offset..(p.start + p.text.length)).split(Regex("\\s+")).filter { it.isNotEmpty() }
         return if (words.size <= n) words.joinToString(" ") else words.take(n).joinToString(" ").trimEnd('.', ',', ';', ':', '-', '—', '–', ' ') + "…"
     }
+
+    /** Сколько мс читать глазами [chars] знаков при [wpm] слов в минуту: слово с пробелом - шесть знаков. Картинке и концу главы - хотя бы три секунды. */
+    fun autoMs(chars: Int, wpm: Int): Long = maxOf(3000L, chars * 10_000L / wpm)
+    /** Сколько примерно знаков на полном экране [w] x [h] px буквами [px]: свиток едет ровно, что бы на нем ни было. */
+    fun screenChars(w: Int, h: Int, px: Float, spacing: Float): Int = (0.8f * w / (px * 0.5f) * h / (px * 1.17f * spacing)).toInt().coerceAtLeast(1)
 }

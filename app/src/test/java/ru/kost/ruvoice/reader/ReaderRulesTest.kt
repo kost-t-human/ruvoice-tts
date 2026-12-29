@@ -342,4 +342,12 @@ class ReaderRulesTest {
         assertNull("дочитана", ReaderRules.noteCard(null, true, 16, null, here)); assertNull("закрыта крестиком", ReaderRules.noteCard(16, true, null, 16, here))
         assertEquals("следующая сноска", 40, ReaderRules.noteCard(40, true, null, 16, 32..50))
     }
+
+    /** Автолистание: страница в 1200 знаков при 200 словах в минуту - минута; картинка не мелькает; свиток с крупными буквами едет быстрее. */
+    @Test fun autoTurn() {
+        assertEquals(60_000L, ReaderRules.autoMs(1200, 200)); assertEquals(30_000L, ReaderRules.autoMs(1200, 400)); assertEquals(3000L, ReaderRules.autoMs(1, 200))
+        val usual = ReaderRules.screenChars(980, 2000, 52f, 1.15f)
+        assertTrue("$usual", usual in 700..1100); assertTrue(ReaderRules.screenChars(980, 2000, 104f, 1.15f) in usual / 5..usual / 3)
+        assertTrue(ReaderRules.screenChars(1, 1, 52f, 1f) > 0)
+    }
 }

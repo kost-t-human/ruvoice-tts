@@ -29,6 +29,7 @@ import android.provider.Settings
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
@@ -175,6 +176,8 @@ class ReaderActivity : AppCompatActivity() {
         var backUntil = 0L
         /** То же у "Вперед к стр. N": она всегда ненадолго. */
         var aheadUntil = 0L
+        /** Листается само ([auto]); поворот этого не прерывает. */
+        var auto = false
         /** То же у кнопки "К чтению". */
         var readingUntil = 0L
         /** Открыта своя иллюстрация: после нее вернуться на ту же страницу, а не к чтению. */
@@ -458,7 +461,7 @@ class ReaderActivity : AppCompatActivity() {
         }
         again = false
         if (!ticking && foot.parent != null) { registerReceiver(minute, android.content.IntentFilter(Intent.ACTION_TIME_TICK)); ticking = true; number() }
-        countdown.run()
+        countdown.run(); if (kept.auto) autoRun()
         // подключение бывает долгим: окно за это время могли закрыть или повернуть, у нового своя подписка
         link.run { if (unwatch != null) { it.removeListener(events); it.addListener(events); controls() } }
     }
@@ -480,10 +483,11 @@ class ReaderActivity : AppCompatActivity() {
         if (ticking) { unregisterReceiver(minute); ticking = false }
         link.controller?.removeListener(events)
         play.removeCallbacks(tellPreparing); preparing = false
-        timer.removeCallbacks(countdown); pv.removeCallbacks(unlit); lit = false
+        timer.removeCallbacks(countdown); pv.removeCallbacks(unlit); lit = false; pv.removeCallbacks(auto)
         recordBar?.dismiss(); telling = null   // не дочитали: вернутся - скажем снова
         dropFocus()
         if (!isChangingConfigurations) {
+            kept.auto = false
             pronouncing?.leave(); trial?.leave()   // поворот закроет окно, и книга продолжит
             kept.pages?.screenOn = false
             val uri = now.uri
@@ -595,7 +599,8 @@ class ReaderActivity : AppCompatActivity() {
         findViewById<View>(R.id.toBooks).setOnClickListener { toBooks() }
         pv.onZone = { z -> if (z == Zone.CENTER) play.performClick() else turnByHand(z) }
         pv.caughtUp = { left && kept.follow }
-        pv.onTapCenter = { x, y ->
+        pv.onTapCenter = onTap@{ x, y ->
+            if (kept.auto) { autoStop(); return@onTap true }
             val spoken = ScreenReaders.anyActive(this); val does = if (spoken) TapCenter.PLAY else prefs.tapCenter
             if (does == TapCenter.PANEL && !(pv.stray && panel.visibility == View.GONE)) hidePanel(panel.visibility == View.VISIBLE)
             val word = if (does == TapCenter.WORD) pv.textAt(x, y)?.takeIf { wordAt(it) != null } else null
@@ -773,6 +778,7 @@ class ReaderActivity : AppCompatActivity() {
         val old = now
         if (s !== now) nowAt = SystemClock.elapsedRealtime()   // свое прежнее состояние экран показывает себе и сам
         now = s
+        if (kept.auto && (s.playing && !old.playing || doc !== kept.doc)) autoStop(quiet = true)
         countdown.run()
         if (doc != null && s.uri != null && doc === kept.doc) {   // вернулись: за голосом, только если без нас он ушел
             kept.left?.let { if (s.playing || ReaderRules.place(s) != it) kept.follow = true }
@@ -841,7 +847,7 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Держать ли экран: по [KeepScreenOn] или еще [ReadingPrefs.screenMinutes] после последнего касания или кнопки. */
     private fun light() {
-        val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit
+        val on = when (prefs.keepScreenOn) { KeepScreenOn.ALWAYS -> true; KeepScreenOn.NEVER -> false; KeepScreenOn.WHILE_READING -> now.playing } || lit || kept.auto
         if (pv.keepScreenOn != on) pv.keepScreenOn = on
     }
     private var lit = false
@@ -853,6 +859,47 @@ class ReaderActivity : AppCompatActivity() {
         pv.removeCallbacks(unlit); lit = min > 0
         if (lit) pv.postDelayed(unlit, litMs ?: (min * 60_000L))
         light()
+    }
+
+    // --- автолистание: читают глазами, руки свободны ---
+    private var autoAt = 0L; private var autoSpent = 0L; private var autoPage: Page? = null
+    private var tuning: Dialog? = null
+    private val auto = object : Runnable {
+        override fun run() {
+            if (!kept.auto) return
+            val t = SystemClock.uptimeMillis(); val dt = (t - autoAt).coerceAtMost(500); autoAt = t
+            val creeps = pv.scroll && pv.smooth()
+            autoStep(dt, creeps)
+            if (kept.auto) if (creeps) pv.postOnAnimation(this) else pv.postDelayed(this, 250)
+        }
+    }
+    private fun autoStep(dt: Long, creeps: Boolean) {
+        val b = kept.pages ?: return; val p = pv.page ?: return
+        if (p != autoPage) { autoPage = p; autoSpent = 0 }   // листнули и рукой: страницу читают с начала
+        // открыто меню или окно, держат палец, выделяют: ждать
+        if (now.playing || hidden || want != null || pv.touching || pv.moving || pv.selection != null || !hasWindowFocus() && tuning?.isShowing != true) return
+        val end = p.endOffset >= b.length
+        if (creeps) {
+            val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.fontSizeSp, resources.displayMetrics)
+            val ms = ReaderRules.autoMs(ReaderRules.screenChars(pv.textWidth, pv.textHeight, px, prefs.lineSpacing), prefs.autoSpeed)
+            if (!pv.creep(dt * pv.textHeight.toFloat() / ms) && end) autoStop()
+            return
+        }
+        autoSpent += dt
+        if (autoSpent < ReaderRules.autoMs(p.endOffset - p.startOffset, prefs.autoSpeed)) return
+        autoSpent = 0
+        if (end) autoStop() else turnByHand(Zone.NEXT)
+    }
+    private fun autoRun() { pv.removeCallbacks(auto); autoAt = SystemClock.uptimeMillis(); autoPage = null; pv.post(auto) }
+    private fun autoStart() {
+        if (now.playing) link.run { it.pause() }
+        kept.auto = true; light(); autoRun()
+        bar = snack(findViewById(R.id.root), getString(R.string.auto_on, prefs.autoSpeed), noticeMs().toInt()) { low().setTextMaxLines(8).patient().setAction(R.string.auto_tune) { tuning = ReaderSheets.auto(this@ReaderActivity, prefs).own() } }
+    }
+    /** Касание середины, пункт меню, конец книги; [quiet] - включили голос или открыли другую книгу, это видно и так. */
+    private fun autoStop(quiet: Boolean = false) {
+        kept.auto = false; pv.removeCallbacks(auto); pv.settle(); light()
+        if (!quiet) bar = snack(findViewById(R.id.root), getString(R.string.auto_off)) { low() }
     }
 
     /** Страница - за местом [at] голоса. Свиток, пока его держат или он едет, не трогать: доедет - позовут снова. */
@@ -1357,7 +1404,8 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Кнопка шапки, значок быстрого меню, жест. */
-    private fun act(a: BookAct) {
+    @VisibleForTesting internal val autoOn get() = kept.auto
+    @VisibleForTesting internal fun act(a: BookAct) {
         if (a.needsBook && (now.uri == null || kept.doc == null)) return
         when (a) {
             BookAct.VOICE -> ReaderSheets.voice(this, now.tempo, voicePick) { v -> link.run { it.setPlaybackSpeed(v) } }.own()
@@ -1373,6 +1421,7 @@ class ReaderActivity : AppCompatActivity() {
             BookAct.PREV -> previous()
             BookAct.ABOUT -> about()
             BookAct.BOOKS -> toBooks()
+            BookAct.AUTO -> if (kept.auto) autoStop() else autoStart()
             BookAct.QUICK -> ReaderSheets.quick(this, prefs.quick, { PlayerSettingsActivity.open(this, R.string.ps_quick) }, ::act).own()
         }
     }
@@ -1631,6 +1680,7 @@ class ReaderActivity : AppCompatActivity() {
         fun check(title: Int, on: Boolean, run: () -> Unit) { item(title, run).setCheckable(true).isChecked = on }
         val doc = kept.doc?.takeIf { now.uri != null }
         check(R.string.reader_night, prefs.night(systemNight())) { act(BookAct.NIGHT) }
+        if (doc != null) check(R.string.auto_title, kept.auto) { act(BookAct.AUTO) }
         check(R.string.reader_read_notes, player.footnotes) { player.footnotes = !player.footnotes; PlayerService.notesChanged() }
         if (doc != null) {
             if (Layers.of(doc.lang) === Layers.RU) item(R.string.signs_title) {

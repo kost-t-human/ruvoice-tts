@@ -261,6 +261,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) { sp.edit().putString("keepScreenOn", v.name).apply() }
     /** Сколько минут после касания или кнопки экран не гаснет, когда его не держит [keepScreenOn]; 0 - сколько держит телефон. */
     var screenMinutes: Int get() = getI("screenMinutes", 0, 120); set(v) = putI("screenMinutes", v)
+    /** Автолистание: слов в минуту. */
+    var autoSpeed: Int get() = getI("autoSpeed", 60, 800); set(v) = putI("autoSpeed", v)
     /** Листание кнопками громкости, только когда книга не читается вслух. */
     var volumeKeysTurnPages: Boolean get() = getB("volumeKeysTurnPages"); set(v) = putB("volumeKeysTurnPages", v)
     /** Во время чтения вслух они громкость или шаг по книге. */

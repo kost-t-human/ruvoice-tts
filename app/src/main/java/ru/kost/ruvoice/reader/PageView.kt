@@ -1361,6 +1361,10 @@ class PageView(ctx: Context) : View(ctx) {
         return went
     }
     private fun drag(dy: Float) { byHand = true; val d = dy + bit; bit = d - d.toInt(); if (d.toInt() != 0) roll(d.toInt()) }
+    /** Автолистание: проехать [dy] px, доли копятся. false - дальше некуда. */
+    fun creep(dy: Float): Boolean { byHand = true; val d = dy + bit; bit = d - d.toInt(); return d.toInt() == 0 || roll(d.toInt()) != 0 }
+    /** Автолистание кончилось: узлы чтеца и подпись - по новому месту. */
+    fun settle() { if (scroll && byHand && !moving && !held) rest(byHand = true) }
     private fun fling(vy: Float) { byHand = true; moving = true; flung = true; rolled = 0; scroller.fling(0, 0, 0, vy.toInt(), 0, 0, -FAR, FAR); postInvalidateOnAnimation() }
     /** Доехать на [dy] px; без плавности - сразу. */
     private fun glide(dy: Int, hand: Boolean) {
@@ -1368,7 +1372,7 @@ class PageView(ctx: Context) : View(ctx) {
         if (!smooth()) { roll(dy); rest(hand); return }
         moving = true; rolled = 0; scroller.startScroll(0, 0, 0, dy, 350); postInvalidateOnAnimation()
     }
-    private fun smooth() = prefs.scrollSmooth && animates()
+    fun smooth() = prefs.scrollSmooth && animates()
     /** Экрану чтеца и тем, кто выключил движение во всем телефоне, все меняется сразу. */
     private fun animates() = isAttachedToWindow && !context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled &&
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0

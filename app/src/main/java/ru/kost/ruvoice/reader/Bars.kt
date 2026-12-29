@@ -30,10 +30,11 @@ enum class BookAct(@StringRes val label: Int, @DrawableRes val icon: Int, @IdRes
     MARK(R.string.player_mark, R.drawable.ic_bookmark_add, R.id.mark), CONTENTS(R.string.reader_contents, R.drawable.ic_toc, R.id.contents),
     FIND(R.string.reader_search, R.drawable.ic_search, R.id.find), FONT(R.string.ps_size, R.drawable.ic_font, R.id.font), BRIGHT(R.string.ps_bright, R.drawable.ic_bright, R.id.bright),
     NIGHT(R.string.reader_night, R.drawable.ic_night, R.id.night), FULL(R.string.ps_full, R.drawable.ic_full, R.id.full), QUICK(R.string.quick_title, R.drawable.ic_quick, R.id.quick),
-    PREV(R.string.act_prev, R.drawable.ic_history, R.id.prevBook), ABOUT(R.string.book_about, R.drawable.ic_info, R.id.about), BOOKS(R.string.reader_books, R.drawable.ic_books, R.id.books);
+    PREV(R.string.act_prev, R.drawable.ic_history, R.id.prevBook), ABOUT(R.string.book_about, R.drawable.ic_info, R.id.about), BOOKS(R.string.reader_books, R.drawable.ic_books, R.id.books),
+    AUTO(R.string.auto_title, R.drawable.ic_auto, R.id.auto);
 
     /** Без открытой книги делать нечего. */
-    val needsBook get() = this == MARK || this == CONTENTS || this == FIND || this == ABOUT
+    val needsBook get() = this == MARK || this == CONTENTS || this == FIND || this == ABOUT || this == AUTO
 
     companion object {
         fun join(all: List<BookAct>): String = all.distinct().joinToString(",") { it.name }

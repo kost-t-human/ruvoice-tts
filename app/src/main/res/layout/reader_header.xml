@@ -128,6 +128,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/auto"
+        style="@style/ReaderIcon"
+        android:visibility="gone"
+        android:contentDescription="@string/auto_title"
+        app:icon="@drawable/ic_auto"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/about"
         style="@style/ReaderIcon"
         android:visibility="gone"

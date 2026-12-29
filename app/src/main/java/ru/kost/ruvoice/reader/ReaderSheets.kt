@@ -74,6 +74,23 @@ object ReaderSheets {
         return d
     }
 
+    /** Скорость автолистания; книга под окном листается дальше. */
+    fun auto(ctx: Context, prefs: ReadingPrefs): Dialog {
+        val d = MaterialAlertDialogBuilder(ctx).setTitle(R.string.auto_title).setView(R.layout.item_slider).setPositiveButton(R.string.ps_done, null).show()
+        fun words(x: Float) = ctx.getString(R.string.auto_wpm, x.toInt())
+        val s = d.findViewById<Slider>(R.id.slider)!!; val value = d.findViewById<TextView>(R.id.value)!!; val pad = (24 * ctx.resources.displayMetrics.density).toInt()
+        (d.findViewById<View>(R.id.head)!!.parent as View).run { setPadding(pad, paddingTop, pad, 0) }
+        d.findViewById<TextView>(R.id.title)!!.setText(R.string.auto_speed); d.findViewById<TitleValue>(R.id.head)!!.widest = value.paint.measureText(words(800f))
+        s.valueFrom = 60f; s.valueTo = 800f; s.stepSize = 10f; s.value = snap(prefs.autoSpeed.toFloat(), 60f, 800f, 10f)
+        s.contentDescription = ctx.getString(R.string.auto_speed); s.spoken(::words); value.text = words(s.value)
+        s.addOnChangeListener { _, x, _ -> value.text = words(x); prefs.autoSpeed = x.toInt() }
+        for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -10f), Triple(R.id.greater, R.string.ps_greater, 10f))) d.findViewById<View>(id)!!.run {
+            contentDescription = ctx.getString(name, ctx.getString(R.string.auto_speed))
+            setOnClickListener { s.value = snap(s.value + by, 60f, 800f, 10f); announceForAccessibility(words(s.value)) }
+        }
+        return d
+    }
+
     /** Быстрое меню: значки [acts], касание закрывает лист и делает [run]. */
     fun quick(ctx: Context, acts: List<BookAct>, settings: () -> Unit, run: (BookAct) -> Unit): Dialog {
         val d = sheet(ctx, R.layout.sheet_quick); val grid = d.findViewById<LinearLayout>(R.id.quickGrid)!!
