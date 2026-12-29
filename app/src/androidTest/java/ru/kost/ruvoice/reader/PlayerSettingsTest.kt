@@ -109,6 +109,17 @@ class PlayerSettingsTest : BookScreen() {
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)
     }
 
+    /** Комната и мягкость: готовая сила и своя, число видно в строке и остается в списке. */
+    @Test fun roomAndSoftness() = settings {
+        assertEquals(str(R.string.ps_warn_none), value(R.string.ps_room))
+        pick(R.string.ps_room, 2); assertEquals(22, p.room); assertEquals("${str(R.string.ps_room_medium)}, ${str(R.string.books_percent, 22)}", value(R.string.ps_room))
+        main { row(R.string.ps_room).performClick() }; tapOn(withText(R.string.ps_power_enter), isDialog())
+        onView(isAssignableFrom(android.widget.EditText::class.java)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("28")); tapOn(withText(R.string.save), isDialog())
+        waitFor("своя сила") { p.room == 28 }; assertEquals(str(R.string.books_percent, 28), value(R.string.ps_room)); assertEquals(28, p.sound.room)
+        pick(R.string.ps_room, 0); assertEquals(0, p.room)
+        pick(R.string.ps_soft, 1); assertEquals(4, p.softVoice); assertEquals(4, p.sound.soft)
+    }
+
     /** Редкое на вкладке голоса. Кнопки темпа - одни на лист и настройки. */
     @Test fun voiceRarePersist() = settings(more = true) {
         fun chips() = main { all(a.findViewById(R.id.rows), com.google.android.material.chip.Chip::class.java).map { it.text.toString() } }
@@ -229,7 +240,7 @@ class PlayerSettingsTest : BookScreen() {
      * исходному, а "Отменить" - до последнего ключа, хотя из-за темы экран построен заново. */
     @Test fun wholeTabGoesBack() {
         val names = Voices.voiceNames(ctx)
-        p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
+        p.run { voice = names[0]; tempo = 1.5f; loudness = 2f; clearVoice = true; room = 22; softVoice = 6; withMusic = true; navigatorPause = true; headset = HeadsetKey.entries.associateWith { HeadsetAct.MARK }; headsetMarkSound = false
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; coverSize = 200; fullTitles = true; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3

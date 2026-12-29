@@ -1647,6 +1647,15 @@
     <string name="ps_loud_hint">在手机音量和 RuVoice 设置之上再加大，与 RuVoice 合计不超过 ×3。不影响录制到文件。</string>
     <string name="ps_clear">嘈杂环境中更清晰</string>
     <string name="ps_clear_hint">在地铁和街上更容易听清：低频轰鸣更少，辅音更清楚。在安静环境中声音会显得单薄，建议关闭。不影响录制到文件。</string>
+    <string name="ps_room">混响</string>
+    <string name="ps_room_hint">声音听起来像在房间里，而不是贴在耳边。可以自己输入强度：百分比越大，回声越响。不影响录制到文件。</string>
+    <string name="ps_room_light">弱</string>
+    <string name="ps_room_medium">中</string>
+    <string name="ps_room_strong">强</string>
+    <string name="ps_soft">声音柔和度</string>
+    <string name="ps_soft_hint">减少刺耳声和齿音：高频更轻。不影响录制到文件。</string>
+    <string name="ps_soft_light">柔和</string>
+    <string name="ps_soft_strong">更柔和</string>
     <string name="ps_equalizer">手机均衡器</string>
     <string name="ps_equalizer_hint">手机自带或另外安装的均衡器。朗读图书时，播放器会把自己的声音告知它。</string>
     <string name="ps_equalizer_closed">均衡器拒绝打开</string>
@@ -2062,6 +2071,7 @@
     <string name="ps_ahead_drop">删除已生成的语音</string>
     <string name="ps_ahead_dropped">已删除生成的语音。听过图书并给手机充电后会重新生成</string>
     <string name="ps_mb">%1$d\u00A0MB</string>
+    <string name="ps_db">%1$d\u00A0dB</string>
     <string name="ps_num_range">%1$s 到 %2$s</string>
     <string name="ps_num_value">数值</string>
     <string name="ps_num_sec">秒</string>
@@ -2070,6 +2080,7 @@
     <string name="ps_num_days">天</string>
     <string name="ps_num_sentences">句数</string>
     <string name="ps_num_percent">百分比</string>
+    <string name="ps_num_db">分贝</string>
     <string name="ps_num_ms">毫秒</string>
     <string name="ps_navigator_own">图书音量 %1$d%%</string>
     <plurals name="ps_days">
@@ -2086,6 +2097,8 @@
     <string name="ps_words_loud">音量, 太小, 听不清, 放大</string>
     <string name="ps_words_equalizer">均衡器, 低音, 频率, viper, 放大</string>
     <string name="ps_words_clear">均衡器, 噪音, 街上</string>
+    <string name="ps_words_room">回声, 房间, 大厅, 空间感</string>
+    <string name="ps_words_soft">刺耳, 齿音, 高音, 音色</string>
     <string name="ps_words_notes">脚注, 注释</string>
     <string name="ps_words_image">插图, 说明</string>
     <string name="ps_words_brackets">跳过, 注释, 引用</string>

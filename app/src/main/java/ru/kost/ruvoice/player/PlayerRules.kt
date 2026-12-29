@@ -79,6 +79,9 @@ object PlayerRules {
     fun inCall(mode: Int): Boolean = mode in AudioManager.MODE_RINGTONE..AudioManager.MODE_IN_COMMUNICATION
 
     /** За сколько секунд до остановки таймер предупреждает и сколько минут добавляет к нему "+": из чего выбирают в настройках. */
+    /** Сила отзвука комнаты, процентов: -18, -13 и -9 дБ к голосу, и мягкость, дБ. Выбраны на слух, 29.12.2026. */
+    val ROOMS = listOf(0, 13, 22, 35)
+    val SOFTS = listOf(0, 4, 8)
     val WARN_SECS = listOf(15, 30, 60, 120, 300)
     val MORE_MINS = listOf(5, 10, 15, 20, 30)
 

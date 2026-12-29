@@ -1677,6 +1677,15 @@
     <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
     <string name="ps_clear">Clearer in noise</string>
     <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
+    <string name="ps_room">Reverb</string>
+    <string name="ps_room_hint">The voice sounds as if in a room, not right at your ear. You can enter your own strength: the higher the percentage, the louder the echo. Does not affect recording to a file.</string>
+    <string name="ps_room_light">Light</string>
+    <string name="ps_room_medium">Medium</string>
+    <string name="ps_room_strong">Strong</string>
+    <string name="ps_soft">Voice softness</string>
+    <string name="ps_soft_hint">Takes away harshness and hissing: the high frequencies are quieter. Does not affect recording to a file.</string>
+    <string name="ps_soft_light">Softer</string>
+    <string name="ps_soft_strong">Even softer</string>
     <string name="ps_equalizer">Phone equalizer</string>
     <string name="ps_equalizer_hint">Built in or installed separately. The player tells it about its sound while a book is being read.</string>
     <string name="ps_equalizer_closed">The equalizer could not be opened</string>
@@ -2093,6 +2102,7 @@
     <string name="ps_ahead_drop">Delete prepared audio</string>
     <string name="ps_ahead_dropped">Prepared audio deleted. More will appear after you listen to a book and put the phone on charge</string>
     <string name="ps_mb">%1$d\u00A0MB</string>
+    <string name="ps_db">%1$d\u00A0dB</string>
     <string name="ps_num_range">From %1$s to %2$s</string>
     <string name="ps_num_value">Number</string>
     <string name="ps_num_sec">Seconds</string>
@@ -2101,6 +2111,7 @@
     <string name="ps_num_days">Days</string>
     <string name="ps_num_sentences">Sentences</string>
     <string name="ps_num_percent">Percent</string>
+    <string name="ps_num_db">Decibels</string>
     <string name="ps_num_ms">Milliseconds</string>
     <string name="ps_navigator_own">Book at %1$d%% volume</string>
     <plurals name="ps_days">
@@ -2119,6 +2130,8 @@
     <string name="ps_words_loud">quiet, louder, boost, sound</string>
     <string name="ps_words_equalizer">equalizer, bass, treble, viper, amplifier</string>
     <string name="ps_words_clear">equalizer, noise, street</string>
+    <string name="ps_words_room">reverberation, echo, room, hall, space</string>
+    <string name="ps_words_soft">harsh, sharp, hissing, treble, tone</string>
     <string name="ps_words_notes">footnotes, remarks</string>
     <string name="ps_words_image">illustrations, images, caption</string>
     <string name="ps_words_brackets">skip, remarks, references</string>

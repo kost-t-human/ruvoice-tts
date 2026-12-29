@@ -522,7 +522,7 @@ class BooksFileTest {
     /** Пустые настройки: значения те же, что были до таблицы умолчаний. Вид страницы - ReadingPrefsTest. */
     @Test fun emptyPlayerPrefs() {
         val p = PlayerPrefs(object : ContextWrapper(null) { override fun getSharedPreferences(name: String, mode: Int) = FakePrefs() })
-        assertEquals("", p.voice); assertEquals(1f, p.tempo); assertEquals(1f, p.loudness); assertFalse(p.clearVoice); assertFalse(p.withMusic); assertFalse(p.navigatorPause)
+        assertEquals("", p.voice); assertEquals(1f, p.tempo); assertEquals(1f, p.loudness); assertFalse(p.clearVoice); assertEquals(0, p.room); assertEquals(0, p.softVoice); assertFalse(p.withMusic); assertFalse(p.navigatorPause)
         assertEquals(HeadsetKey.entries.associateWith { it.act }, p.headset); assertTrue(p.headsetMarkSound)
         assertEquals(1, p.skipShort); assertEquals(10, p.skipLong); assertTrue(p.footnotes); assertFalse(p.highlightWord)
         assertEquals(30, p.timerMinutes); assertEquals(listOf(10, 15, 20, 30, 45, 60, 90, 120), p.timerTerms); assertFalse(p.timerEveryStart)

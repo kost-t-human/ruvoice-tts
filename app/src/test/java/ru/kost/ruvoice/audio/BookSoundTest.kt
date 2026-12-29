@@ -61,4 +61,46 @@ class BookSoundTest {
         assertTrue("без перехода щелкнуло бы", kotlin.math.abs(a[at] - b[at]) > 5 * jump(a))
         for ((x, y) in listOf(a to b, b to a)) Pcm.join(x, y, at, 480).let { assertTrue("щелчок: ${jump(it)}, было ${jump(a)}", jump(it) <= jump(a) * 1.2) }
     }
+
+    private fun rms(a: ShortArray, from: Int = 0, to: Int = a.size) = sqrt((from until to).sumOf { (a[it] / 32767.0).let { v -> v * v } })
+    /** Похоже на речь: шум слогами, с тишиной между ними. */
+    private fun speech(rate: Int = sr): ShortArray {
+        val r = java.util.Random(7); val k = kotlin.math.exp(-2 * PI * 600 / rate); var y = 0.0   // у речи верха мало, с ровным шумом отзвук вышел бы тише
+        return ShortArray(rate * 2) { y = (1 - k) * r.nextGaussian() + k * y; if (it / (rate / 8) % 2 == 0) (y * 16000).toInt().coerceIn(-32767, 32767).toShort() else 0 }
+    }
+
+    /** Отзвук тот же, что в образцах, которые слушали (tmp/room-2026-12-29/room.py): щелчок и сила отзвука по отрезкам, на обеих частотах. */
+    @Test fun roomFollowsSamples() {
+        for (rate in listOf(24000, 48000)) {
+            val k = 48000 / rate; val click = ShortArray(48000 / k).also { it[100 / k] = 16384 }
+            val b = BookSound(room = 35).apply(click, rate, zero())
+            assertEquals(0.4719, b[100 / k] / 32767.0, 0.001)
+            // на половинной частоте у щелчка та же высота, а энергии в отзвуке вдвое больше на отсчет
+            if (k == 1) for ((from, to, want) in listOf(Triple(400, 1500, 0.11779), Triple(1500, 4000, 0.03848), Triple(4000, 8000, 0.0084)))
+                assertEquals("$from-$to", want, rms(b, from, to), want * 0.03)
+            assertTrue("стихает", rms(b, 24000 / k, 48000 / k) < 0.0005)
+        }
+    }
+
+    @Test fun roomKeepsLoudnessAndHasNoSeams() {
+        for (rate in listOf(24000, 48000)) for (room in listOf(1, 13, 35, 100)) {
+            val a = speech(rate); val on = BookSound(room = room); val whole = on.apply(a, rate, zero())
+            assertEquals("громкость, $room % при $rate", 0.0, 20 * log10(rms(whole) / rms(a)), 0.7)
+            val st = zero(); val parts = listOf(0, 7001, 7001, 7002, 30000, a.size).zipWithNext { x, y -> on.apply(a.copyOfRange(x, y), rate, st) }
+            val got = parts.reduce { x, y -> x + y }; assertTrue(got.indices.all { abs(got[it] - whole[it]) <= 1 })
+            assertTrue("хвост звучит в паузе", peak(on.apply(ShortArray(rate / 10), rate, st)) > 0)
+        }
+        val st = zero(); BookSound(room = 35).apply(speech(), sr, st); BookSound(soft = 4).apply(speech(), sr, st)
+        assertTrue("выключена - хвоста нет", BookSound(room = 35).apply(ShortArray(sr), sr, st).all { it.toInt() == 0 })
+        assertTrue(peak(BookSound(3f, true, 8, 100).apply(speech(), sr, zero())) <= 32767 * 0.971)
+    }
+
+    /** Мягкость - те же децибелы, что в образцах: низ и середина как были, верх тише. */
+    @Test fun softFollowsSamples() {
+        for (rate in listOf(24000, 48000)) for ((hz, db) in listOf(300.0 to 0.0, 1000.0 to -0.2, 4500.0 to -4.0, 9000.0 to -7.1)) {
+            val a = ShortArray(rate) { (8000 * sin(2 * PI * hz * it / rate)).toInt().toShort() }
+            val b = BookSound(soft = 8).apply(a, rate, zero())
+            assertEquals("$hz Гц при $rate", db, 20 * log10(rms(b, rate / 2) / rms(a, rate / 2)), if (rate == 48000) 0.15 else 0.8)
+        }
+    }
 }

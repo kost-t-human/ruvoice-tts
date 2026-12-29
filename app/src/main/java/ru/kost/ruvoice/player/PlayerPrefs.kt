@@ -94,6 +94,14 @@ class PlayerPrefs(ctx: Context) {
     var clearVoice: Boolean
         get() = bool("clearVoice")
         set(v) { p.edit().putBoolean("clearVoice", v).apply() }
+    /** Отзвук комнаты, процентов от громкости голоса, 0 - нет ([BookSound.room]). */
+    var room: Int
+        get() = int("room")
+        set(v) { p.edit().putInt("room", v).apply() }
+    /** На сколько дБ тише верх голоса, 0 - как есть ([BookSound.soft]). */
+    var softVoice: Int
+        get() = int("softVoice")
+        set(v) { p.edit().putInt("softVoice", v).apply() }
     /** Чужая музыка играет дальше вместе с книгой: фокуса плеер не просит. */
     var withMusic: Boolean
         get() = bool("withMusic")
@@ -186,7 +194,7 @@ class PlayerPrefs(ctx: Context) {
         get() = ShadePart.of(string("shadeLine"))
         set(v) { p.edit().putString("shadeLine", ShadePart.save(v)).apply() }
     /** Как звучит готовый звук книги. */
-    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice)
+    val sound: BookSound get() = BookSound(PlayerRules.gain(loudness, engine.volume), clearVoice, softVoice, room)
     var skipShort: Int
         get() = int("skipShort")
         set(v) { p.edit().putInt("skipShort", v).apply() }

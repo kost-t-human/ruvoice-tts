@@ -605,6 +605,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         section(R.string.ps_group_sound)
         slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = it }
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
+        fun level(names: List<Int>, all: List<Int>, unit: Int) = { n: Int -> if (n == 0) getString(R.string.ps_warn_none) else getString(unit, n).let { s -> names.getOrNull(all.indexOf(n) - 1)?.let { "${getString(it)}, $s" } ?: s } }
+        PlayerRules.ROOMS.let { all -> amount(R.string.ps_room, "room", R.string.ps_num_percent, all, level(listOf(R.string.ps_room_light, R.string.ps_room_medium, R.string.ps_room_strong), all, R.string.books_percent), p::room, note = { getString(R.string.ps_room_hint) }) { p.room = it } }
+        PlayerRules.SOFTS.let { all -> amount(R.string.ps_soft, "softVoice", R.string.ps_num_db, all, level(listOf(R.string.ps_soft_light, R.string.ps_soft_strong), all, R.string.ps_db), p::softVoice, note = { getString(R.string.ps_soft_hint) }) { p.softVoice = it } }
         pick(R.string.ps_equalizer, { getString(R.string.rec_open) }, null, equalizer, { getString(R.string.ps_equalizer_hint) }) { openEqualizer() }
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
