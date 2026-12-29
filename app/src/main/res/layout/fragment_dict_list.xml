@@ -31,7 +31,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="16dp"
             android:layout_marginTop="12dp">
-            <com.google.android.material.textfield.TextInputLayout
+            <ru.kost.ruvoice.FieldBox
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -43,7 +43,7 @@
                     android:layout_height="wrap_content"
                     android:inputType="none"
                     android:saveEnabled="false" />
-            </com.google.android.material.textfield.TextInputLayout>
+            </ru.kost.ruvoice.FieldBox>
             <ImageButton
                 android:id="@+id/dictMenu"
                 android:layout_width="48dp"
@@ -85,17 +85,14 @@
                 android:focusable="true"
                 android:background="?attr/selectableItemBackground"
                 style="@style/SectionHint"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_marginBottom="0dp"
                 android:paddingVertical="4dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
                 android:textColor="?attr/colorPrimary"
                 android:text="@string/help_link" />
-            <Space
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="0dp" />
             <Button
                 android:id="@+id/check"
                 style="@style/Widget.Material3.Button.TextButton"
@@ -105,7 +102,7 @@
                 android:text="@string/check" />
         </LinearLayout>
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             android:id="@+id/filterLayout"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
@@ -121,7 +118,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="text" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
         <LinearLayout
             android:id="@+id/cacheRow"

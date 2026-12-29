@@ -18,7 +18,7 @@
             style="@style/SectionHint"
             android:text="@string/section_pauses_hint" />
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -30,9 +30,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -45,9 +45,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -60,9 +60,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -75,7 +75,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
         <TextView
             style="@style/Section"
@@ -92,7 +92,7 @@
             android:saveEnabled="false"
             android:text="@string/idle_on" />
 
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             android:id="@+id/idleMinutesLayout"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
@@ -105,7 +105,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
 
         <!-- То же правило, что «Не выгружать модель, пока работает экранный чтец» в «Чтение с экрана»:
              один ключ sr_keep_loaded, пишется сразу при переключении. Важнее выгрузки выше. -->

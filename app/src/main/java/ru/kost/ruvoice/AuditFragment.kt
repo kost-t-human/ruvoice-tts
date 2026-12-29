@@ -174,6 +174,7 @@ class AuditFragment : PageFragment(R.layout.fragment_audit) {
                 .setMessage(HtmlCompat.fromHtml(getString(R.string.audit_help).replace("\n", "<br>"), HtmlCompat.FROM_HTML_MODE_LEGACY))
                 .setPositiveButton(android.R.string.ok, null).show()
         }
+        (v.findViewById<View>(R.id.showHidden).parent as LinearLayout).stackIfTight()
         v.findViewById<CheckBox>(R.id.showHidden).setOnCheckedChangeListener { _, c -> hidden = c; refresh() }
         v.findViewById<View>(R.id.clear).setOnClickListener {
             val name = getString(R.string.audit_tab_names) + if (hidden) getString(R.string.audit_hidden_suffix) else ""

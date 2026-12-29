@@ -13,7 +13,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <com.google.android.material.textfield.TextInputLayout
+    <ru.kost.ruvoice.FieldBox
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,7 +23,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="text|textNoSuggestions" />
-    </com.google.android.material.textfield.TextInputLayout>
+    </ru.kost.ruvoice.FieldBox>
 
     <!-- Подпись чипов: без неё TalkBack читает «моло́ко, флажок» и не объясняет, что выбирается. -->
     <TextView

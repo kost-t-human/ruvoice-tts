@@ -20,9 +20,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.EnglishProxy
+import ru.kost.ruvoice.FieldBox
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
@@ -255,7 +255,7 @@ object ReaderSheets {
     /** Окно со списком чисел в поле: сейчас [now], по кнопке [usual] (пусто - без нее). Ошибка у поля, окно с набранным остается. [help] - под полем, где
      * число одно. */
     private fun <T> list(ctx: Context, title: Int, about: String, bad: String, now: List<T>, usual: List<T>, words: (List<T>) -> String, parse: (String) -> List<T>?, help: String? = null, signs: String = "", save: (List<T>) -> Unit): Dialog {
-        val box = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+        val box = FieldBox(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = about; helperText = help
             val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 3, pad, 0)
         }

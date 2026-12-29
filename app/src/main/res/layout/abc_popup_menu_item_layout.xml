@@ -33,7 +33,7 @@
                 android:id="@+id/title"
                 style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.Text"
                 android:textAppearance="?attr/textAppearanceLargePopupMenu"
-                android:maxLines="3"
+                android:maxLines="6"
                 app:lineHeight="20sp"
                 android:ellipsize="end"
                 android:duplicateParentState="true"

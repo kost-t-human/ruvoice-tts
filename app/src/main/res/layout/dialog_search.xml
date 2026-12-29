@@ -5,7 +5,7 @@
     android:paddingTop="16dp"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <com.google.android.material.textfield.TextInputLayout
+    <ru.kost.ruvoice.FieldBox
         android:id="@+id/queryBox"
         android:layout_marginHorizontal="24dp"
         android:hint="@string/reader_search"
@@ -18,7 +18,7 @@
             android:maxLines="1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
-    </com.google.android.material.textfield.TextInputLayout>
+    </ru.kost.ruvoice.FieldBox>
     <!-- Только в поиске по настройкам. -->
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/onlyChanged"

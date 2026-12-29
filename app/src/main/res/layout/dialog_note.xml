@@ -17,7 +17,7 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             android:id="@+id/noteBox"
             style="?attr/textInputOutlinedStyle"
             android:hint="@string/reader_mark_note"
@@ -32,6 +32,6 @@
                 android:minHeight="48dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
     </LinearLayout>
 </ScrollView>

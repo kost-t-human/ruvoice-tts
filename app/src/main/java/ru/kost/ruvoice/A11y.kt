@@ -246,7 +246,7 @@ fun Toolbar.wholeTitle() {
     val name = children.first { it is TextView && it.text == title } as TextView
     val full = name.textSize
     addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        val room = (children.first { it is ActionMenuView }.left - name.left - titleMarginStart - titleMarginEnd).toFloat()
+        val room = ((children.firstOrNull { it is ActionMenuView }?.left ?: width) - name.left - titleMarginStart - titleMarginEnd).toFloat()
         val need = TextPaint(name.paint).apply { textSize = full }.measureText(title.toString()) * 1.02f   // ширина букв растет со шрифтом не совсем ровно
         val size = if (need > room) full * room / need else full
         if (kotlin.math.abs(size - name.textSize) > 0.5f) post { name.setTextSize(TypedValue.COMPLEX_UNIT_PX, size) }
@@ -257,12 +257,12 @@ fun Toolbar.wholeTitle() {
  * встают одна под другой во всю ширину. У скрытой кнопки (удаление основного профиля) layout нет. */
 fun LinearLayout.stackIfTight(indent: Int? = null) {
     // проверять и после поворота: SettingsActivity при нем не пересоздается
-    fun check() { if (orientation == LinearLayout.HORIZONTAL && children.any { b -> b is Button && b.layout != null && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) post {
-        if (orientation == LinearLayout.VERTICAL) return@post
+    fun check() { if (orientation == LinearLayout.HORIZONTAL && children.any { b -> b is Button && b.layout != null && (b.lineCount > 2 || b.text.split(' ').any { b.paint.measureText(it) > b.layout.width }) }) (if (isAttachedToWindow) ::post else { r: Runnable -> r.run(); true })(Runnable {
+        if (orientation == LinearLayout.VERTICAL) return@Runnable
         orientation = LinearLayout.VERTICAL
         for ((i, b) in children.withIndex()) b.layoutParams = LinearLayout.LayoutParams(if (indent == null) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { if (indent != null && i > 0) marginStart = indent }
-    } }
+    }) }
     addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> check() }
     if (isLaidOut) check()
 }

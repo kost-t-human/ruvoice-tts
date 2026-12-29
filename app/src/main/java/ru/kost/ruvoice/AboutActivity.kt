@@ -26,7 +26,7 @@ class AboutActivity : AppCompatActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+        findViewById<MaterialToolbar>(R.id.toolbar).run { setNavigationOnClickListener { finish() }; wholeTitle() }
         findViewById<TextView>(R.id.body).text = getString(R.string.about_body, packageManager.getPackageInfo(packageName, 0).versionName) +
             Packs.installed(filesDir).joinToString("") { getString(R.string.about_pack, it.title, it.source, it.license) }
         fun open(url: String) {

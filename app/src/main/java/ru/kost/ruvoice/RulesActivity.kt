@@ -38,7 +38,7 @@ class RulesActivity : AppCompatActivity() {
         if (english) setTitle(R.string.english_title)
         val foreign = intent.getBooleanExtra(EXTRA_FOREIGN, false)
         if (foreign) setTitle(R.string.fe_title)
-        findViewById<MaterialToolbar>(R.id.toolbar).apply { if (english) setTitle(R.string.english_title); if (foreign) setTitle(R.string.fe_title); setNavigationOnClickListener { finish() } }
+        findViewById<MaterialToolbar>(R.id.toolbar).apply { if (english) setTitle(R.string.english_title); if (foreign) setTitle(R.string.fe_title); setNavigationOnClickListener { finish() }; wholeTitle() }
         if (savedInstanceState == null) supportFragmentManager.beginTransaction()
             .add(R.id.rules, if (foreign) ForeignFragment() else RulesFragment().apply { arguments = Bundle().apply { putBoolean(RulesFragment.ARG_ENGLISH, english) } }).commit()
         // из поиска по настройкам: показать найденное

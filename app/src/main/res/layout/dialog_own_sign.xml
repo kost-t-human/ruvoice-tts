@@ -10,7 +10,7 @@
         android:paddingTop="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             style="?attr/textInputOutlinedStyle"
             android:hint="@string/fe_own_sign_field"
             app:helperText="@string/fe_own_sign_help"
@@ -23,7 +23,7 @@
                 android:minHeight="48dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/after"
             android:text="@string/fe_own_sign_after"

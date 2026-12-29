@@ -124,7 +124,7 @@
                 android:orientation="vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
-                <com.google.android.material.textfield.TextInputLayout
+                <ru.kost.ruvoice.FieldBox
                     android:id="@+id/readAsBox"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:hint="@string/pron_read_as"
@@ -138,7 +138,7 @@
                         android:inputType="text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />
-                </com.google.android.material.textfield.TextInputLayout>
+                </ru.kost.ruvoice.FieldBox>
                 <!-- ударение слова под курсором, как в окне замены словаря -->
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/readAsStress"

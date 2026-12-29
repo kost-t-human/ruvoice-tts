@@ -69,7 +69,7 @@ class TroubleshootActivity : AppCompatActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+        findViewById<MaterialToolbar>(R.id.toolbar).run { setNavigationOnClickListener { finish() }; wholeTitle() }
 
         val list = findViewById<LinearLayout>(R.id.list)
         val inflater = LayoutInflater.from(this)

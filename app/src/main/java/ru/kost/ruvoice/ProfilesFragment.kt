@@ -12,7 +12,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Вкладка «Профили»: выбрать, добавить, переименовать, удалить. Своих полей в Prefs у неё нет, поэтому не
@@ -130,7 +129,7 @@ class ProfilesFragment : Fragment(R.layout.fragment_profiles) {
     /** Имя профиля: непустое и не занятое другим профилем (без учёта регистра). */
     private fun nameDialog(titleRes: Int, initial: String, id: String?, message: String?, onOk: (String) -> Unit) {
         val ctx = requireContext()
-        val layout = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+        val layout = FieldBox(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = getString(R.string.profile_name_hint)
             val pad = (12 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 2, pad, 0)
         }

@@ -15,7 +15,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <com.google.android.material.textfield.TextInputLayout
+    <ru.kost.ruvoice.FieldBox
         android:id="@+id/keyLayout"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
@@ -26,9 +26,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="text|textNoSuggestions" />
-    </com.google.android.material.textfield.TextInputLayout>
+    </ru.kost.ruvoice.FieldBox>
 
-    <com.google.android.material.textfield.TextInputLayout
+    <ru.kost.ruvoice.FieldBox
         android:id="@+id/valueLayout"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
@@ -44,7 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="text" />
-    </com.google.android.material.textfield.TextInputLayout>
+    </ru.kost.ruvoice.FieldBox>
 
     <!-- Спойлер «Ударение» (состояние в Prefs.replaceStressOpen): чипы по гласным слова под
          курсором в поле «На что», как в диалоге ударений, тап ставит «+» перед гласной; пока
@@ -112,7 +112,7 @@
     </LinearLayout>
 
     <!-- Спойлер «Проверить» (Prefs.replaceSampleOpen), тумблер рядом с «Ударение». -->
-    <com.google.android.material.textfield.TextInputLayout
+    <ru.kost.ruvoice.FieldBox
         android:id="@+id/sampleLayout"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
@@ -125,7 +125,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="text|textNoSuggestions" />
-    </com.google.android.material.textfield.TextInputLayout>
+    </ru.kost.ruvoice.FieldBox>
 
     <TextView
         android:id="@+id/sampleResult"

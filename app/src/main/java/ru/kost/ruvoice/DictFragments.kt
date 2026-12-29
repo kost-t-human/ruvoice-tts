@@ -658,7 +658,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     /** Диалог имени списка для «новый»/«переименовать»: проверка допустимости и занятости на лету. */
     private fun nameDialog(titleRes: Int, initial: String, onOk: (String) -> Unit) {
         val ctx = requireContext()
-        val layout = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+        val layout = FieldBox(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = getString(R.string.dict_name_hint)
             val pad = (12 * resources.displayMetrics.density).toInt(); setPadding(pad, pad / 2, pad, 0)
         }

@@ -39,7 +39,7 @@
             android:id="@+id/fields"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.textfield.TextInputLayout
+            <ru.kost.ruvoice.FieldBox
                 android:id="@+id/goPercentBox"
                 android:hint="@string/reader_percent"
                 android:layout_marginEnd="12dp"
@@ -53,8 +53,8 @@
                     android:selectAllOnFocus="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <com.google.android.material.textfield.TextInputLayout
+            </ru.kost.ruvoice.FieldBox>
+            <ru.kost.ruvoice.FieldBox
                 android:id="@+id/goPageBox"
                 android:hint="@string/reader_page"
                 android:layout_width="0dp"
@@ -66,9 +66,9 @@
                     android:selectAllOnFocus="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
-            </com.google.android.material.textfield.TextInputLayout>
+            </ru.kost.ruvoice.FieldBox>
         </LinearLayout>
-        <com.google.android.material.textfield.TextInputLayout
+        <ru.kost.ruvoice.FieldBox
             android:id="@+id/goPrintedBox"
             android:visibility="gone"
             android:hint="@string/reader_printed"
@@ -81,7 +81,7 @@
                 android:selectAllOnFocus="true"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
+        </ru.kost.ruvoice.FieldBox>
         <TextView
             android:id="@+id/place"
             android:paddingVertical="12dp"
