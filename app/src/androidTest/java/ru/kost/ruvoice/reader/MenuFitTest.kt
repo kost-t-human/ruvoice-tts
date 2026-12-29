@@ -156,13 +156,13 @@ class MenuFitTest : BookScreen() {
                 r.pv.focusAt(r.pv.page!!.startOffset)
                 r.onState(now.copy(back = BackPoint(doc.chapters[1].start, false)))
             }
-            val back = main { ReaderActivity::class.java.getDeclaredMethod("backLabel", Int::class.java).apply { isAccessible = true }.invoke(r, doc.chapters[1].start) as String }
+            val back = main { ReaderActivity::class.java.getDeclaredMethod("backLabel", Int::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(r, doc.chapters[1].start, false) as String }
             finger("⋮ книги", a.findViewById(R.id.menu))
             check("меню книги", 9, back) { a.findViewById<View>(R.id.menu).performClick() }
-            check("дополнительно", 10) { r.extras(a.findViewById(R.id.menu)) }
+            check("дополнительно", 11) { r.extras(a.findViewById(R.id.menu)) }
             main { state.value = RecordState.Running(RecordRequest("x", 0..0, RecordSplit.ONE, 1f, uri), 34, "", false) }
             check("меню книги, запись", 10, back) { a.findViewById<View>(R.id.menu).performClick() }
-            check("дополнительно, запись", 9) { r.extras(a.findViewById(R.id.menu)) }
+            check("дополнительно, запись", 10) { r.extras(a.findViewById(R.id.menu)) }
             val p = doc.chapters[0].paras.first { "смотритель" in it.text }; val word = p.text.indexOf("смотритель")
             // такой абзац в книге не один раз, поэтому есть и "Не читать такое"
             for ((x, y) in listOf(0.05f to 0.05f, 0.95f to 0.95f)) check("меню слова $x", 7) { r.wordMenu(p.start + word + 1, r.pv.width * x, r.pv.height * y) }
@@ -212,20 +212,20 @@ class MenuFitTest : BookScreen() {
         }
     }
 
-    /** В шапке выбрано все: видно не больше, чем влезло, целиком и не ниже кнопок рядом; чтецу - все четыре части. */
+    /** В шапке выбрано все: видно не больше, чем влезло, целиком и не ниже кнопок рядом; чтецу - все пять частей. */
     @Test fun headerWithAllParts() {
         ReadingPrefs(ctx).head = HeadPart.entries
         val uri = file("h.fb2", fb2("Смотритель", listOf(paras(60), paras(60, seed = 3))))
         everyLook(Intent(ctx, ReaderActivity::class.java).setData(uri), { main { (a as ReaderActivity).pv.page } != null }) {
             val r = a as ReaderActivity; val number = r.findViewById<TextView>(R.id.pageNumber)
-            waitFor("номер") { main { number.contentDescription?.split(", ")?.size == 4 } }
+            waitFor("номер") { main { number.contentDescription?.split(", ")?.size == 5 } }
             for ((name, s) in listOf("с таймером" to now.copy(playing = true, timerLeftMs = 20 * 60_000L, tempo = 1.25f), "шапка" to now)) {
                 main { r.onState(s) }; Thread.sleep(400)
                 main {
                     if (cut(number)) bad += "$look, $name: '${number.text}' обрезан"
                     number.layout.let { l -> for (i in 0 until l.lineCount - 1) if (number.text[l.getLineEnd(i) - 1] != '\n') bad += "$look, $name: '${number.text}' разорван" }
-                    val parts = number.text.split(" · ", "\n").size; if (parts !in 2..4 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
-                    if (number.contentDescription.split(", ").size != 4) bad += "$look, $name: чтецу '${number.contentDescription}'"
+                    val parts = number.text.split(" · ", "\n").size; if (parts !in 2..5 || parts > 2 && number.lineCount > 2) bad += "$look, $name: частей $parts"
+                    if (number.contentDescription.split(", ").size != 5) bad += "$look, $name: чтецу '${number.contentDescription}'"
                     val head = r.findViewById<ViewGroup>(R.id.header); val min = 48 * r.resources.displayMetrics.density - 1
                     // рядом с таймером крупным шрифтом она уступает номеру страницы: закладка есть и в меню
                     if (look.sw == null && (look.font < 2f || s === now) && !r.findViewById<View>(R.id.mark).isShown) bad += "$look, $name: кнопки закладки нет"

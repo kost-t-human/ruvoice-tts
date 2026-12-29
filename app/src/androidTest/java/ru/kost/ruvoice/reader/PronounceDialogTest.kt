@@ -814,7 +814,7 @@ class PronounceDialogTest : BookScreen() {
         reader(*long) {
             read(); fix("замок", 0); tapVowel(3); waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }
             onView(withId(R.id.changes)).inRoot(isDialog()).check(matches(withEffectiveVisibility(Visibility.GONE)))
-            tapOn(withId(R.id.scopeAll), isDialog()); tapOn(withId(R.id.changes), isDialog())
+            tapOn(withId(R.id.scopeAll), isDialog()); onView(withId(R.id.changes)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo()); tapOn(withId(R.id.changes), isDialog())
             changed { a.pronouncing!!.changes }.let { assertTrue(it, ctx.resources.getQuantityString(R.plurals.changes_places, 2, 2) in it) }
             assertEquals("замок з+амок\n", stress.readText()); tapOn(withText(R.string.close), isDialog()); assertTrue("окно правки на месте", main { a.pronouncing!!.dialog.isShowing })
             tapOn(withText(R.string.cancel), isDialog()); closed(); waitFor("читает") { now.playing }
@@ -1091,7 +1091,7 @@ class PronounceDialogTest : BookScreen() {
         stress.writeText("замок з+амок\n")
         reader(*long) {
             read(); fix("замок", 0); tapVowel(3); waitFor("слово дозвучало", 90_000) { main { a.pronouncing!!.preview } == null }; assertFalse(now.playing)
-            tapOn(withId(R.id.scopeAll), isDialog()); tapOn(withId(R.id.changes), isDialog()); changed { a.pronouncing!!.changes }
+            tapOn(withId(R.id.scopeAll), isDialog()); onView(withId(R.id.changes)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo()); tapOn(withId(R.id.changes), isDialog()); changed { a.pronouncing!!.changes }
             main { a.pronouncing!!.changes!!.run { dialog.findViewById<RecyclerView>(R.id.hits)!!.getChildAt(0).findViewById<View>(R.id.homoListen).performClick(); assertNotNull(sounding) } }
             call { main { a.pronouncing!!.changes!!.sounding } == null }
             tapOn(withText(R.string.close), isDialog()); tapOn(withText(R.string.cancel), isDialog()); closed()
