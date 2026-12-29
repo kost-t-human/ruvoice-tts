@@ -2900,6 +2900,9 @@ object Normalizer {
     // «Примеч.» читалось «приме́ч» и рвало предложение, «Прим. ред.» — «прим. ред.»)
     private val primWhose = mapOf("пер" to "переводчика", "перев" to "переводчика", "ред" to "редактора", "авт" to "автора", "сост" to "составителя")
     private val primWhoseRe = Regex("""(?<![\p{L}])([пП])рим(?:еч)?\.\s*(науч\.\s*)?(перев|пер|ред|авт|сост)(?:\.|(?![\p{L}.]))""")
+    // «(П.п: …)», «(П.а: …)» в переводах — примечание переводчика и автора. Только после скобки и с двоеточием: «(П. А. Вяземский)»
+    // и «п. п. 5» — другое (просьба 29.12.2026)
+    private val primLetterRe = Regex("""(?<=[(\[])(\s*)([пП])\.\s?([пПаА])\.?\s*(?=:)""")
     // «Прим. автора», «см. примеч. к с. 5», «(примеч. ниже)», «и примеч. С. Н. Шубинского». Голое «прим.» раскрываем только
     // перед такими словами: «один из моих прим.» — слово. Номер следом («примеч. 5») — nounAbbrev, с падежом
     private val primWordRe = Regex("""(?:(?<![\p{L}])([вВ])\s+)?(?<![\p{L}])([пП])рим(?:еч\.(?!\s*(?:№\s*)?\d)|\.(?=\s*(?::|(?:к|автор\p{L}*|перевод\p{L}*|редак\p{L}*|ниже|выше)(?![\p{L}]))))""")
@@ -2956,6 +2959,7 @@ object Normalizer {
 
     private fun nounAbbrevs(text: String): String {
         var s = guards(partsOfTime(text))
+        s = primLetterRe.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + "римечание " + if (m.groupValues[3].lowercase() == "п") "переводчика" else "автора" }
         s = primWhoseRe.replace(s) { m ->
             m.groupValues[1] + "римечание " + (if (m.groupValues[2].isEmpty()) "" else "научного ") + primWhose.getValue(m.groupValues[3]) + dotAfter(s, m)
         }

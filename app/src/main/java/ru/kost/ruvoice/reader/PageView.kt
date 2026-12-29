@@ -396,7 +396,7 @@ class PageView(ctx: Context) : View(ctx) {
             val l0 = if (i == sp.firstPara) sp.firstLine else 0
             val l1 = if (i == sp.lastPara) sp.endLine else l.lineCount
             if (l1 <= l0) continue
-            if (out.isNotEmpty() && l0 == 0) y += c.gap
+            if (out.isNotEmpty() && l0 == 0) y += c.gaps[i]
             val origin = y - c.lineTop(i, l0)
             val bottom = origin + c.lineBottom(i, l1 - 1)
             out += Seg(c, i, l0, l1, y, bottom, origin)

@@ -44,8 +44,8 @@ class ChapterLayout(
     private val ch = doc.chapters[chapter]
     val paras get() = ch.paras
     val layouts: List<StaticLayout>
-    /** Отступ перед абзацем (кроме первого на странице), px. */
-    val gap: Int
+    /** Отступ перед каждым абзацем (первому на странице не нужен), px. */
+    val gaps: IntArray
     /** Глава сплошь, без страниц: верх каждого абзаца от ее верха, высота и просвет до следующей. */
     val tops: IntArray
     val height: Int
@@ -69,7 +69,8 @@ class ChapterLayout(
     init {
         val ctx = prefs.ctx
         val p = TextPaint(paint).dress(prefs, doc.lang)
-        gap = (prefs.paraSpacingEm * p.textSize).toInt()
+        val gap = (prefs.paraSpacingEm * p.textSize).toInt(); val more = (prefs.headGapEm * p.textSize).toInt()
+        gaps = afterHead(ch.paras).let { a -> IntArray(a.size) { if (it == 0) 0 else if (a[it]) gap + more else gap } }
         justify = prefs.justify && !(prefs.letterSpacingEm > 0 && SystemType.justifies && losesSpacing) && Build.VERSION.SDK_INT >= 26 && (prefs.justifyShort || !short(avail, p))
         val texts = ch.paras.map { ParaStyles.spanned(ctx, it, prefs, avail, doc.images[it.start]?.spokenAlt().orEmpty(), justify, headings) }
         TableRows.align(ch.paras, texts, p, avail)
@@ -105,10 +106,10 @@ class ChapterLayout(
             // пустая строка сразу после заголовка держится с ним, иначе внизу остался бы заголовок с пустой строкой
             keep = para.kind == ParaKind.TITLE || para.kind == ParaKind.SUBTITLE ||
                 (keep && para.text.isEmpty() && !para.kind.stub)
-            ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, if (i == 0) 0 else gap, keep)
+            ParaBlock(IntArray(l.lineCount) { lineTop(i, it) }, IntArray(l.lineCount) { lineBottom(i, it) }, gaps[i], keep)
         }
         var y = 0
-        tops = IntArray(layouts.size) { i -> if (i > 0) y += gap; y.also { y += lineBottom(i, layouts[i].lineCount - 1) } }
+        tops = IntArray(layouts.size) { i -> y += gaps[i]; y.also { y += lineBottom(i, layouts[i].lineCount - 1) } }
         height = y; chapterGap = (3 * p.textSize).toInt()
         notePaint = TextPaint(p).apply { textSize *= prefs.noteSize / 100f }
         if (prefs.notesBelow) findNotes()
@@ -195,6 +196,14 @@ class ChapterLayout(
         layouts[para].getLineBaseline(line) + ceil(descent * ParaStyles.sizeScale(paras[para].kind, headings)).toInt()
 
     companion object {
+        /** Абзацы, перед которыми кончилось название главы. Подзаголовок посреди главы - не название, между строками названия просвета нет. */
+        internal fun afterHead(paras: List<Para>): BooleanArray {
+            var name = false
+            return BooleanArray(paras.size) { i ->
+                val head = paras[i].kind == ParaKind.TITLE || paras[i].kind == ParaKind.SUBTITLE && (i == 0 || name)
+                (name && !head).also { name = head }
+            }
+        }
         /** Android 15: выравнивая строку, система рисует ее без расстояния между буквами, а место под него уже отвела. Строка не
          * достает до края, и подсветка мимо слов. Проверяется рисунком: в какой версии исправят, неизвестно. */
         val losesSpacing: Boolean by lazy {

@@ -155,6 +155,7 @@ class ReadingPrefsTest {
 
     @Test fun letterSpacingInLayoutKey() {
         val p = prefs(); val before = p.layoutKey
+        p.headGapEm = 2f; assertNotEquals(before, p.layoutKey); p.headGapEm = 9f; assertEquals(4f, p.headGapEm); p.headGapEm = 0f; assertEquals("исходное страниц не пересчитывает", before, p.layoutKey)
         p.letterSpacingEm = 0.02f; assertNotEquals(before, p.layoutKey)
         p.letterSpacingEm = 1f; assertEquals(0.12f, p.letterSpacingEm); p.letterSpacingEm = -1f; assertEquals(before, p.layoutKey)
     }

@@ -149,6 +149,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var typeface: String get() = sp.getString("typeface", null)?.takeIf { Fonts.known(fontDir, it) } ?: BooksFile.READING_DEFAULTS.getValue("typeface") as String; set(v) { sp.edit().putString("typeface", v).apply() }
     var lineSpacing: Float get() = getF("lineSpacing", 0.9f, 2f); set(v) = putF("lineSpacing", v.coerceIn(0.9f, 2f))
     var paraSpacingEm: Float get() = getF("paraSpacingEm", 0f, 1f); set(v) = putF("paraSpacingEm", v.coerceIn(0f, 1f))
+    /** Просвет после названия главы сверх обычного между абзацами. */
+    var headGapEm: Float get() = getF("headGapEm", 0f, 4f); set(v) = putF("headGapEm", v.coerceIn(0f, 4f))
     /** Боковые поля. */
     var marginDp: Int get() = getI("marginDp", 0, 64); set(v) = putI("marginDp", v.coerceIn(0, 64))
     var marginTopDp: Int get() = getI("marginTopDp", 0, 64); set(v) = putI("marginTopDp", v.coerceIn(0, 64))
@@ -224,7 +226,7 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
 
     /** Все, от чего зависит разбивка на страницы: сменилось - нужен BookPages.relayout. Время файла - на случай другого шрифта под прежним именем. */
     val layoutKey: List<Any> get() = listOf(effFontSizeSp, typeface, File(typeface).lastModified(), effLineSpacing, paraSpacingEm, marginDp, marginTopDp, marginBottomDp, redLineEm, justify, effBold, widows, hyphenation) +
-        listOf(letterSpacingEm).filter { it > 0 } + listOf("notes").filter { notesBelow } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } + listOf("short").filter { justify && justifyShort } + listOf("hyphens").filter { Hyphens.borrowed("ru") && hyphenation != Hyphenation.NONE } +
+        listOf(letterSpacingEm).filter { it > 0 } + listOf("head$headGapEm").filter { headGapEm > 0 } + listOf("notes").filter { notesBelow } + listOf("tidy").filter { tidySpaces } + listOf(headings).filter { it != Headings.NORMAL } + listOf("short").filter { justify && justifyShort } + listOf("hyphens").filter { Hyphens.borrowed("ru") && hyphenation != Hyphenation.NONE } +
         listOf("notes$noteSize").filter { notesBelow && noteSize != BooksFile.READING_DEFAULTS["noteSize"] }   // без них ключ прежний: страницы прочитанных книг пересчитывать незачем
 
     /** [layoutKey] и страница [page] (размер, шрифт системы) строкой: ее хеш лежит на диске рядом с числом страниц, а у строки

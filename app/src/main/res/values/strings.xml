@@ -1994,6 +1994,9 @@
     <string name="ps_headings_normal">Обычные</string>
     <string name="ps_headings_larger">Крупнее</string>
     <string name="ps_headings_text">Как текст</string>
+    <string name="ps_head_gap">Отступ после названия главы</string>
+    <string name="ps_head_gap_none">Как между абзацами</string>
+    <string name="ps_head_gap_hint">Прибавляется к отступу между абзацами. 1 - высота шрифта</string>
     <string name="ps_justify">Выравнивать по ширине</string>
     <string name="ps_justify_idle">Сейчас не действует: эта версия Android, выравнивая строки, теряет расстояние между буквами. Верните его на 0.</string>
     <string name="ps_justify_large">Сейчас не видно: буквы крупные, и в строку их входит меньше 28. Чтобы выравнивать и такие строки, включите настройку под этой</string>
@@ -2228,6 +2231,7 @@
     <string name="ps_words_art">картинка, уведомление, блокировка</string>
     <string name="ps_words_shade">уведомление, блокировка, часы, главы, скорость, остаток, закладка, таймер</string>
     <string name="ps_words_size">крупнее, мельче, буквы, увеличить, слабое зрение</string>
+    <string name="ps_words_head_gap">интервал, заголовок, просвет, расстояние</string>
     <string name="ps_words_font">буквы, гарнитура шрифта, ttf, otf</string>
     <string name="ps_words_lines">расстояние между строками, плотность</string>
     <string name="ps_words_justify">выравнивание, по краям, правый край, ровный, растянуть</string>

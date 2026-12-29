@@ -61,6 +61,16 @@ class ChapterLayoutDeviceTest {
         prefs.typeface = "serif"; assertEquals("здесь система рисует сама", android.graphics.Typeface.SERIF, prefs.resolveTypeface()); assertTrue(SystemType.justifies || android.os.Build.VERSION.SDK_INT < 26)
     }
 
+    /** Просвет после названия главы: только он и растет, у названия в две строки - после второй; исходное ничего не двигает. */
+    @Test fun gapAfterChapterName() {
+        val kinds = listOf(ParaKind.TITLE, ParaKind.SUBTITLE, ParaKind.TEXT, ParaKind.TEXT, ParaKind.SUBTITLE, ParaKind.TEXT)
+        assertArrayEquals(booleanArrayOf(false, false, true, false, false, false), ChapterLayout.afterHead(book(1, 6) { kinds[it] }.chapters[0].paras))
+        val doc = book(1, 6) { kinds[it] }; fun layout() = ChapterLayout(0, doc, 600, TextPaint(), prefs)
+        val was = layout(); prefs.headGapEm = 2f; val now = layout(); val em = now.gaps[2] - was.gaps[2]
+        assertTrue("$em", em > 0); assertEquals(was.gaps.toList().mapIndexed { i, g -> if (i == 2) g + em else g }, now.gaps.toList())
+        assertEquals("свиток", was.tops[1], now.tops[1]); assertEquals(was.tops[2] + em, now.tops[2]); assertEquals(was.height + em, now.height)
+    }
+
     /** Система строк не растягивает: растягиваем сами. Буквы стоят там же, где у системы, край ровный, касание и подсветка - по рисунку. */
     @Test fun ownStretch() {
         assumeTrue(android.os.Build.VERSION.SDK_INT >= 26); prefs.justify = true; prefs.hyphenation = Hyphenation.NORMAL
@@ -218,13 +228,13 @@ class ChapterLayoutDeviceTest {
                         val l0 = if (i == s.firstPara) s.firstLine else 0
                         val l1 = if (i == s.lastPara) s.endLine else l.lineCount
                         if (l1 <= l0) continue
-                        if (started && l0 == 0) y += cl.gap
+                        if (started && l0 == 0) y += cl.gaps[i]
                         origin = y - l.getLineTop(l0); y = origin + l.getLineBottom(l1 - 1); started = true
                     }
                     val l = cl.layouts[s.lastPara]
                     // заголовок вместе с первой строкой следующего абзаца выше страницы: держать нечем, режется как влезло
                     if (pi < pg.size - 1 && kinds[s.lastPara] == ParaKind.TITLE &&
-                        l.getLineBottom(l.lineCount - 1) + cl.gap + cl.layouts[s.lastPara + 1].getLineBottom(0) <= h) titleAtBottom++
+                        l.getLineBottom(l.lineCount - 1) + cl.gaps[s.lastPara + 1] + cl.layouts[s.lastPara + 1].getLineBottom(0) <= h) titleAtBottom++
                     if (kinds[s.lastPara] != ParaKind.TEXT) continue
                     val ink = origin + l.getLineBaseline(s.endLine - 1) + l.paint.fontMetricsInt.descent
                     checked++
