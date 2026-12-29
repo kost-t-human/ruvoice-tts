@@ -2249,7 +2249,7 @@ class ReaderActivityTest : BookScreen() {
                 tap(0.9f); assertTrue("$look касание", main { pv.flipping }); assertEquals("номер сразу новый", second, page); Thread.sleep(150); snap("turn-$look")
                 still(); assertEquals(second, page)
                 // обычный холст: так же лист рисуется до Android 10, где снимков нет
-                if (look == TurnLook.BEND || look == TurnLook.TILT) {
+                if (look == TurnLook.BEND || look == TurnLook.TILT || look == TurnLook.CURL) {
                     tap(0.1f); Thread.sleep(100); val b = android.graphics.Bitmap.createBitmap(main { pv.width }, main { pv.height }, android.graphics.Bitmap.Config.ARGB_8888)
                     main { assertTrue(pv.flipping); pv.draw(android.graphics.Canvas(b)) }; java.io.File(ctx.cacheDir, "ui-shots/turn-$look-soft.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                     still(); assertEquals(first, page); tap(0.9f); still(); assertEquals(second, page)

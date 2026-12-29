@@ -54,7 +54,9 @@ import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -799,11 +801,13 @@ class PageView(ctx: Context) : View(ctx) {
         /** Под пальцем обе страницы лежат снимками в памяти видеокарты, кадр их только сдвигает: касания приходят посреди кадра, и рисовать буквы
          * двух страниц заново уже некогда (замер на A32: пропущенных кадров 38 против 8-13). Листание касанием и без снимков идет ровно, а первый
          * кадр у него раньше. ponytail: до Android 10 снимков нет, рисуется каждый кадр. Первый поворот пальцем после запуска стоит 3-6 кадров
-         * (видеокарта готовится); готовить снимки по нажатию хуже: рывки у касаний, 39 кадров вместо 10. Гнутому листу снимки нужны всегда: он рисуется по полосам ([bent]). */
-        val leaves = if ((finger || look == TurnLook.BEND || look == TurnLook.TILT) && Build.VERSION.SDK_INT >= 29) List(2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
+         * (видеокарта готовится); готовить снимки по нажатию хуже: рывки у касаний, 39 кадров вместо 10. Гнутому листу снимки нужны всегда: он рисуется по полосам ([bent]). У загиба
+         * третий снимок - сам заворот: полосы наклонены, а наклонные обрезки прямо на экране замедляли кадр впятеро; в своем слое они прямые. */
+        val leaves = if ((finger || look == TurnLook.BEND || look == TurnLook.TILT || look == TurnLook.CURL) && Build.VERSION.SDK_INT >= 29) List(if (look == TurnLook.CURL) 3 else 2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
         fun drop() { if (Build.VERSION.SDK_INT >= 29) leaves?.forEach { it.discardDisplayList() }; sheet?.recycle(); sheet = null }
         /** Гнутый лист, где снимков нет: до Android 10 и на обычном холсте. */
         var sheet: Bitmap? = null
+        var rolled: LinearGradient? = null
     }
     private var flip: Flip? = null
     /** Страница, которую просили заготовить посреди движения, и ее верстка: пока ехало, шрифт могли сменить, и строк страницы в новой нет. */
@@ -881,12 +885,16 @@ class PageView(ctx: Context) : View(ctx) {
     /** Полоса от [x] шириной [w] с переходом [g] (от 0 до 1); отрицательная ширина - справа налево. */
     private fun shade(canvas: Canvas, x: Float, w: Float, g: LinearGradient) {
         if (w == 0f) return
-        shadePaint.shader = g; canvas.save(); canvas.translate(x, 0f); canvas.scale(w, 1f); canvas.drawRect(0f, 0f, 1f, height.toFloat(), shadePaint); canvas.restore()
+        shadePaint.shader = g; canvas.save(); canvas.translate(x, 0f); canvas.scale(w, 1f); canvas.drawRect(0f, -height.toFloat(), 1f, 2f * height, shadePaint); canvas.restore()
     }
     private val shadow = LinearGradient(0f, 0f, 1f, 0f, 0x55000000, 0, Shader.TileMode.CLAMP)
-    private val foldLight = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0x1C000000, 0x45FFFFFF, 0x38000000), floatArrayOf(0.55f, 0.78f, 0.9f, 1f), Shader.TileMode.CLAMP)
-    private val foldDark = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0x12FFFFFF, 0x2BFFFFFF, 0x80000000.toInt()), floatArrayOf(0.55f, 0.82f, 0.92f, 1f), Shader.TileMode.CLAMP)
-    private val backPaint = Paint()
+    /** Тени на завороте и цвет изнанки по углу, 0 - лист еще лежит, 1 - уже лег обратной стороной; на изнанке текст просвечивает. */
+    private fun rolled(t: ThemeColors): LinearGradient {
+        val ink = if (t.dark) Color.WHITE else Color.BLACK; val dim = if (t.dark) 0x20 else 0x48
+        fun back(k: Float) = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(t.bg, ink, k), 185)
+        return LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, ColorUtils.setAlphaComponent(ink, dim / 3), ColorUtils.setAlphaComponent(ink, dim), back(if (t.dark) 0.14f else 0.3f), back(if (t.dark) 0.27f else 0.13f), back(if (t.dark) 0.24f else 0.08f)),
+            floatArrayOf(0f, 0.3f, 0.5f, 0.5f, 0.72f, 1f), Shader.TileMode.CLAMP)
+    }
 
     private val slat = Matrix(); private val sheetPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     /** Страница растром. С Android 9 его делает система: фон страницы лежит в памяти видеокарты, обычному холсту он недоступен. */
@@ -910,6 +918,13 @@ class PageView(ctx: Context) : View(ctx) {
             else if (early == f.ahead) canvas.drawPicture(f.old) else paint(canvas)
             canvas.restore()
         }
+        /** Лист, который гнут: рисуется много раз за кадр, поэтому снимком, а где снимков нет - растром. */
+        fun early(canvas: Canvas) {
+            if (Build.VERSION.SDK_INT >= 29 && shots != null) return canvas.drawRenderNode(shots[if (f.ahead) 0 else 1])
+            val pic = f.sheet?.takeIf { f.ahead || !stale }
+                ?: sheet(if (f.ahead) f.old else Picture().also { paint(it.beginRecording(width, height)); it.endRecording() }).also { f.sheet?.recycle(); f.sheet = it; stale = false }
+            canvas.drawBitmap(pic, 0f, 0f, sheetPaint)
+        }
         when (f.look) {
             TurnLook.NONE -> paint(canvas)
             TurnLook.SLIDE -> { leaf(true, -p * w); leaf(false, (1 - p) * w) }
@@ -918,8 +933,6 @@ class PageView(ctx: Context) : View(ctx) {
             TurnLook.FADE -> { leaf(false); canvas.saveLayerAlpha(0f, 0f, w, h, ((1 - p) * 255).roundToInt()); leaf(true); canvas.restore() }
             TurnLook.BEND, TurnLook.TILT -> {
                 leaf(false)
-                val pic = if (shots != null) null else f.sheet?.takeIf { f.ahead || !stale }
-                    ?: sheet(if (f.ahead) f.old else Picture().also { paint(it.beginRecording(width, height)); it.endRecording() }).also { f.sheet?.recycle(); f.sheet = it; stale = false }
                 if (p > 0) shade(canvas, (1 - p) * w, 44 * density, shadow)
                 val m = bent(p, f.look == TurnLook.BEND, SLATS)
                 for (i in 0 until SLATS) {
@@ -928,21 +941,50 @@ class PageView(ctx: Context) : View(ctx) {
                     slat.setPolyToPoly(floatArrayOf(from, 0f, to, 0f, to, h, from, h), 0, floatArrayOf(l, h / 2 - up, r, h / 2 - down, r, h / 2 + down, l, h / 2 + up), 0, 4)
                     // стык по целым точкам: иначе между полосами просвечивает нижняя страница
                     canvas.save(); canvas.clipRect(l.roundToInt(), 0, r.roundToInt(), height); canvas.concat(slat)
-                    if (pic != null) canvas.drawBitmap(pic, 0f, 0f, sheetPaint) else leaf(true)
+                    early(canvas)
                     canvas.restore()
                 }
             }
             TurnLook.CURL -> {
-                val fold = w * (1 - p); val back = 2 * fold - w; val t = theme()   // загиб и край завернутого листа
-                leaf(false, l = fold); leaf(true, r = fold)
-                if (p == 0f) return
-                shade(canvas, fold, 26 * density, shadow); shade(canvas, back, -12 * density, shadow)
-                canvas.save(); canvas.clipRect(back, 0f, fold, h)
-                canvas.save(); canvas.translate(2 * fold, 0f); canvas.scale(-1f, 1f); leaf(true, l = fold); canvas.restore()
-                // изнанка: текст едва просвечивает
-                backPaint.color = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(t.bg, if (t.dark) Color.WHITE else Color.BLACK, 0.09f), 222); canvas.drawRect(back, 0f, fold, h, backPaint)
+                // лист наматывается на наклонный цилиндр: низ впереди. Все считается в осях цилиндра: u поперек, v вдоль
+                val roll = if (shots == null) 0f else ROLL
+                val a = Math.toRadians(roll.toDouble()).toFloat(); val radius = w * 0.15f
+                val end = w * cos(a) + h * sin(a); val from = end - p * (end + radius); val round = (PI * radius).toFloat()
+                val shader = f.rolled ?: rolled(theme()).also { f.rolled = it }
+                slat.setScale(round, 1f); slat.postTranslate(from, 0f); slat.postRotate(roll); shader.setLocalMatrix(slat)
+                /** Лист, чья точка [u] видна в [x], сжатый в [k] раз; k < 0 - изнанкой. */
+                fun lay(c: Canvas, u: Float, x: Float, k: Float) {
+                    c.save(); c.translate(x, 0f); c.scale(k, 1f); c.translate(-u, 0f); c.rotate(-roll)
+                    early(c); shadePaint.shader = shader; c.drawRect(0f, 0f, w, h, shadePaint); c.restore()
+                }
+                /** Сам заворот; 0 холста - там, где лист отрывается от страницы. */
+                fun bend(c: Canvas) {
+                    for (i in 0 until ROUND) {
+                        val t0 = PI.toFloat() * i / ROUND; val t1 = PI.toFloat() * (i + 1) / ROUND; val x0 = radius * sin(t0); val x1 = radius * sin(t1)
+                        if (from + radius * t0 >= end) break
+                        c.save(); c.clipRect(min(x0, x1).roundToInt(), -height, max(x0, x1).roundToInt(), 2 * height)
+                        lay(c, from + radius * t0, x0, (x1 - x0) / (radius * (t1 - t0))); c.restore()
+                    }
+                }
+                leaf(false, l = ((from - h * sin(a)) / cos(a)).coerceIn(0f, w))
+                if (p > 0) { canvas.save(); canvas.rotate(roll); shade(canvas, from + radius * sin(min((PI / 2).toFloat(), (end - from) / radius)), 34 * density, shadow); canvas.restore() }
+                // лежащая часть листа и изнанка кончаются на наклонной черте. Одна наклонная обрезка стоит видеокарте половины кадра, поэтому
+                // прямыми полосами: ступеньки в несколько точек закрывает заворот
+                val step = h / STEPS
+                for (i in 0 until STEPS) {
+                    val r = ceil((from - i * step * sin(a)) / cos(a)).toInt() + 1; if (r <= 0) break
+                    canvas.save(); canvas.clipRect(0, (i * step).roundToInt(), r, ((i + 1) * step).roundToInt()); early(canvas)
+                    if (from + round < end) { canvas.rotate(roll); lay(canvas, from + round, from, -1f) }
+                    canvas.restore()
+                }
+                canvas.save(); canvas.rotate(roll)
+                canvas.translate(from, 0f)
+                if (Build.VERSION.SDK_INT >= 29 && shots != null) {
+                    val top = -ceil(w * sin(a)).toInt(); val n = shots[2]
+                    n.setPosition(0, top, ceil(radius).toInt(), ceil(h * cos(a)).toInt())
+                    n.beginRecording().let { it.translate(0f, -top.toFloat()); bend(it) }; n.endRecording(); canvas.drawRenderNode(n)
+                } else bend(canvas)
                 canvas.restore()
-                shade(canvas, back, fold - back, if (t.dark) foldDark else foldLight)
             }
         }
     }
@@ -1601,6 +1643,10 @@ class PageView(ctx: Context) : View(ctx) {
 
 /** На сколько полос по ширине делят гнутый лист. */
 private const val SLATS = 24
+/** На сколько полос делят заворот листа и лист под ним, и наклон заворота, градусы. */
+private const val ROUND = 14
+private const val STEPS = 10
+private const val ROLL = 7f
 
 /** Лист, который уходит влево и поднимается к читателю: на каждую из [n] + 1 вертикалей место по ширине и увеличение, все в долях ширины.
  * Правый край идет ровно за [p]. [curved] - левая часть круче правой, иначе лист плоский. */
