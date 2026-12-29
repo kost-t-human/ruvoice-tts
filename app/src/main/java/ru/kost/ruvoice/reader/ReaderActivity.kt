@@ -1216,6 +1216,7 @@ class ReaderActivity : AppCompatActivity() {
         fun part(p: HeadPart): Pair<String, String>? = when (p) {
             HeadPart.PERCENT -> getString(R.string.books_percent, percent) to resources.getQuantityString(R.plurals.reader_percents, percent, percent)
             HeadPart.PAGE -> of?.let { (n, all) -> (if (about) "≈$n / $all" else "$n / $all") to getString(if (about) R.string.reader_page_about else R.string.reader_page_of, n, all).replaceFirstChar { it.lowercase(uiLocale) } }
+            HeadPart.INSIDE -> b.inChapter(page)?.let { (n, all) -> getString(R.string.reader_head_chapter, "$n / $all") to getString(R.string.reader_page_inside, n, all) }
             HeadPart.CHAPTER -> time(Chapters.near(doc, at, 1) ?: doc.length, R.string.reader_head_chapter, R.string.reader_left_chapter)
             HeadPart.BOOK -> if (kept.part == null) time(doc.length, R.string.reader_head_book, R.string.reader_left_book) else time(doc.length, R.string.reader_head_file, R.string.reader_left_file)
             HeadPart.MARK -> null
@@ -1225,7 +1226,7 @@ class ReaderActivity : AppCompatActivity() {
             fun nums(f: FootPart, h: HeadPart) = if (f in footParts) part(h)?.first else null
             foot.show(listOfNotNull(if (FootPart.TIME in footParts) android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date()) else null, if (FootPart.BATTERY in footParts) charge() else null).joinToString("  "),
                 listOfNotNull(if (FootPart.TITLE in footParts) doc.title else null, if (FootPart.NAME in footParts) chapterName(page.startOffset) else null).filter { it.isNotBlank() }.joinToString(" · "),
-                listOfNotNull(nums(FootPart.PERCENT, HeadPart.PERCENT), nums(FootPart.PAGE, HeadPart.PAGE), nums(FootPart.CHAPTER, HeadPart.CHAPTER), nums(FootPart.BOOK, HeadPart.BOOK)), page.endOffset / doc.length.coerceAtLeast(1).toFloat())
+                listOfNotNull(nums(FootPart.PERCENT, HeadPart.PERCENT), nums(FootPart.PAGE, HeadPart.PAGE), nums(FootPart.INSIDE, HeadPart.INSIDE), nums(FootPart.CHAPTER, HeadPart.CHAPTER), nums(FootPart.BOOK, HeadPart.BOOK)), page.endOffset / doc.length.coerceAtLeast(1).toFloat())
         }
         // в тесноте переносится только между частями
         val text = all.map { it.first.replace(' ', '\u00a0') }

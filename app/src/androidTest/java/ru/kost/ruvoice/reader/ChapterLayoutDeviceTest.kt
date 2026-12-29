@@ -446,6 +446,23 @@ class ChapterLayoutDeviceTest {
         assertNotNull(bp.pageAt(x))
     }
 
+    /** Японский смайлик не разорван ни на какой ширине, хоть с пробелами внутри; шире строки - рвется. */
+    @Test fun kaomojiIsWhole() {
+        val faces = listOf("(ಥ ﹏ ಥ)", "( ´ ・ ω ・ ` )", "(-_-;)"); val text = faces.joinToString(" ") { "Он долго молчал $it и вышел." }
+        val doc = BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(ParaKind.TEXT, text, emptyList(), emptyList(), 0)))), emptyMap(), null)
+        for (w in 420..900 step 20) { val l = ChapterLayout(0, doc, w, TextPaint(), prefs).layouts[0]
+            for (f in faces) { val at = text.indexOf(f); assertEquals("$f на $w", l.getLineForOffset(at), l.getLineForOffset(at + f.length - 1)) } }
+        assertTrue(ChapterLayout(0, doc, 100, TextPaint(), prefs).layouts[0].lineCount > 6)
+    }
+
+    /** Номер в главе: первая и последняя страницы каждой, всего столько, сколько в ней страниц. */
+    @Test fun pageInsideChapter() {
+        val doc = book(3, 12); val bp = pages(doc); awaitPage(bp, 0); val end = System.currentTimeMillis() + 15000
+        while (bp.estimated()) { assertTrue("не сверстано", System.currentTimeMillis() < end); Thread.sleep(20) }
+        val all = generateSequence(bp.pageAt(0)) { bp.next(it) }.toList().groupBy { bp.chapterAt(it.startOffset) }
+        assertEquals(3, all.size); for (c in all.values) assertEquals(List(c.size) { it + 1 to c.size }, c.map { bp.inChapter(it) })
+    }
+
     @Test fun playingLaysOutOnlyTwoChapters() {
         val doc = book(10, 8)
         val bp = pages(doc)

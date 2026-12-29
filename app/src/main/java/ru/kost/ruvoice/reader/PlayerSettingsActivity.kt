@@ -836,7 +836,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             val shade = HeadsetAct.SHADE.map { Help.act(this, it) }
             choice(R.string.ps_shade_first, shade, { HeadsetAct.SHADE.indexOf(p.shadeFirst) }, back = keys("shadeFirst")) { p.shadeFirst = HeadsetAct.SHADE[it] }
             choice(R.string.ps_shade_second, shade, { HeadsetAct.SHADE.indexOf(p.shadeSecond) }, back = keys("shadeSecond"), hint = R.string.ps_shade_hint) { p.shadeSecond = HeadsetAct.SHADE[it] }
-            val parts = listOf(R.string.ps_shade_sleep, R.string.ps_shade_percent, R.string.ps_shade_left, R.string.library_author, R.string.ps_shade_chapter).map { getString(it) }
+            val parts = listOf(R.string.ps_shade_sleep, R.string.ps_shade_percent, R.string.ps_shade_left, R.string.library_author, R.string.ps_shade_chapter, R.string.ps_shade_say).map { getString(it) }
             pick(R.string.ps_shade_line, { p.shadeLine.joinToString(", ") { parts[it.ordinal] }.ifEmpty { getString(R.string.ps_shade_empty) } }, keys("shadeLine")) {
                 val take = BooleanArray(parts.size) { ShadePart.entries[it] in p.shadeLine }
                 dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.ps_shade_line).setMultiChoiceItems(parts.toTypedArray(), take) { _, i, on -> take[i] = on }
@@ -1400,20 +1400,20 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val box = frame ?: return; val t = look.colors(systemNight()); val head = barHead!!; val foot = barFoot!!
         box.setBackgroundColor(t.bg)
         fun left(s: Int, min: Int) = getString(s, (this as Context).hours(min))
-        val percent = getString(R.string.books_percent, 68); val page = "≈1855 / 2712"; val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
+        val percent = getString(R.string.books_percent, 68); val page = "≈1855 / 2712"; val inside = getString(R.string.reader_head_chapter, "7 / 24"); val chapter = left(R.string.reader_head_chapter, 12); val book = left(R.string.reader_head_book, 320)
         // под кнопками чтения - значит, не в шапке, как в книге
         val row = head.number.parent as ViewGroup; val timer = head[BookAct.TIMER]
         if (player.panelTimer && !look.panelHidden) row.removeView(timer) else if (timer.parent == null) row.addView(timer)
         head.style(ColorStateList.valueOf(t.text))
         head[BookAct.VOICE].text = "×${number(player.tempo)}"
         head.image(true)
-        head.show(look.head.mapNotNull { when (it) { HeadPart.PERCENT -> percent; HeadPart.PAGE -> page; HeadPart.CHAPTER -> chapter; HeadPart.BOOK -> book; HeadPart.MARK -> null } }.map { it.replace(' ', '\u00a0') })
+        head.show(look.head.mapNotNull { when (it) { HeadPart.PERCENT -> percent; HeadPart.PAGE -> page; HeadPart.INSIDE -> inside; HeadPart.CHAPTER -> chapter; HeadPart.BOOK -> book; HeadPart.MARK -> null } }.map { it.replace(' ', '\u00a0') })
         timeSample()
         foot.style(t.text)
         val f = look.foot; fun on(p: FootPart, s: String) = if (p in f) s else null
         foot.show(listOfNotNull(on(FootPart.TIME, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())), on(FootPart.BATTERY, getString(R.string.books_percent, 83))).joinToString("  "),
             listOfNotNull(on(FootPart.TITLE, getString(R.string.foot_title)), on(FootPart.NAME, getString(R.string.foot_name))).joinToString(" · "),
-            listOfNotNull(on(FootPart.PERCENT, percent), on(FootPart.PAGE, page), on(FootPart.CHAPTER, chapter), on(FootPart.BOOK, book)), 0.68f)
+            listOfNotNull(on(FootPart.PERCENT, percent), on(FootPart.PAGE, page), on(FootPart.INSIDE, inside), on(FootPart.CHAPTER, chapter), on(FootPart.BOOK, book)), 0.68f)
         val bar = if (tabs[tab].name == R.string.ps_tab_head) head.number.parent as View else foot.takeIf { look.footPlace != FootPlace.OFF }
         val want = if (bar == null) listOf(pv) else if (if (bar === foot) look.footPlace == FootPlace.TOP else look.headerPlace == HeaderPlace.TOP) listOf(bar, pv) else listOf(pv, bar)
         if (box.children.toList() == want) return

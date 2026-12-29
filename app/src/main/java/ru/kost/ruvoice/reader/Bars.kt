@@ -45,7 +45,7 @@ enum class BookAct(@StringRes val label: Int, @DrawableRes val icon: Int, @IdRes
 /** Что стоит в колонтитуле: слева, посередине и справа. */
 enum class FootPart(@StringRes val label: Int) {
     TIME(R.string.foot_time), BATTERY(R.string.foot_battery), TITLE(R.string.foot_title), NAME(R.string.foot_name),
-    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book);
+    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), INSIDE(R.string.ps_head_inside), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book);
 
     companion object {
         fun join(all: Collection<FootPart>): String = all.distinct().sorted().joinToString(",") { it.name }

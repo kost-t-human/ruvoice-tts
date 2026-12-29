@@ -411,6 +411,8 @@
     <string name="rule_emoji_hint">«Привет 😀» 读作 «Привет, широко улыбается»，«👍» 读作 «большой палец вверх»，«🐱» 读作 «морда кошки»。名称来自 Unicode CLDR，与 Android 相同；肤色不读，连续重复只读一次。颜文字也一样：«:)» 和 «спасибо))» 读作 «улыбается»，«:D» 读作 «смеётся»，«жаль((» 读作 «грустит»，«:blush:» 读作 «краснеет»。关闭时，表情符号被跳过，颜文字按符号读出。</string>
     <string name="rule_emoji_hint_be">«Прывітанне 😀» 读作 «прывітанне, шырока ўсміхаецца»，«👍» 读作 «вялікі палец уверх»。名称来自 Unicode CLDR；不读肤色，连续重复只读一次。表情符号也一样：«:)» 和 «дзякуй))» 读作 «усміхаецца»，«:D» 读作 «смяецца»，«шкада((» 读作 «сумуе»。关闭时跳过 emoji，表情按符号朗读。</string>
     <string name="rule_emoji_hint_uk">«Привіт 😀» 读作 «привіт, широко всміхнене обличчя»，«👍» 读作 «великі пальці вгору»。名称来自 Unicode CLDR；不读肤色，连续重复只读一次。表情符号也一样：«:)» 和 «дякую))» 读作 «усміхається»，«:D» 读作 «сміється»，«шкода((» 读作 «сумує»。关闭时跳过 emoji，表情按符号朗读。</string>
+    <string name="rule_kaomoji">朗读日式颜文字</string>
+    <string name="rule_kaomoji_hint">适用于俄语文本：«Он ушёл (ಥ﹏ಥ).» 读作 «он ушёл, плачет»（哭）。«(^_^)» 读作 «улыбается»，«(ಠ_ಠ)» 读作 «недоволен»，«¯\\_(ツ)_/¯» 读作 «пожимает плечами»，不认识的读作 «смайлик»。关闭时不朗读这类颜文字。“不读表情符号和颜文字”规则优先。</string>
     <string name="rule_emoji_off">不读表情符号和颜文字</string>
     <string name="rule_emoji_off_hint">表情符号和颜文字都不发声：«Привет 😀»、«спасибо :)»、«ладно)))»、«:blush:» 朗读时跳过它们。此时“用文字读出表情符号和颜文字”规则不起作用。</string>
     <string name="rule_letter_echo_all">所有应用中的输入和删除回显</string>
@@ -2116,7 +2118,7 @@
     <string name="ps_words_back_shown">返回, 页, 撤销跳转</string>
     <string name="ps_words_second">汽车, 车载, 蓝牙, 自动播放</string>
     <string name="ps_words_art">图片, 通知, 锁屏</string>
-    <string name="ps_words_shade">通知, 锁屏, 手表, 章节, 速度, 剩余, 书签, 定时器</string>
+    <string name="ps_words_shade">通知, 锁屏, 手表, 章节, 速度, 剩余, 书签, 定时器, 句子</string>
     <string name="ps_words_size">大字, 放大, 缩小, 字号, 视力</string>
     <string name="ps_words_head_gap">标题, 间隔, 距离</string>
     <string name="ps_words_font">字体, 字形, ttf, otf</string>
@@ -2439,4 +2441,7 @@
     <string name="library_titles">正在读取书名：%1$d / %2$d，%3$d%%</string>
     <string name="help_formats">支持的文件格式</string>
     <string name="help_formats_text">%s。这些文件也可以是 GZ 压缩的。书库较大时，应用在后台也会继续扫描，进度显示在通知栏中</string>
+    <string name="ps_shade_say">正在朗读的句子</string>
+    <string name="ps_head_inside">本章页码</string>
+    <string name="reader_page_inside">本章第 %1$d 页，共 %2$d 页</string>
 </resources>

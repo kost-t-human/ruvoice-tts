@@ -300,6 +300,13 @@ class BookPages(
      *  верхняя строка свитка в это время бывает и на прошлой. */
     fun number(p: Page): Pair<Int, Int>? = number(if (p.endOffset >= doc.length) (doc.length - 1).coerceAtLeast(0) else p.startOffset)
 
+    /** (номер, всего) в главе страницы. Главу верстают целиком: оценки тут не бывает. */
+    fun inChapter(p: Page): Pair<Int, Int>? {
+        val all = pagesBy[chapterOf(p.startOffset)] ?: return null
+        val n = if (p.endOffset >= all.last().endOffset) all.size else all.indexOfLast { it.startOffset <= p.startOffset } + 1
+        return n.coerceAtLeast(1) to all.size
+    }
+
     /** Места [a] и [b] на одной странице. Глава еще не сверстана - нет. */
     fun onePage(a: Int, b: Int): Boolean {
         val c = chapterOf(a); val pages = pagesBy[c] ?: return false

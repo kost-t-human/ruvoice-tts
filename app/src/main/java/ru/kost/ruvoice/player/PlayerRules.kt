@@ -614,7 +614,7 @@ enum class HeadsetAct(val step: Boolean = false) {
 
 /** Из чего складывается вторая строка шторки, в этом порядке. */
 enum class ShadePart {
-    SLEEP, PERCENT, LEFT, AUTHOR, CHAPTER;
+    SLEEP, PERCENT, LEFT, AUTHOR, CHAPTER, /** Предложение, которое звучит: последним, оно длинное. */ SAY;
 
     companion object {
         val USUAL = setOf(SLEEP, PERCENT, AUTHOR, CHAPTER)

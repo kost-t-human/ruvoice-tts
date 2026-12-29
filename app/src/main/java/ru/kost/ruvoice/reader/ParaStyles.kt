@@ -2,6 +2,11 @@ package ru.kost.ruvoice.reader
 
 import ru.kost.ruvoice.book.Spaces
 import android.content.Context
+import kotlin.math.ceil
+import ru.kost.ruvoice.text.Kaomoji
+import android.text.style.ReplacementSpan
+import android.graphics.Paint
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -23,6 +28,12 @@ import ru.kost.ruvoice.book.Style
 /** Цвет метки сноски берется из linkColor краски layout: PageView ставит туда акцент перед отрисовкой, день и ночь без перевестки. */
 class NoteColorSpan : CharacterStyle(), UpdateAppearance {
     override fun updateDrawState(tp: TextPaint) { tp.color = tp.linkColor }
+}
+
+/** Кусок строки, который не переносится. */
+private class Whole : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int { fm?.let(paint::getFontMetricsInt); return ceil(paint.measureText(text, start, end)).toInt() }
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) = canvas.drawText(text, start, end, x, y.toFloat(), paint)
 }
 
 object ParaStyles {
@@ -70,6 +81,8 @@ object ParaStyles {
             val b = nr.at.coerceIn(0, n); val a = (nr.at - nr.label.length).coerceIn(0, b)
             if (b > a) { s.setSpan(SuperscriptSpan(), a, b, f); s.setSpan(RelativeSizeSpan(0.75f), a, b, f); s.setSpan(NoteColorSpan(), a, b, f) }
         }
+        // шире строки - пусть рвется; запас на то, что шрифт книги шире системного
+        if (!p.kind.stub) for (r in Kaomoji.find(p.text)) if (TextPaint().apply { textSize = em }.measureText(s, r.first, r.last + 1) * 1.3f < w) s.setSpan(Whole(), r.first, r.last + 1, f)
         fun whole(o: Any) = s.setSpan(o, 0, n, f)
         fun indent(px: Float, first: Float = px) = whole(LeadingMarginSpan.Standard(first.toInt(), px.toInt()))
         when (p.kind) {

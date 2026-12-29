@@ -410,6 +410,8 @@
     <string name="rule_emoji_hint">«Привет 😀» is read as «Привет, широко улыбается» (grinning face), «👍» as «большой палец вверх» (thumbs up), «🐱» as «морда кошки» (cat face). The names come from Unicode CLDR, as in Android. Skin tone is not read, and the same emoji repeated in a row is read once. Text emoticons too: «:)» and «спасибо))» as «улыбается» (smiling), «:D» as «смеётся» (laughing), «жаль((» as «грустит» (sad), «:blush:» as «краснеет» (blushing). When off, emoji are skipped and emoticons are read as punctuation.</string>
     <string name="rule_emoji_hint_be">«Прывітанне 😀» is read as «прывітанне, шырока ўсміхаецца», «👍» as «вялікі палец уверх». Names come from Unicode CLDR; skin tone is not read, a repeat in a row is read once. Smileys too: «:)» and «дзякуй))» give «усміхаецца», «:D» gives «смяецца», «шкада((» gives «сумуе». When off, emoji are skipped and smileys are read as symbols.</string>
     <string name="rule_emoji_hint_uk">«Привіт 😀» is read as «привіт, широко всміхнене обличчя», «👍» as «великі пальці вгору». Names come from Unicode CLDR; skin tone is not read, a repeat in a row is read once. Smileys too: «:)» and «дякую))» give «усміхається», «:D» gives «сміється», «шкода((» gives «сумує». When off, emoji are skipped and smileys are read as symbols.</string>
+    <string name="rule_kaomoji">Kaomoji as words</string>
+    <string name="rule_kaomoji_hint">For Russian text: «Он ушёл (ಥ﹏ಥ).» is read as «он ушёл, плачет» (crying). «(^_^)» gives «улыбается» (smiling), «(ಠ_ಠ)» gives «недоволен» (displeased), «¯\\_(ツ)_/¯» gives «пожимает плечами» (shrugging), an unknown one gives «смайлик». When off, such faces stay silent. The rule «Do not read emoji and emoticons» takes priority.</string>
     <string name="rule_emoji_off">Do not read emoji and emoticons</string>
     <string name="rule_emoji_off_hint">Both emoji and text emoticons stay silent: «Привет 😀», «спасибо :)», «ладно)))», «:blush:» are read without them. The rule «Emoji and emoticons as words» has no effect then.</string>
     <string name="rule_letter_echo_all">Typing and deletion echo everywhere</string>
@@ -2149,7 +2151,7 @@
     <string name="ps_words_back_shown">return, page, undo jump, back</string>
     <string name="ps_words_second">car, speaker, bluetooth, starts by itself</string>
     <string name="ps_words_art">picture, notification, lock screen</string>
-    <string name="ps_words_shade">notification, lock screen, watch, chapters, tempo, remaining, bookmark, timer</string>
+    <string name="ps_words_shade">notification, lock screen, watch, chapters, tempo, remaining, bookmark, timer, sentence</string>
     <string name="ps_words_size">bigger, smaller, letters, zoom, low vision</string>
     <string name="ps_words_head_gap">spacing, heading, gap, distance</string>
     <string name="ps_words_font">letters, typeface, ttf, otf</string>
@@ -2477,4 +2479,7 @@
     <string name="library_titles">Reading titles: %1$d of %2$d, %3$d%%</string>
     <string name="help_formats">Which files work</string>
     <string name="help_formats_text">%s. Any of them can be compressed with GZ. A large library keeps loading when the app is minimized, and the notification shows the progress</string>
+    <string name="ps_shade_say">Sentence being read</string>
+    <string name="ps_head_inside">Page in the chapter</string>
+    <string name="reader_page_inside">page %1$d of %2$d in the chapter</string>
 </resources>

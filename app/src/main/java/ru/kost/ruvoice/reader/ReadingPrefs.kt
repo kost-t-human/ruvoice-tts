@@ -74,7 +74,7 @@ enum class Marking(val sentence: Int, val word: Int, val thick: Float) { WEAK(20
 
 /** Что стоит в шапке книги: вместо номера страницы подписи в этом порядке, а [MARK] - кнопка справа. */
 enum class HeadPart(@StringRes val label: Int) {
-    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book), MARK(R.string.ps_head_mark);
+    PERCENT(R.string.ps_head_percent), PAGE(R.string.ps_head_page), INSIDE(R.string.ps_head_inside), CHAPTER(R.string.ps_head_chapter), BOOK(R.string.ps_head_book), MARK(R.string.ps_head_mark);
 
     companion object {
         fun join(parts: Collection<HeadPart>): String = parts.distinct().sorted().joinToString(",") { it.name }

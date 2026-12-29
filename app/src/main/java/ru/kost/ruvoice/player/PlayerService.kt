@@ -825,17 +825,19 @@ class PlayerService : MediaLibraryService() {
     private fun moveTo(offset: Int, end: Int = offset) {
         val doc = book!!.doc
         position = offset; wordEnd = end
-        if (sentence?.contains(offset) != true) sentence = loop!!.sentenceAt(offset)
+        val next = sentence?.contains(offset) != true
+        if (next) sentence = loop!!.sentenceAt(offset)
+        val says = next && screenOn && ShadePart.SAY in prefs.shadeLine
         val (c, p) = doc.paraAt(offset)
         val start = doc.chapters[c].paras[p].start
-        if (start == para) return
+        if (start == para) { if (says) describe(); return }
         val told = para >= 0; val was = chapter
         para = start
         chapter = Chapters.at(doc, start)
         if (told && timerSet < 0 && chapter != was) countChapters()
         image = PlayerRules.lastImage(imageStarts, start)?.let { doc.images[it] }
         loadArt()
-        if (!told || chapter != was) describe()   // остальное скажут [changed] и тик
+        if (!told || chapter != was || says) describe()   // остальное скажут [changed] и тик
     }
 
     // --- таймер сна, метки бодрствования, движение ---
@@ -1453,9 +1455,13 @@ class PlayerService : MediaLibraryService() {
                 ShadePart.LEFT -> hours(ReaderRules.leftMin(timeLeft(at, doc.length))).ifEmpty { null }?.let { t -> getString(if (entry.queue.isEmpty()) R.string.reader_left_book else R.string.reader_left_file, t) }
                 ShadePart.AUTHOR -> doc.author
                 ShadePart.CHAPTER -> doc.chapters[chapter].title
+                ShadePart.SAY -> if (ended) null else said()
             }
         }).filterNot { it.isNullOrBlank() }.joinToString(" · ")
     }
+
+    /** Предложение, которое звучит, словами книги. */
+    private fun said(): String? = sentence?.let { s -> book!!.doc.run { paraAt(position).let { (c, p) -> chapters[c].paras[p] } }.run { text.substring((s.first - start).coerceIn(0, text.length), (s.last + 1 - start).coerceIn(0, text.length)).trim() } }
 
     private fun offer() = offered?.say
 
