@@ -7,6 +7,11 @@
         android:title="@string/books_title"
         app:showAsAction="always" />
     <item
+        android:id="@id/settings_search"
+        android:icon="@drawable/ic_search"
+        android:title="@string/ps_find"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/rules"
         android:title="@string/rules_title"
         app:showAsAction="never" />

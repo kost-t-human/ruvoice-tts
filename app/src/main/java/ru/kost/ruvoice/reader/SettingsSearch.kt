@@ -24,8 +24,8 @@ import com.google.android.material.textfield.TextInputLayout
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.clickLabel
 
-/** Поиск по настройкам плеера [all]; своего списка настроек у него нет, строки дает экран. */
-internal class SettingsSearch(private val ctx: Context, private val all: List<Item>) {
+/** Поиск по настройкам [all] плеера или движка; своего списка настроек у него нет, строки дает экран. Что менял человек, движок не знает: [changes]. */
+internal class SettingsSearch(private val ctx: Context, private val all: List<Item>, hint: Int = R.string.ps_find_hint, changes: Boolean = true) {
     /** [place] - вкладка и группа, [words] - где еще искать, кроме названия. [why] - почему строки сейчас нет на вкладке. [go] - нажали;
      * null - идти некуда. [changed] - человек ее менял. */
     class Item(val title: String, val place: String, val words: String, val why: String?, val changed: Boolean, val go: (() -> Unit)?)
@@ -42,15 +42,15 @@ internal class SettingsSearch(private val ctx: Context, private val all: List<It
         val list = view.findViewById<RecyclerView>(R.id.hits).apply { layoutManager = LinearLayoutManager(ctx); adapter = Adapter() }
         view.findViewById<TextInputLayout>(R.id.queryBox).hint = ctx.getString(R.string.ps_find)
         field.imeOptions = EditorInfo.IME_ACTION_DONE   // ответ уже на экране: кнопка клавиатуры ее только прячет
-        found.setText(R.string.ps_find_hint)
+        found.setText(hint)
         val search = Runnable {
             val from = if (only.isChecked) all.filter { it.changed } else all; val blank = field.text.isBlank()
             hits = if (blank && only.isChecked) from else ReaderRules.find(field.text.toString(), from.map { it.title to "${it.words} ${it.place}" }).map { from[it] }
             list.adapter!!.notifyDataSetChanged(); list.scrollToPosition(0)
             found.text = if (hits.isNotEmpty()) ctx.resources.getQuantityString(R.plurals.ps_found, hits.size, hits.size)
-                else ctx.getString(if (from.isEmpty()) R.string.ps_find_unchanged else if (blank) R.string.ps_find_hint else R.string.ps_found_none)
+                else ctx.getString(if (from.isEmpty()) R.string.ps_find_unchanged else if (blank) hint else R.string.ps_found_none)
         }
-        only.visibility = View.VISIBLE
+        only.visibility = if (changes) View.VISIBLE else View.GONE
         only.setOnCheckedChangeListener { _, _ -> main.removeCallbacks(search); search.run() }
         // чтец говорит число найденного: не на каждую букву
         field.doAfterTextChanged { main.removeCallbacks(search); main.postDelayed(search, 300) }

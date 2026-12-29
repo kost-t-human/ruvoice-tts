@@ -1,5 +1,6 @@
 package ru.kost.ruvoice
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -40,6 +41,9 @@ class RulesActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).apply { if (english) setTitle(R.string.english_title); if (foreign) setTitle(R.string.fe_title); setNavigationOnClickListener { finish() } }
         if (savedInstanceState == null) supportFragmentManager.beginTransaction()
             .add(R.id.rules, if (foreign) ForeignFragment() else RulesFragment().apply { arguments = Bundle().apply { putBoolean(RulesFragment.ARG_ENGLISH, english) } }).commit()
+        // из поиска по настройкам: показать найденное
+        val title = intent.getStringExtra(EXTRA_TITLE)
+        if (savedInstanceState == null && title != null) root.post { root.post { EngineSearch.show(findViewById(R.id.rules), intent.getIntExtra(EXTRA_ID, 0), title) } }
     }
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean = ctrlF(keyCode, event) || super.onKeyShortcut(keyCode, event)
@@ -48,5 +52,8 @@ class RulesActivity : AppCompatActivity() {
         const val EXTRA_ENGLISH = "english"
         /** Остальные настройки "Читать другим движком" ([ForeignFragment]). */
         const val EXTRA_FOREIGN = "foreign"
+        private const val EXTRA_ID = "id"
+        private const val EXTRA_TITLE = "title"
+        internal fun at(ctx: Context, w: EngineSearch.Where): Intent = Intent(ctx, RulesActivity::class.java).putExtra(EXTRA_ENGLISH, w.english).putExtra(EXTRA_FOREIGN, w.foreign).putExtra(EXTRA_ID, w.id).putExtra(EXTRA_TITLE, w.title)
     }
 }

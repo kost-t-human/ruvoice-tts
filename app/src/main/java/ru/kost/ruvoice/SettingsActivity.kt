@@ -44,6 +44,7 @@ import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.PlayerService
 import ru.kost.ruvoice.reader.BooksActivity
 import ru.kost.ruvoice.reader.NowReading
+import ru.kost.ruvoice.reader.SettingsSearch
 import ru.kost.ruvoice.reader.SoundTrial
 import ru.kost.ruvoice.text.English
 import ru.kost.ruvoice.text.Layers
@@ -137,6 +138,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.books -> { startActivity(BooksActivity.fromSettings(this)); true }
+                R.id.settings_search -> { find(); true }
                 // как перед экспортом: refreshPages глушит save() старых фрагментов, правки вкладки иначе пропадут
                 R.id.voice_packs -> { saveAllVisiblePages(); showPacks(); true }
                 R.id.rules -> { startActivity(Intent(this, RulesActivity::class.java)); true }
@@ -170,6 +172,17 @@ class SettingsActivity : AppCompatActivity() {
         TabLayoutMediator(findViewById<TabLayout>(R.id.tabs), pager, true, false) { tab, i -> tab.setText(pages[i].first) }.attach()
         if (savedInstanceState == null) intent.getIntExtra(EXTRA_TAB, -1).takeIf { it in pages.indices }?.let { pager.setCurrentItem(it, false) }
         intent.removeExtra(EXTRA_TAB)
+    }
+
+    @VisibleForTesting internal var finding: AlertDialog? = null
+    private fun find() { finding = SettingsSearch(this, EngineSearch(this).items(::goTo), R.string.es_find_hint, changes = false).dialog }
+    private fun goTo(w: EngineSearch.Where) {
+        if (w.menu != 0) { findViewById<MaterialToolbar>(R.id.toolbar).menu.performIdentifierAction(w.menu, 0); return }
+        if (w.tab < 0) { startActivity(RulesActivity.at(this, w)); return }
+        val pager = findViewById<ViewPager2>(R.id.pager); pager.setCurrentItem(w.tab, false)
+        // страницу строят не сразу
+        fun look(left: Int) { if (supportFragmentManager.findFragmentByTag("f${w.tab}")?.view?.takeIf { it.isLaidOut }?.let { EngineSearch.show(it, w.id, w.title) } != true && left > 0) pager.postDelayed({ look(left - 1) }, 100) }
+        pager.post { look(20) }
     }
 
     /** Вкладка списков [kind]: она сама перечитает открытый список. */

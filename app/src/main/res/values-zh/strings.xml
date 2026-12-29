@@ -2471,4 +2471,8 @@
     <string name="auto_speed_hint">用于不听语音、用眼睛阅读。在书中开启：“⋮”→“更多”→“自动翻页”，或使用页眉和快捷菜单中的按钮。滚动模式平滑移动，分页模式自动翻页。</string>
     <string name="auto_help">在“⋮”菜单的“更多”中开启：页面自动翻动，滚动模式平滑移动，屏幕保持常亮。点按中间停止。</string>
     <string name="ps_words_auto">自动, 自动滚动, 免手, 用眼睛, 提词器</string>
+    <string name="es_menu">“⋮”菜单</string>
+    <string name="es_find_hint">例如：语速、破折号、拉丁字母</string>
+    <string name="es_words_rate">速度, 更快, 更慢, 语速</string>
+    <string name="es_words_volume">更响, 更轻, 声音</string>
 </resources>

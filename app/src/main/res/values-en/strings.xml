@@ -2509,4 +2509,8 @@
     <string name="auto_speed_hint">For reading with your eyes, without the voice. Turn it on in a book: “⋮”, “More”, “Auto page turning”, or with a button in the header or quick menu. A scroll moves smoothly, pages turn by themselves.</string>
     <string name="auto_help">Turn it on in the “⋮” menu, “More”: pages turn by themselves, a scroll moves smoothly, the screen stays on. Tap the middle to stop.</string>
     <string name="ps_words_auto">automatic, autoscroll, auto scroll, hands-free, eyes, teleprompter</string>
+    <string name="es_menu">“⋮” menu</string>
+    <string name="es_find_hint">For example: speed, dash, Latin</string>
+    <string name="es_words_rate">speed, faster, slower, speech, rate</string>
+    <string name="es_words_volume">louder, quieter, sound</string>
 </resources>
