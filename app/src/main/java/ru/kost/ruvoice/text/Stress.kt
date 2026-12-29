@@ -532,12 +532,10 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
     }
     /** Конец куска для голоса с основой [base]. eugene глотал «её» последним словом («позвала бы её!»): с «+» на «ё» 2-3 кадра и тишина, без «+» 9-10,
      * распознавание слышит 9 из 9 против 6. У других голосов, у «моё», «неё» и у «Её!» отдельной фразой без «+» хуже, их не трогаем. Предлог из одной согласной перед обрывом
-     * («потянулись к…») eugene и kseniya глотают: буква 2 кадра, у baya 8. Сдвоенную слышно чаще: «к», «в» и «с» вместе 41 из 60 против 21 (жалоба 29.12.2026). */
-    fun ending(spoken: String, base: String): String {
-        if (base != "eugene" && base != "kseniya") return spoken
-        val s = lonePrepRe.replace(spoken, "$1$1")
-        return if (base == "eugene") herEndRe.replace(s, "$1$2") else s
-    }
+     * («потянулись к…») он тоже глотает: буква 2 кадра, у baya 8. Сдвоенную слышно чаще (жалоба и слух 29.12.2026). У kseniya сдвоенная «к»
+     * звучит дважды, забраковано на слух. */
+    fun ending(spoken: String, base: String) =
+        if (base == "eugene") herEndRe.replace(lonePrepRe.replace(spoken, "$1$1"), "$1$2") else spoken
     /** Тире посреди фразы («не я – они») модель предвидит и комкает последний слог перед ним: «+я» 3–5 кадров против 6–10
      * без тире, на слух «не – они» (жалоба 21.12.2026; v5_5, пауза тире 150 мс: aidar 7/10, kseniya 5/8, eugene 4/6).
      * Запятая вместо тире у kseniya и eugene комкает так же. Лечится темпом слога (durs_rate) — [rates] по индексам seq,

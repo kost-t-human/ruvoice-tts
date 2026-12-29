@@ -222,11 +222,9 @@ class RulesOffTest {
         assertEquals("ты в+идел её?»", stress.ending("ты в+идел е+ё?»", "eugene"))
         for (t in listOf("+это мо+ё.", "у не+ё.", "е+ё сестр+а.", "вот е+ё, д+ом.", "Е+ё!", "– е+ё?")) assertEquals(t, stress.ending(t, "eugene"))
         for (b in listOf("kseniya", "aidar", "baya", "xenia")) assertEquals("позвал+а бы е+ё!", stress.ending("позвал+а бы е+ё!", b))
-        for (b in listOf("eugene", "kseniya")) {
-            assertEquals("потян+улись кк…", stress.ending("потян+улись к…", b)); assertEquals("пойд+ёт вв.", stress.ending("пойд+ёт в.", b))
-            for (t in listOf("к", "пойд+ёт к д+ому.", "т+ак.", "к…")) assertEquals(t, stress.ending(t, b))
-        }
-        for (b in listOf("aidar", "baya", "xenia")) assertEquals("потян+улись к…", stress.ending("потян+улись к…", b))
+        assertEquals("потян+улись кк…", stress.ending("потян+улись к…", "eugene")); assertEquals("пойд+ёт вв.", stress.ending("пойд+ёт в.", "eugene"))
+        for (t in listOf("к", "пойд+ёт к д+ому.", "т+ак.", "к…")) assertEquals(t, stress.ending(t, "eugene"))
+        for (b in listOf("aidar", "baya", "xenia", "kseniya")) assertEquals("потян+улись к…", stress.ending("потян+улись к…", b))
     }
 
     /** Кому из голосов что ставится в начале куска. kseniya двоит «я», как aidar («Я, признаться», 28.12.2026). */
