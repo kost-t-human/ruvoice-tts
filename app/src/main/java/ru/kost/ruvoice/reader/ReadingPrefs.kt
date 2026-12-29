@@ -99,7 +99,7 @@ enum class TwoFingers { NOTHING, FULL, CONTROLS, BOTH, QUICK; /** Прячет �
 /** Когда свиток едет за голосом: строка дошла до низа или на каждой строке, и она всегда посередине. */
 enum class ScrollFollow { EDGE, CENTER }
 /** Как сменяются страницы: сразу, обе едут вбок, прежняя съезжает с новой, лист загибается, новая проступает. */
-enum class TurnLook { NONE, SLIDE, COVER, CURL, FADE }
+enum class TurnLook { NONE, SLIDE, COVER, DIM, CURL, BEND, TILT, FADE }
 /** Где номер страницы и кнопки книги: вверху или внизу, над кнопками чтения или под ними. */
 enum class HeaderPlace { TOP, ABOVE, BELOW }
 /** У какого края страницы палец меняет яркость. */

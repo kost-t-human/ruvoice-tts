@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LightingColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Picture
@@ -54,10 +55,13 @@ import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.player.SkipRule
 import ru.kost.ruvoice.player.SkipRules
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Зоны касания: левая треть, середина, правая треть. Свайп влево = NEXT, вправо = PREV. */
 enum class Zone { PREV, CENTER, NEXT }
@@ -795,9 +799,11 @@ class PageView(ctx: Context) : View(ctx) {
         /** Под пальцем обе страницы лежат снимками в памяти видеокарты, кадр их только сдвигает: касания приходят посреди кадра, и рисовать буквы
          * двух страниц заново уже некогда (замер на A32: пропущенных кадров 38 против 8-13). Листание касанием и без снимков идет ровно, а первый
          * кадр у него раньше. ponytail: до Android 10 снимков нет, рисуется каждый кадр. Первый поворот пальцем после запуска стоит 3-6 кадров
-         * (видеокарта готовится); готовить снимки по нажатию хуже: рывки у касаний, 39 кадров вместо 10. */
-        val leaves = if (finger && Build.VERSION.SDK_INT >= 29) List(2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
-        fun drop() { if (Build.VERSION.SDK_INT >= 29) leaves?.forEach { it.discardDisplayList() } }
+         * (видеокарта готовится); готовить снимки по нажатию хуже: рывки у касаний, 39 кадров вместо 10. Гнутому листу снимки нужны всегда: он рисуется по полосам ([bent]). */
+        val leaves = if ((finger || look == TurnLook.BEND || look == TurnLook.TILT) && Build.VERSION.SDK_INT >= 29) List(2) { RenderNode("leaf").apply { setUseCompositingLayer(true, null) } } else null
+        fun drop() { if (Build.VERSION.SDK_INT >= 29) leaves?.forEach { it.discardDisplayList() }; sheet?.recycle(); sheet = null }
+        /** Гнутый лист, где снимков нет: до Android 10 и на обычном холсте. */
+        var sheet: Bitmap? = null
     }
     private var flip: Flip? = null
     /** Страница, которую просили заготовить посреди движения, и ее верстка: пока ехало, шрифт могли сменить, и строк страницы в новой нет. */
@@ -882,6 +888,11 @@ class PageView(ctx: Context) : View(ctx) {
     private val foldDark = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0x12FFFFFF, 0x2BFFFFFF, 0x80000000.toInt()), floatArrayOf(0.55f, 0.82f, 0.92f, 1f), Shader.TileMode.CLAMP)
     private val backPaint = Paint()
 
+    private val slat = Matrix(); private val sheetPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Страница растром. С Android 9 его делает система: фон страницы лежит в памяти видеокарты, обычному холсту он недоступен. */
+    private fun sheet(pic: Picture): Bitmap = if (Build.VERSION.SDK_INT >= 28) Bitmap.createBitmap(pic, width, height, Bitmap.Config.ARGB_8888)
+        else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { Canvas(it).drawPicture(pic) }
+
     private fun flipped(canvas: Canvas, f: Flip) {
         val w = width.toFloat(); val h = height.toFloat()
         val p = if (f.ahead) f.at else 1 - f.at   // 0 - видна та, что в книге раньше, 1 - следующая
@@ -903,7 +914,24 @@ class PageView(ctx: Context) : View(ctx) {
             TurnLook.NONE -> paint(canvas)
             TurnLook.SLIDE -> { leaf(true, -p * w); leaf(false, (1 - p) * w) }
             TurnLook.COVER -> { leaf(false); leaf(true, -p * w); if (p > 0) shade(canvas, (1 - p) * w, 22 * density, shadow) }
+            TurnLook.DIM -> { leaf(false); canvas.drawColor(Color.argb((190 * (1 - p).pow(0.7f)).toInt(), 0, 0, 0)); leaf(true, -p * w) }   // нижняя светлеет, пока открывается
             TurnLook.FADE -> { leaf(false); canvas.saveLayerAlpha(0f, 0f, w, h, ((1 - p) * 255).roundToInt()); leaf(true); canvas.restore() }
+            TurnLook.BEND, TurnLook.TILT -> {
+                leaf(false)
+                val pic = if (shots != null) null else f.sheet?.takeIf { f.ahead || !stale }
+                    ?: sheet(if (f.ahead) f.old else Picture().also { paint(it.beginRecording(width, height)); it.endRecording() }).also { f.sheet?.recycle(); f.sheet = it; stale = false }
+                if (p > 0) shade(canvas, (1 - p) * w, 44 * density, shadow)
+                val m = bent(p, f.look == TurnLook.BEND, SLATS)
+                for (i in 0 until SLATS) {
+                    val l = m[2 * i] * w; val r = m[2 * i + 2] * w; if (r <= 0) continue
+                    val up = h / 2 * m[2 * i + 1]; val down = h / 2 * m[2 * i + 3]; val from = w * i / SLATS; val to = w * (i + 1) / SLATS
+                    slat.setPolyToPoly(floatArrayOf(from, 0f, to, 0f, to, h, from, h), 0, floatArrayOf(l, h / 2 - up, r, h / 2 - down, r, h / 2 + down, l, h / 2 + up), 0, 4)
+                    // стык по целым точкам: иначе между полосами просвечивает нижняя страница
+                    canvas.save(); canvas.clipRect(l.roundToInt(), 0, r.roundToInt(), height); canvas.concat(slat)
+                    if (pic != null) canvas.drawBitmap(pic, 0f, 0f, sheetPaint) else leaf(true)
+                    canvas.restore()
+                }
+            }
             TurnLook.CURL -> {
                 val fold = w * (1 - p); val back = 2 * fold - w; val t = theme()   // загиб и край завернутого листа
                 leaf(false, l = fold); leaf(true, r = fold)
@@ -1570,3 +1598,23 @@ class PageView(ctx: Context) : View(ctx) {
     }
 
 }
+
+/** На сколько полос по ширине делят гнутый лист. */
+private const val SLATS = 24
+
+/** Лист, который уходит влево и поднимается к читателю: на каждую из [n] + 1 вертикалей место по ширине и увеличение, все в долях ширины.
+ * Правый край идет ровно за [p]. [curved] - левая часть круче правой, иначе лист плоский. */
+internal fun bent(p: Float, curved: Boolean, n: Int): FloatArray {
+    val t = min(1f, p / if (curved) 0.2f else 0.35f); val rise = t * t * (3 - 2 * t)
+    val steep = (if (curved) 1.05f else 0.38f) * rise
+    var z = (if (curved) 0.35f else 0.2f) * p; var x = 1 - p
+    val out = FloatArray(2 * n + 2); out[2 * n] = x; out[2 * n + 1] = 1 / (1 - z / EYE)
+    for (i in n - 1 downTo 0) {
+        val a = steep * if (curved) 0.3f + 0.7f * (1 - (i + 0.5f) / n).pow(1.5f) else 1f
+        z += sin(a) / n; val s = 1 / (1 - z / EYE); x -= cos(a) * s / n
+        out[2 * i] = x; out[2 * i + 1] = s
+    }
+    return out
+}
+/** Глаз от страницы, в ее ширинах. */
+private const val EYE = 3.2f

@@ -607,7 +607,6 @@ class PlayerSettingsActivity : AppCompatActivity() {
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
         fun level(names: List<Int>, all: List<Int>, unit: Int) = { n: Int -> if (n == 0) getString(R.string.ps_warn_none) else getString(unit, n).let { s -> names.getOrNull(all.indexOf(n) - 1)?.let { "${getString(it)}, $s" } ?: s } }
         PlayerRules.ROOMS.let { all -> amount(R.string.ps_room, "room", R.string.ps_num_percent, all, level(listOf(R.string.ps_room_light, R.string.ps_room_medium, R.string.ps_room_strong), all, R.string.books_percent), p::room, note = { getString(R.string.ps_room_hint) }) { p.room = it } }
-        PlayerRules.SOFTS.let { all -> amount(R.string.ps_soft, "softVoice", R.string.ps_num_db, all, level(listOf(R.string.ps_soft_light, R.string.ps_soft_strong), all, R.string.ps_db), p::softVoice, note = { getString(R.string.ps_soft_hint) }) { p.softVoice = it } }
         pick(R.string.ps_equalizer, { getString(R.string.rec_open) }, null, equalizer, { getString(R.string.ps_equalizer_hint) }) { openEqualizer() }
         toggle(R.string.ps_tone, R.string.ps_tone_hint, p::engineTone) { p.engineTone = it }
         fun pause(title: Int, get: () -> Int, back: Back, set: (Int) -> Unit) =
@@ -629,13 +628,15 @@ class PlayerSettingsActivity : AppCompatActivity() {
         pick(R.string.signs_book, { getString(R.string.signs_book_about) }, null, If(Need(R.string.ps_need_book, 0) { PlayerService.doc?.let { Layers.of(it.lang) === Layers.RU } == true })) {
             SignsDialog(this, PlayerService.signs, PlayerService.doc?.chess == true, PlayerService::setSigns, { showRow(R.string.signs_pairs) }) { dialog = it }
         }
-        toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
         rare {
+            section(R.string.ps_group_sound)
+            PlayerRules.SOFTS.let { all -> amount(R.string.ps_soft, "softVoice", R.string.ps_num_db, all, level(listOf(R.string.ps_soft_light, R.string.ps_soft_strong), all, R.string.ps_db), p::softVoice, note = { getString(R.string.ps_soft_hint) }) { p.softVoice = it } }
             section(R.string.reader_tempo)
             pick(R.string.ps_tempos, { ReaderSheets.tempos(this, p.tempos) }, keys("tempos"), note = { getString(R.string.ps_tempos_about) }) { dialog = ReaderSheets.tempos(this, p, ::sync) }
             oneOf(R.string.ps_tempo_step, R.string.ps_tempo_step_hint, PlayerRules.TEMPO_STEPS, ::number, p::tempoStep) { p.tempoStep = it }
             toggle(R.string.ps_tempo_shared, R.string.ps_tempo_shared_hint, p::tempoShared) { p.tempoShared = it }
             section(R.string.ps_group_inside)
+            toggle(R.string.ps_tidy, R.string.ps_tidy_hint, look::tidySpaces) { look.tidySpaces = it }
             fun words(title: Int, hint: Int, names: List<Int>, get: KProperty0<Int>, visible: If = If(), set: (Int) -> Unit) = oneOf(title, hint, names.indices.toList(), { getString(names[it]) }, get, visible, set)
             words(R.string.ps_note_words, R.string.ps_note_words_hint, listOf(R.string.ps_note_both, R.string.ps_note_start, R.string.ps_note_none), p::noteWords, on(R.string.reader_read_notes, p::footnotes)) { p.noteWords = it }
             val notes = on(R.string.reader_read_notes, p::footnotes)
@@ -762,17 +763,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
         val rolls = other(R.string.ps_paging, r::scroll)
         choice(R.string.ps_paging, listOf(R.string.ps_paging_pages, R.string.ps_paging_scroll).map { getString(it) }, { if (r.scroll) 1 else 0 }, back = keys("scroll"), hint = R.string.ps_paging_hint) { r.scroll = it == 1 }
         val pages = other(R.string.ps_paging) { !r.scroll }; val turns = pages + other(R.string.ps_flip) { r.turnLook != TurnLook.NONE }
-        choice(R.string.ps_flip, listOf(R.string.ps_flip_none, R.string.ps_flip_slide, R.string.ps_flip_cover, R.string.ps_flip_curl, R.string.ps_flip_fade).map { getString(it) }, { r.turnLook.ordinal }, pages, keys("turnLook"), R.string.ps_flip_hint) { r.turnLook = TurnLook.entries[it] }
+        choice(R.string.ps_flip, listOf(R.string.ps_flip_none, R.string.ps_flip_slide, R.string.ps_flip_cover, R.string.ps_flip_dim, R.string.ps_flip_curl, R.string.ps_flip_bend, R.string.ps_flip_tilt, R.string.ps_flip_fade).map { getString(it) }, { r.turnLook.ordinal }, pages, keys("turnLook"), R.string.ps_flip_hint) { r.turnLook = TurnLook.entries[it] }
         amount(R.string.ps_flip_ms, "turnMs", R.string.ps_num_ms, listOf(150, 300, 500, 800), { getString(R.string.ps_ms, it) }, r::turnMs, turns) { r.turnMs = it }
         toggle(R.string.ps_flip_voice, R.string.ps_flip_voice_hint, r::turnVoice, turns) { r.turnVoice = it }
         slider(R.string.auto_speed, { 60f }, 800f, 10f, { getString(R.string.auto_wpm, it.toInt()) }, { r.autoSpeed.toFloat() }, R.string.auto_speed_hint, back = keys("autoSpeed")) { r.autoSpeed = it.toInt() }
         part(R.string.auto_button, BookAct.AUTO, r::headButtons, emptyList()) { r.headButtons = it }
         pick(R.string.help_title, { getString(R.string.help_what) }, null) { dialog = Help.show(this) }
-        section(R.string.ps_headset)
-        into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
-        headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
-        headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
         rare {
+            section(R.string.ps_headset)
+            into.addView(TextView(this, null, 0, R.style.SectionHint).apply { setText(R.string.ps_headset_hint) })
+            headsetRow(R.string.ps_headset_next, HeadsetKey.NEXT)
+            headsetRow(R.string.ps_headset_previous, HeadsetKey.PREVIOUS)
             headsetRow(R.string.ps_headset_stop, HeadsetKey.STOP)
             headsetRow(R.string.ps_headset_forward, HeadsetKey.FAST_FORWARD)
             headsetRow(R.string.ps_headset_rewind, HeadsetKey.REWIND)
@@ -1042,13 +1043,10 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_icon, listOf(R.string.ps_icon_book, R.string.ps_icon_list).map { getString(it) }, { if (p.openList) 1 else 0 }, back = keys("openList")) { p.openList = it == 1 }
         toggle(R.string.ps_shared, R.string.ps_shared_hint, p::readShared) { p.readShared = it }
         toggle(R.string.ps_covers, R.string.ps_covers_hint, p::covers) { p.covers = it }
-        choice(R.string.ps_cover_size, listOf(R.string.ps_cover_usual, R.string.ps_cover_large, R.string.ps_cover_huge).map { getString(it) }, { Covers.SIZES.indexOf(p.coverSize) }, back = keys("coverSize")) { p.coverSize = Covers.SIZES[it] }
-        toggle(R.string.ps_full_titles, R.string.ps_full_titles_hint, p::fullTitles) { p.fullTitles = it }
         toggle(R.string.ps_keep_books, R.string.ps_keep_books_hint, p::keepBooks, android8()) { p.keepBooks = it }
         toggle(R.string.ps_keep_filter, R.string.ps_keep_filter_hint, p::keepFilter) { p.keepFilter = it }
         pick(R.string.places_folder, { PlacesFolder.name(this) ?: getString(R.string.ps_places_off) }, null, note = { PlacesFolder.trouble?.let(::getString) ?: getString(R.string.ps_places_hint) }) { places.show() }
         section(R.string.ps_group_words)
-        choice(R.string.ps_marks_order, MarkOrder.entries.map { it.label }, look::markOrder) { look.markOrder = it }
         toggle(R.string.ps_mark_notes, R.string.ps_mark_notes_hint, look::markNotes) { look.markNotes = it }
         toggle(R.string.ps_mark_fixes, R.string.ps_mark_fixes_hint, look::markFixes) { look.markFixes = it }
         toggle(R.string.reader_word_apps, R.string.ps_word_apps_hint, look::wordApps) { look.wordApps = it }
@@ -1079,6 +1077,11 @@ class PlayerSettingsActivity : AppCompatActivity() {
             asked = key
         }
         rare {
+            section(R.string.ps_group_list)
+            choice(R.string.ps_cover_size, listOf(R.string.ps_cover_usual, R.string.ps_cover_large, R.string.ps_cover_huge).map { getString(it) }, { Covers.SIZES.indexOf(p.coverSize) }, back = keys("coverSize")) { p.coverSize = Covers.SIZES[it] }
+            toggle(R.string.ps_full_titles, R.string.ps_full_titles_hint, p::fullTitles) { p.fullTitles = it }
+            section(R.string.ps_group_words)
+            choice(R.string.ps_marks_order, MarkOrder.entries.map { it.label }, look::markOrder) { look.markOrder = it }
             section(R.string.pron_title)
             choice(R.string.ps_fix_scope, listOf(R.string.ps_fix_last, R.string.pron_para, R.string.pron_book, R.string.pron_all).map { getString(it) }, { look.fixScope }, back = keys("fixScope"), hint = R.string.ps_fix_scope_hint) { look.fixScope = it }
             section(R.string.ps_group_next)

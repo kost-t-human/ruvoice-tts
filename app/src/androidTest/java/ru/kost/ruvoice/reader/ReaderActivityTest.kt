@@ -2246,7 +2246,14 @@ class ReaderActivityTest : BookScreen() {
             r.turnMs = 400
             for (look in TurnLook.entries - TurnLook.NONE) {
                 r.turnLook = look; fun still() = waitFor("$look доехала") { !main { pv.flipping } }
-                tap(0.9f); assertTrue("$look касание", main { pv.flipping }); assertEquals("номер сразу новый", second, page); Thread.sleep(150); snap("turn-$look"); still(); assertEquals(second, page)
+                tap(0.9f); assertTrue("$look касание", main { pv.flipping }); assertEquals("номер сразу новый", second, page); Thread.sleep(150); snap("turn-$look")
+                still(); assertEquals(second, page)
+                // обычный холст: так же лист рисуется до Android 10, где снимков нет
+                if (look == TurnLook.BEND || look == TurnLook.TILT) {
+                    tap(0.1f); Thread.sleep(100); val b = android.graphics.Bitmap.createBitmap(main { pv.width }, main { pv.height }, android.graphics.Bitmap.Config.ARGB_8888)
+                    main { assertTrue(pv.flipping); pv.draw(android.graphics.Canvas(b)) }; java.io.File(ctx.cacheDir, "ui-shots/turn-$look-soft.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    still(); assertEquals(first, page); tap(0.9f); still(); assertEquals(second, page)
+                }
                 drag(0.3f, 0.5f, 0.9f, 0.5f); still(); assertEquals("$look назад пальцем", first, page)
                 drag(0.6f, 0.5f, 0.45f, 0.5f, back = true); still(); assertEquals("$look не дотянули", first, page)
                 tap(0.9f); tap(0.9f); still(); assertTrue("$look подряд", page!!.startOffset >= second.endOffset); tap(0.1f); tap(0.1f); still(); assertEquals(first, page)

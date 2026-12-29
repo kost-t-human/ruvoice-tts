@@ -1456,8 +1456,11 @@
     <string name="ps_flip_none">无</string>
     <string name="ps_flip_slide">平移</string>
     <string name="ps_flip_cover">覆盖</string>
+    <string name="ps_flip_dim">覆盖并变暗</string>
     <string name="ps_flip_curl">卷页</string>
     <string name="ps_flip_fade">淡入淡出</string>
+    <string name="ps_flip_bend">立体弯曲</string>
+    <string name="ps_flip_tilt">倾斜翻页</string>
     <string name="ps_flip_hint">页面跟随手指移动。使用屏幕阅读器或手机已关闭动画时，页面会直接切换</string>
     <string name="ps_flip_ms">动画时长</string>
     <string name="ps_flip_voice">朗读时的动画</string>

@@ -357,4 +357,14 @@ class ReaderRulesTest {
         assertTrue("$usual", usual in 700..1100); assertTrue(ReaderRules.screenChars(980, 2000, 104f, 1.15f) in usual / 5..usual / 3)
         assertTrue(ReaderRules.screenChars(1, 1, 52f, 1f) > 0)
     }
+
+    /** Гнутый лист: сначала лежит ровно, правый край идет за пальцем, слева щели нет, части не складываются. */
+    @Test fun bentSheet() {
+        for (curved in listOf(true, false)) for (k in 0..100) {
+            val p = k / 100f; val m = bent(p, curved, 24); val x = List(25) { m[2 * it] }; val s = List(25) { m[2 * it + 1] }
+            if (k == 0) for (i in 0..24) { assertEquals(i / 24f, x[i], 1e-4f); assertEquals(1f, s[i], 1e-4f) }
+            assertEquals(1 - p, x[24], 1e-6f); assertTrue("$curved $p щель слева ${x[0]}", x[0] < 1e-4f)
+            assertTrue("$curved $p", x.zipWithNext().all { (a, b) -> a < b } && s.zipWithNext().all { (a, b) -> a >= b } && s[24] >= 1f)
+        }
+    }
 }

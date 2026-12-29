@@ -1540,8 +1540,11 @@
     <string name="ps_flip_none">Нет</string>
     <string name="ps_flip_slide">Сдвиг</string>
     <string name="ps_flip_cover">Верхний лист</string>
+    <string name="ps_flip_dim">Верхний лист с затемнением</string>
     <string name="ps_flip_curl">Загиб страницы</string>
     <string name="ps_flip_fade">Растворение</string>
+    <string name="ps_flip_bend">Объёмный изгиб</string>
+    <string name="ps_flip_tilt">Наклон листа</string>
     <string name="ps_flip_hint">Страницу ведёт палец. С экранным чтецом и без анимаций в самом телефоне она меняется сразу</string>
     <string name="ps_flip_ms">Длительность анимации</string>
     <string name="ps_flip_voice">Анимация при чтении вслух</string>

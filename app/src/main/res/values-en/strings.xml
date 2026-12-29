@@ -1480,8 +1480,11 @@
     <string name="ps_flip_none">None</string>
     <string name="ps_flip_slide">Slide</string>
     <string name="ps_flip_cover">Top sheet</string>
+    <string name="ps_flip_dim">Top sheet with dimming</string>
     <string name="ps_flip_curl">Page curl</string>
     <string name="ps_flip_fade">Fade</string>
+    <string name="ps_flip_bend">3D bend</string>
+    <string name="ps_flip_tilt">Tilted sheet</string>
     <string name="ps_flip_hint">The page follows your finger. With a screen reader, or with animations off in the phone itself, it changes at once</string>
     <string name="ps_flip_ms">Animation length</string>
     <string name="ps_flip_voice">Animation while reading aloud</string>
