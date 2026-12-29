@@ -126,9 +126,10 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
     private fun fitButtons() {
         val extra = chosen.filter { it !in MAIN }.map(::get)
         if (extra.isEmpty() || row.width == 0) return
-        // текст таймера уступит сам, до двух цифр
-        val spare = if (timer.parent === row && timer.isVisible) timer.paint.run { measureText(timer.text.toString()) - measureText("00") }.coerceAtLeast(0f) else 0f
-        var left = row.width - row.children.filter { it.isVisible && it !== number && it !in extra }.sumOf { if (it.width > 0) it.width else it.minimumWidth } + spare - number.paddingLeft - number.paddingRight
+        // Текст таймера уступит сам, до двух цифр. Ширина таймера - счетом, а не с прошлой верстки: текст у него уже мог быть новый, и крайняя
+        // кнопка то помещалась, то нет, каждый кадр заново
+        val clock = maxOf(timer.minimumWidth.toFloat(), timer.compoundPaddingLeft + timer.compoundPaddingRight + timer.paint.measureText(if (timer.text.isEmpty()) "" else "00"))
+        var left = row.width - row.children.filter { it.isVisible && it !== number && it !in extra }.sumOf { (if (it === timer) clock else if (it.width > 0) it.width.toFloat() else it.minimumWidth.toFloat()).toDouble() }.toFloat() - number.paddingLeft - number.paddingRight
         val need = TextPaint(number.paint).apply { textSize = size * 2 / 3 }.let { p -> parts.take(2).maxOfOrNull(p::measureText) ?: 0f }
         for (b in extra) { left -= b.minimumWidth; b.isVisible = left >= need }
     }
