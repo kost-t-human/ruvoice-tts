@@ -2473,4 +2473,8 @@
     <string name="help_foot_text">The book\'s description from its file</string>
     <string name="help_foot_chapter">Touch the chapter title in the footer</string>
     <string name="ps_marks_order">Bookmark order</string>
+    <string name="library_progress">Found: %1$s. Folder \"%2$s\"</string>
+    <string name="library_titles">Reading titles: %1$d of %2$d, %3$d%%</string>
+    <string name="help_formats">Which files work</string>
+    <string name="help_formats_text">%s. Any of them can be compressed with GZ. A large library keeps loading when the app is minimized, and the notification shows the progress</string>
 </resources>

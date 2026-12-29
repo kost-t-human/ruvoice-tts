@@ -120,6 +120,21 @@ class LibraryScreenTest : BookScreen() {
         }
     }
 
+    /** Долгий обход: книги и ход видны сразу, уход с экрана его не прерывает, процесс держит служба. */
+    @Test fun longScanGoesOn() {
+        docs.many("Books", 1000, Docs.fb2("Книга NN")); docs.lag(1000)
+        fun line() = main { v<TextView>(R.id.libraryStatus).run { if (isShown) text.toString() else "" } }
+        fun held() = @Suppress("DEPRECATION") ctx.getSystemService(android.app.ActivityManager::class.java).getRunningServices(100).any { it.service.className.endsWith("LibraryService") && it.foreground }
+        screen { sc ->
+            pick("mem:Books"); waitFor("книги до конца обхода") { titles().isNotEmpty() && Library.scanning }
+            waitFor("ход") { ctx.getString(R.string.library_progress, "|", "Полка ").substringAfter("|").dropLast(1) in line() }
+            waitFor("служба") { held() }
+            sc.moveToState(Lifecycle.State.CREATED); waitFor("обход дошел", 30_000) { !Library.scanning && Library.index.books.size == 1000 }
+            waitFor("названия", 60_000) { Library.index.books.all { it.read } }; waitFor("служба ушла") { !held() }
+            sc.moveToState(Lifecycle.State.RESUMED); waitFor("строка пуста") { line() == "" && titles().isNotEmpty() }
+        }
+    }
+
     /** Папка не прочлась: под поиском строка, по нажатию - какая. */
     @Test fun tellsUnreadFolders() {
         docs.write("Books/ABC/a.fb2", Docs.fb2("Первая")); docs.write("Books/b.fb2", Docs.fb2("Вторая")); docs.shut("ABC")

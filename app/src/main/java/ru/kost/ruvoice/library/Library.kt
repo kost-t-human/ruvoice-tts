@@ -17,6 +17,7 @@ import android.provider.DocumentsContract.Document
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import ru.kost.ruvoice.AccentBatch
+import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookHead
 import ru.kost.ruvoice.book.checkStop
@@ -33,17 +34,27 @@ import java.util.concurrent.FutureTask
 /** Библиотека: папки, которые выбрал человек, и книги в них. Сами файлы только читаются. Вызовы и [Watcher] - главный поток,
  * вся работа - один свой поток с фоновым приоритетом: чтение вслух важнее. */
 object Library {
+    /** Ход долгой работы: в папке [folder] ищут книги, найдено [found]; [all] не 0 - читаются названия, прочитано [found] из [all]. */
+    class Progress(val folder: String, val found: Int, val all: Int = 0) {
+        fun text(ctx: Context): String = if (all == 0) ctx.getString(R.string.library_progress, ctx.resources.getQuantityString(R.plurals.library_books, found, found), folder)
+            else ctx.getString(R.string.library_titles, found, all, found * 100L / all)
+    }
+
     interface Watcher {
         /** Сменилось [index], [scanning] или [full]. */
         fun onIndex()
         /** Обход дошел до конца; [news] - о нем просили или книг стало не столько. */
         fun onScanned(news: Boolean)
+        /** Сменилось [progress] или [busy]. */
+        fun onProgress() {}
     }
 
     @Volatile var index = LibIndex(); private set
     /** Индекс прочитан с диска: до этого [index] пуст, потому что его еще не читали. */
     @Volatile var loaded = false; private set
     @Volatile var scanning = false; private set
+    /** null - работы нет или она быстрая. */
+    @Volatile var progress: Progress? = null; private set
     /** Книг больше [LibRules.MAX], взяты не все. */
     @Volatile var full = false; private set
     /** Вложенные папки, которые последний обход не прочел, с именем выбранной впереди. */
@@ -59,9 +70,17 @@ object Library {
     private var job: Future<*>? = null
     private var signal: CancellationSignal? = null
     private var asked = false
+    /** Обход кончился, читаются названия. */
+    @Volatile private var naming = false
+    private var since = 0L
+    /** Идет обход или чтение названий. */
+    val busy get() = signal != null
+    /** Сколько мс идет работа. */
+    val busyMs get() = if (busy) SystemClock.elapsedRealtime() - since else 0
 
     fun watch(w: Watcher): () -> Unit { watchers += w; w.onIndex(); return { watchers -= w } }
     private fun tell() { main.post { watchers.toList().forEach { it.onIndex() } } }
+    private fun tellProgress() { main.post { watchers.toList().forEach { it.onProgress() } } }
 
     /** Прочесть индекс с диска, папки не обходить. */
     fun load(ctx: Context) { val app = ctx.applicationContext; io.execute { read(app); tell() } }
@@ -69,16 +88,19 @@ object Library {
     /** Индекс, хотя бы с диска. Не на главном потоке. */
     fun now(ctx: Context): LibIndex { read(ctx.applicationContext); return index }
 
-    /** Обойти папки заново и дочитать названия. [byUser] - человек ждет ответа, и сменившей обход просьбе он тоже достанется. */
+    /** Обойти папки заново и дочитать названия. [byUser] - человек ждет ответа, и сменившей обход просьбе он тоже достанется.
+     * Без просьбы идущий обход не начинается заново: на большой библиотеке он так и не дошел бы до конца. */
     fun refresh(ctx: Context, byUser: Boolean = false) {
+        if (busy && !naming && !byUser) return
         stop()
         asked = asked || byUser
-        val app = ctx.applicationContext; val s = CancellationSignal().also { signal = it }
-        job = io.submit { try { work(app, s) } catch (e: InterruptedException) { } catch (e: Exception) { Log.e(SileroModels.TAG, "библиотека: обход: ${e.javaClass.simpleName}") } }
+        val app = ctx.applicationContext; val s = CancellationSignal().also { signal = it }; since = SystemClock.elapsedRealtime(); naming = false
+        job = io.submit { try { work(app, s) } catch (e: InterruptedException) { } catch (e: Exception) { Log.e(SileroModels.TAG, "библиотека: обход: ${e.javaClass.simpleName}") }
+            finally { progress = null; main.post { if (signal === s) { signal = null; job = null }; tellProgress() } } }
     }
 
-    /** Экран закрыли: недосмотренное досмотрит следующий обход. */
-    fun stop() { signal?.cancel(); signal = null; job?.cancel(true); job = null }
+    /** Бросить работу: недосмотренное досмотрит следующий обход. */
+    fun stop() { if (busy) tellProgress(); signal?.cancel(); signal = null; job?.cancel(true); job = null }
 
     /** Папка из системного окна. [done] - название папки, в которой эта уже лежит, null - добавлена, и обход начат. */
     fun add(ctx: Context, tree: Uri, done: (Result<String?>) -> Unit) {
@@ -147,18 +169,30 @@ object Library {
 
     private fun work(app: Context, s: CancellationSignal) {
         read(app)
-        val was = index
+        val was = index; val had = was.books.mapTo(HashSet()) { it.file }; val began = SystemClock.elapsedRealtime()
+        var put = began; var saved = began; var said = began; var dirty = false
         try {
             scanning = true; full = false; tell()
             var left = LibRules.MAX; val bad = ArrayList<String>()
             for (f in was.folders) {
-                val found = scan(app.contentResolver, f, left, s)
+                var seen = 0; var fresh = 0
+                val found = scan(app.contentResolver, f, left, s) { path, books ->
+                    val now = SystemClock.elapsedRealtime()
+                    while (seen < books.size) if (books[seen++].file !in had) fresh++
+                    // книги видны, пока обход идет; "" - не прочлось пока ничего: прежние книги остаются
+                    if (fresh >= PART || fresh > 0 && now - put > 1500) {
+                        index = index.merge(f.tree, LibFound(books, listOf(""))); fresh = 0; put = now; dirty = true; tell()
+                        if (now - saved > 15_000) { save(app); saved = now; dirty = false }
+                    }
+                    if (now - began > (if (had.isEmpty()) 800 else 3000) && now - said > 400) { said = now; progress = Progress(path.substringAfterLast('/').ifEmpty { f.name }, LibRules.MAX - left + books.size); tellProgress() }
+                }
                 found.failed.mapTo(bad) { "${f.name}/$it" }; failed = bad.toList(); left -= found.books.size; full = left <= 0
                 index = index.merge(f.tree, found); tell()
             }
-            if (was.folders.isNotEmpty()) { save(app); forget(app, was) }
-        } finally { scanning = false; tell() }
-        val news = was.books.mapTo(HashSet()) { it.file } != index.books.mapTo(HashSet()) { it.file } || was.folders != index.folders
+            if (was.folders.isNotEmpty()) { save(app); forget(app, was); dirty = false }
+        } finally { scanning = false; progress = null; if (dirty) save(app); tell() }
+        naming = true
+        val news = had != index.books.mapTo(HashSet()) { it.file } || was.folders != index.folders
         main.post { val a = asked; asked = false; watchers.toList().forEach { it.onScanned(a || news) } }
         titles(app)
     }
@@ -168,14 +202,15 @@ object Library {
     /** Список папки пришел весь: облако отдает сначала то, что уже знает. */
     fun whole(c: Cursor): Boolean = c.extras?.run { getBoolean(DocumentsContract.EXTRA_LOADING) || getString(DocumentsContract.EXTRA_ERROR) != null } != true
 
-    /** Книги папки [f] и всех вложенных, не больше [left]. На папку один запрос: DocumentFile делал бы их на каждый файл. */
-    @VisibleForTesting internal fun scan(r: ContentResolver, f: LibFolder, left: Int, s: CancellationSignal): LibFound {
+    /** Книги папки [f] и всех вложенных, не больше [left]. На папку один запрос: DocumentFile делал бы их на каждый файл.
+     * [tick] - в какой папке ищут (путь) и что нашлось к этому времени, на каждый файл. */
+    @VisibleForTesting internal fun scan(r: ContentResolver, f: LibFolder, left: Int, s: CancellationSignal, tick: (String, List<LibBook>) -> Unit = { _, _ -> }): LibFound {
         class Dir(val id: String, val path: String, val depth: Int)
         val tree = Uri.parse(f.tree); val books = ArrayList<LibBook>(); val failed = ArrayList<String>()
         val dirs = ArrayDeque(listOf(Dir(f.id, "", 0))); val seen = hashSetOf(f.id)
         while (dirs.isNotEmpty()) {
             val d = dirs.removeFirst()
-            checkStop()
+            checkStop(); tick(d.path, books)
             val whole = try {
                 r.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, d.id), COLS, null, null, null, s)?.use { c ->
                     if (!whole(c)) return@use false
@@ -189,7 +224,7 @@ object Library {
                         val bytes = if (size < 0 || c.isNull(size)) -1 else c.getLong(size)
                         if (!LibRules.isBook(n, bytes)) continue
                         if (books.size >= left) return LibFound(books, failed)
-                        books += LibBook(f.tree, i, d.path, n, bytes, if (time < 0 || c.isNull(time)) -1 else c.getLong(time))
+                        books += LibBook(f.tree, i, d.path, n, bytes, if (time < 0 || c.isNull(time)) -1 else c.getLong(time)); tick(d.path, books)
                     }
                     true
                 } ?: false
@@ -209,6 +244,7 @@ object Library {
                 val at = near
                 val todo = index.books.filter { !it.read && it.file !in broken }.sortedByDescending { it.tree == at.tree && it.dir == at.dir }
                 if (todo.isEmpty()) return
+                if (todo.size > 50 || progress != null) { progress = Progress("", index.books.size - todo.size, index.books.size); tellProgress() }
                 val heads = HashMap<String, BookHead.Head?>(); val until = SystemClock.elapsedRealtime() + 1500
                 try {
                     for (b in todo) {
@@ -259,6 +295,9 @@ object Library {
         try { tmp.outputStream().use { it.write(index.text().toByteArray()); it.fd.sync() }; if (!tmp.renameTo(f)) throw IOException("rename"); return true }
         catch (e: IOException) { tmp.delete(); Log.e(SileroModels.TAG, "библиотека: индекс не записан: ${e.javaClass.simpleName}"); return false }   // в тексте ошибки бывает путь
     }
+
+    /** По сколько новых книг показывать. */
+    private const val PART = 250
 
     private var fileForTest: File? = null
     /** Начать с индекса [file], будто процесс новый; null - настоящий. Ждет, пока кончится прежняя работа. */

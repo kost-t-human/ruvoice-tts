@@ -27,6 +27,8 @@ public class TestDocs extends DocumentsProvider {
     static volatile boolean stuck;
     /** Сколько мс провайдер думает над новым файлом. */
     static volatile long slow;
+    /** Сколько мс провайдер думает над списком папки. */
+    static volatile long lag;
 
     static File base(Context c) { return new File(c.getCacheDir(), "docs"); }
     private File file(String id) throws FileNotFoundException {
@@ -46,7 +48,7 @@ public class TestDocs extends DocumentsProvider {
     @Override public Cursor queryRoots(String[] p) { return new MatrixCursor(new String[] {Root.COLUMN_ROOT_ID}); }
     @Override public Cursor queryDocument(String id, String[] p) throws FileNotFoundException { MatrixCursor c = new MatrixCursor(COLS); row(c, id, file(id)); return c; }
     @Override public Cursor queryChildDocuments(String id, String[] p, String sort) throws FileNotFoundException {
-        queries++;
+        queries++; android.os.SystemClock.sleep(lag);
         MatrixCursor c = new MatrixCursor(COLS); File[] all = file(id).listFiles();
         if (file(id).getName().equals(shut)) throw new IllegalStateException(id);
         if (loading) { android.os.Bundle x = new android.os.Bundle(); x.putBoolean(android.provider.DocumentsContract.EXTRA_LOADING, true); c.setExtras(x); return c; }

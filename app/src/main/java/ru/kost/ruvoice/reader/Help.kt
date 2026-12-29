@@ -19,6 +19,7 @@ import com.google.android.material.R.attr.colorOutline
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.player.HeadsetAct
 import ru.kost.ruvoice.player.HeadsetKey
 import ru.kost.ruvoice.player.PlayerPrefs
@@ -94,7 +95,7 @@ object Help {
             R.string.reader_timer to ctx.getString(R.string.help_timer_text, p.timerMoreMin.let { ctx.resources.getQuantityString(R.plurals.ps_minutes_back, it, it) }),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,
             if (p.faceDownPause) row(R.string.help_face, R.string.player_pause) else null,
-            row(R.string.help_book, R.string.help_book_text), row(R.string.help_heads, R.string.help_heads_text),
+            row(R.string.help_book, R.string.help_book_text), row(R.string.help_heads, R.string.help_heads_text), R.string.help_formats to ctx.getString(R.string.help_formats_text, LibRules.formats),
             // раньше такого предела нет
             if (Build.VERSION.SDK_INT >= 35) row(R.string.help_long, R.string.help_long_text) else null)
         val headset = part(R.string.ps_headset, row(R.string.help_once, R.string.help_play),

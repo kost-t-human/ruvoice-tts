@@ -3,6 +3,7 @@ package ru.kost.ruvoice.reader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -35,6 +36,7 @@ import ru.kost.ruvoice.library.LibRow
 import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.library.LibSeen
 import ru.kost.ruvoice.library.Library
+import ru.kost.ruvoice.library.LibraryService
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.snack
@@ -104,8 +106,8 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     fun restore(b: Bundle) { place = LibPlace(b.getString(TREE).orEmpty(), b.getString(DIR).orEmpty(), LibBy.entries[b.getInt(BY)]); shelf.restore(b, TAB) }
 
     fun start() { sort = true; unwatch = Library.watch(this); if (visible) Library.refresh(a) else Library.load(a) }
-    /** Экран закрывают: обход и названия подождут. После поворота их начнет заново [start] нового экрана. */
-    fun stop() { unwatch?.invoke(); unwatch = null; shelf.stop(); if (!a.isChangingConfigurations) Library.stop() }
+    /** Обход и чтение названий идут дальше: тысячи книг за одно открытие экрана не прочесть. */
+    fun stop() { unwatch?.invoke(); unwatch = null; shelf.stop() }
 
     fun show(on: Boolean) {
         if (on == visible) return
@@ -125,6 +127,11 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private fun say(text: String) = snack(root, text)
 
     override fun onIndex() { if (Library.loaded) count(Library.index.books.size); if (visible) fill() }
+
+    override fun onProgress() {
+        if (Library.progress != null) LibraryService.hold(a)
+        if (visible && view != null) status(place)
+    }
 
     override fun onScanned(news: Boolean) {
         waiting = false
@@ -180,33 +187,43 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
 
     /** Все вокруг списка: где стоим ([name] - имя места: ищется по всем книгам, не на главном потоке), что происходит, почему пусто. */
     private fun around(p: LibPlace, q: String, name: String, enter: Boolean) {
-        val i = Library.index; val only = shelf.filter.on; val none = i.folders.isEmpty(); val inside = q.isEmpty() && i.up(p) != null
+        val i = Library.index; val none = i.folders.isEmpty(); val inside = q.isEmpty() && i.up(p) != null
         shelf.bar(search = !none, tools = i.books.isNotEmpty())
         root.findViewById<View>(R.id.libraryPath).visibility = if (inside) View.VISIBLE else View.GONE
         where.text = name
         root.findViewById<View>(R.id.libraryUp).run { contentDescription = a.getString(if (p.by == LibBy.FOLDERS) R.string.library_up else R.string.library_up_stack, name); tip() }
         if (enter) ViewCompat.setAccessibilityPaneTitle(list, name.ifEmpty { a.getString(R.string.library_tab) })   // чтец назовет, куда вошли
         back.isEnabled = visible && (q.isNotEmpty() || inside)
-        var bad = false
+        status(p)
+        val bare = Library.loaded && rows.isEmpty() && q.isEmpty() && !Library.scanning && (!shelf.filter.on || i.books.isEmpty())
+        empty.visibility = if (bare) View.VISIBLE else View.GONE
+        root.findViewById<TextView>(R.id.libraryEmptyText).text = if (!none) a.getString(R.string.library_none)
+            else a.getString(R.string.library_empty) + if (Build.VERSION.SDK_INT >= 30) "\n\n" + a.getString(R.string.library_empty_11) else ""
+        root.findViewById<MaterialButton>(R.id.libraryPick).setText(if (none) R.string.library_pick else R.string.library_add)
+    }
+
+    /** Строка над списком. */
+    private fun status(p: LibPlace) {
+        val i = Library.index; val only = shelf.filter.on; val none = i.folders.isEmpty(); val q = shelf.query; val now = Library.progress
+        var bad = false; var line = false
         val say = when {
             q.isNotEmpty() -> shelf.result(rows.size)
+            Library.scanning && now != null -> now.text(a).also { line = true }
             Library.scanning && (waiting || i.books.isEmpty()) && !none -> a.getString(R.string.library_scanning)
             i.folders.any { it.tree == p.tree && it.lost } -> a.getString(R.string.library_lost)
             only && i.books.isNotEmpty() -> shelf.result(total())
             Library.full -> a.getString(R.string.library_full, books(i.books.size))
             Library.failed.isNotEmpty() && !none -> Library.failed.size.let { n -> a.resources.getQuantityString(R.plurals.library_failed, n, n) }.also { bad = true }
+            now != null -> now.text(a)
             else -> ""
         }
         root.findViewById<TextView>(R.id.libraryStatus).run {
+            // имена папок разной длины: список не должен прыгать, число книг впереди
+            maxLines = if (line) 1 else Int.MAX_VALUE; ellipsize = if (line) TextUtils.TruncateAt.END else null
             minHeight = if (bad) (48 * resources.displayMetrics.density).toInt() else 0
             setOnClickListener(if (bad) View.OnClickListener { failed() } else null); isClickable = bad; isFocusable = bad
         }
         shelf.shown(total(), say, i.books.isNotEmpty())
-        val bare = Library.loaded && rows.isEmpty() && q.isEmpty() && !Library.scanning && (!only || i.books.isEmpty())
-        empty.visibility = if (bare) View.VISIBLE else View.GONE
-        root.findViewById<TextView>(R.id.libraryEmptyText).text = if (!none) a.getString(R.string.library_none)
-            else a.getString(R.string.library_empty) + if (Build.VERSION.SDK_INT >= 30) "\n\n" + a.getString(R.string.library_empty_11) else ""
-        root.findViewById<MaterialButton>(R.id.libraryPick).setText(if (none) R.string.library_pick else R.string.library_add)
     }
 
     /** Одни и те же строки или почти: перестановок нет, новых и пропавших немного. */

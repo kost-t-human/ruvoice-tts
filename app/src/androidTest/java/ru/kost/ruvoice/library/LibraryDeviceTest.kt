@@ -165,6 +165,21 @@ class LibraryDeviceTest {
         Log.i("RuVoiceTest", "библиотека ${Docs.BIG}: обход ${t1 - t} мс, названия ${t2 - t1} мс, повторный обход ${t3 - t2} мс, индекс с диска ${SystemClock.elapsedRealtime() - t3} мс")
     }
 
+    /** Книги видны до конца обхода, ход известен; обход не начинается заново без просьбы, а прерванный оставляет найденное. */
+    @Test fun partsWhileScanning() {
+        docs.many("Books", 1000, Docs.fb2("Книга NN")); docs.lag(700); docs.queries
+        val uri = docs.pick("mem:Books"); ins.runOnMainSync { Library.add(ctx, uri) {} }
+        waitFor("первая порция") { Library.index.books.isNotEmpty() }; assertTrue(Library.scanning)
+        waitFor("ход") { Library.progress?.let { it.folder.startsWith("Полка ") && it.found > 0 && it.all == 0 } == true }
+        ins.runOnMainSync { Library.refresh(ctx) }; waitFor("еще порция") { Library.index.books.size in 500..999 }; assertTrue(docs.queries <= 11)
+        ins.runOnMainSync { Library.stop() }; waitFor("стоит") { !Library.scanning }; assertNull(Library.progress)
+        docs.restart(); ins.runOnMainSync { Library.load(ctx) }; waitFor("с диска") { Library.loaded }
+        val some = Library.index.books.size; assertTrue("$some", some in 500..999)
+        docs.lag(0); refresh(); assertEquals(1000, Library.index.books.size)
+        waitFor("ход названий") { Library.progress?.all == 1000 || Library.index.books.all { it.read } }
+        waitFor("названия", 60_000) { Library.index.books.all { it.read } }; waitFor("закончил") { var b = true; ins.runOnMainSync { b = Library.busy }; !b && Library.progress == null }
+    }
+
     @Test fun stopKeepsWhatWasRead() {
         docs.many("Books", 1000, Docs.fb2("Книга NN"))
         val uri = docs.pick("mem:Books"); scan { Library.add(ctx, uri) {} }

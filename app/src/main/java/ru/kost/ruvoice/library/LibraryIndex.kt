@@ -282,6 +282,8 @@ object LibRules {
 
     /** Что открывает BookOpen, PDF - не на всяком телефоне. Архивы - с книгой внутри: gz с другим именем это tar и журналы. */
     private val EXT = setOf("fb2", "epub", "txt", "md", "html", "htm", "xhtml", "mht", "mhtml", "docx", "docm", "dotx", "dotm", "odt", "rtf", "doc", "mobi", "azw", "azw3", "prc", "pdb", "fb3", "fbz", "zip")
+    /** Для справки, через запятую. */
+    val formats get() = (EXT + if (BookFormats.pdf) setOf("pdf") else emptySet()).joinToString(", ") { it.uppercase() }
     /** Расширение [e] - формат книги, а не хвост названия после точки. */
     fun known(e: String) = e.lowercase().let { it in EXT || it == "pdf" }
     fun isBook(name: String, size: Long): Boolean {

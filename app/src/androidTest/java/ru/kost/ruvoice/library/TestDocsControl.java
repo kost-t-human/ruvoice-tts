@@ -19,7 +19,7 @@ public class TestDocsControl extends ContentProvider {
         File f = arg == null ? null : new File(TestDocs.base(getContext()), arg); Bundle out = new Bundle();
         try {
             switch (method) {
-                case "clear": delete(TestDocs.base(getContext())); TestDocs.down = false; TestDocs.shut = null; TestDocs.loading = false; TestDocs.plain = false; TestDocs.stuck = false; TestDocs.slow = 0; TestDocs.base(getContext()).mkdirs(); break;
+                case "clear": delete(TestDocs.base(getContext())); TestDocs.down = false; TestDocs.shut = null; TestDocs.loading = false; TestDocs.plain = false; TestDocs.stuck = false; TestDocs.slow = 0; TestDocs.lag = 0; TestDocs.base(getContext()).mkdirs(); break;
                 case "write": write(f, x.getByteArray("bytes")); break;
                 // много одинаковых книг: папки по сотне. NN в тексте - номер книги, PP - номер семерки, к которой она относится
                 case "many": for (int i = 0; i < x.getInt("n"); i++) write(new File(f, "Полка " + i / 100 + "/Книга " + i + ".fb2"), x.getString("text").replace("NN", "" + i).replace("PP", "" + i / 7).getBytes("UTF-8")); break;
@@ -36,6 +36,7 @@ public class TestDocsControl extends ContentProvider {
                 case "plain": TestDocs.plain = x.getBoolean("on"); break;
                 case "stuck": TestDocs.stuck = x.getBoolean("on"); break;
                 case "slow": TestDocs.slow = x.getLong("ms"); break;
+                case "lag": TestDocs.lag = x.getLong("ms"); break;
                 case "files": out.putStringArray("names", f.list()); break;
                 case "read": { byte[] b = new byte[(int) f.length()]; try (java.io.DataInputStream i = new java.io.DataInputStream(new java.io.FileInputStream(f))) { i.readFully(b); } out.putByteArray("bytes", b); break; }
                 case "queries":out.putInt("n", TestDocs.queries); TestDocs.queries = 0; break;

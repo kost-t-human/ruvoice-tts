@@ -2435,4 +2435,8 @@
     <string name="help_foot_text">显示文件中的图书简介</string>
     <string name="help_foot_chapter">点按页脚中的章节名</string>
     <string name="ps_marks_order">书签顺序</string>
+    <string name="library_progress">已找到：%1$s。文件夹“%2$s”</string>
+    <string name="library_titles">正在读取书名：%1$d / %2$d，%3$d%%</string>
+    <string name="help_formats">支持的文件格式</string>
+    <string name="help_formats_text">%s。这些文件也可以是 GZ 压缩的。书库较大时，应用在后台也会继续扫描，进度显示在通知栏中</string>
 </resources>

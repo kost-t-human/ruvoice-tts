@@ -2567,4 +2567,8 @@
     <string name="help_foot_text">Описание книги из её файла</string>
     <string name="help_foot_chapter">Коснуться названия главы в колонтитуле</string>
     <string name="ps_marks_order">Порядок закладок</string>
+    <string name="library_progress">Найдено: %1$s. Папка \"%2$s\"</string>
+    <string name="library_titles">Читаются названия: %1$d из %2$d, %3$d %%</string>
+    <string name="help_formats">Какие файлы подходят</string>
+    <string name="help_formats_text">%s. Любой из них может быть сжат в GZ. Большую библиотеку приложение просматривает и свернутым, ход виден в шторке</string>
 </resources>
