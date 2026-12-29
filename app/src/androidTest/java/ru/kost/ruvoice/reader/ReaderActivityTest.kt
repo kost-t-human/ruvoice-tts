@@ -1616,6 +1616,8 @@ class ReaderActivityTest : BookScreen() {
         assertTrue("возврата нет в действиях", main { v<View>(R.id.pageNumber).createAccessibilityNodeInfo().actionList.any { it.label?.toString() == str(R.string.reader_back_page, n) } })
         press(R.id.pill)
         waitFor("вернулись") { now.offset == from && now.back == null }
+        waitFor("шаг вперед") { shown(R.id.pill) && text(R.id.pill).startsWith(str(R.string.reader_ahead_page, 0).dropLast(1)) }; press(R.id.pill)
+        waitFor("снова глава 3") { now.offset == doc.chapters[2].start && now.ahead == null }; press(R.id.pill); waitFor("и назад") { now.offset == from && now.back == null }
         waitFor("кнопка убрана") { !shown(R.id.pill) }
         assertFalse(now.playing)
         press(R.id.contents); tapOn(withText(R.string.reader_tab_places), isDialog())

@@ -173,6 +173,8 @@ class ReaderActivity : AppCompatActivity() {
         var backStays = false
         /** До каких пор (uptimeMillis) видна кнопка "Вернуться к стр. N"; дальше тот же возврат в меню. */
         var backUntil = 0L
+        /** То же у "Вперед к стр. N": она всегда ненадолго. */
+        var aheadUntil = 0L
         /** То же у кнопки "К чтению". */
         var readingUntil = 0L
         /** Открыта своя иллюстрация: после нее вернуться на ту же страницу, а не к чтению. */
@@ -741,13 +743,16 @@ class ReaderActivity : AppCompatActivity() {
     private fun readingShown() = player.readingSeconds < 0 || SystemClock.uptimeMillis() < kept.readingUntil
     private fun backShown() = kept.backStays || SystemClock.uptimeMillis() < kept.backUntil
     private fun dropBack() { kept.backUntil = 0; kept.backStays = false }
+    private fun goAhead() { kept.aheadUntil = 0; follow(land = true); command(PlayerService.AHEAD, 0) }
+    /** Вернулись: шаг вперед виден недолго и всегда есть в меню. */
+    private fun offerAhead() { val ms = pillMs(5); kept.aheadUntil = SystemClock.uptimeMillis() + ms; pv.postDelayed(::pill, ms + 50) }
     private fun goBack() { dropBack(); kept.jumpedAt = 0; follow(land = true); command(PlayerService.BACK, 0) }
 
     /** "Вернуться к стр. N"; пока номер неточен - глава и первые слова. */
-    private fun backLabel(to: Int): String {
+    private fun backLabel(to: Int, ahead: Boolean = false): String {
         val b = kept.pages
-        return if (b != null && !b.estimated()) getString(R.string.reader_back_page, b.number(to)?.first ?: 1)
-            else getString(R.string.reader_back_place, "${chapterName(to)}, ${ReaderRules.firstWords(kept.doc!!, to, 3)}")
+        return if (b != null && !b.estimated()) getString(if (ahead) R.string.reader_ahead_page else R.string.reader_back_page, b.number(to)?.first ?: 1)
+            else getString(if (ahead) R.string.reader_ahead_place else R.string.reader_back_place, "${chapterName(to)}, ${ReaderRules.firstWords(kept.doc!!, to, 3)}")
     }
 
     // --- состояние плеера ---
@@ -775,6 +780,7 @@ class ReaderActivity : AppCompatActivity() {
             if (s.playing && !old.playing && old.uri != null) { kept.follow = true; rolledAt = 0 }   // включили голос: страница к нему
         }
         if (old.uri == s.uri && s.back != null && s.back !== old.back) { offerBack(); if (reads) kept.jumpedAt = 0; reads = false }
+        if (old.uri == s.uri && s.ahead != null && s.ahead !== old.ahead && kept.pages?.onePage(ReaderRules.place(s), s.ahead.offset) != true) offerAhead()
         // прыгнули в пределах страницы или уже дочитали до прежнего места: возвращаться некуда
         if (doc === kept.doc && s.back != null && (backShown() || kept.jumpedAt > 0) && kept.pages?.onePage(ReaderRules.place(s), s.back.offset) == true) { dropBack(); kept.jumpedAt = 0 }
         controls()
@@ -877,7 +883,8 @@ class ReaderActivity : AppCompatActivity() {
         val s = now; val c = link.controller
         playLabel()   // зависит и от страницы, которой в ключе нет
         val back = s.back?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset) }
-        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ReaderRules.trouble(s), kept.killed, told, s.next, player.timerMoreMin)
+        val ahead = s.ahead?.takeIf { kept.doc != null && kept.doc === PlayerService.doc }?.let { backLabel(it.offset, ahead = true) }
+        val key = listOf(s.playing, on(), s.tempo, timerKind(s), s.image, s.uri, kept.asked, kept.doc != null, c?.playbackState, c?.playerError?.message, back, ahead, ReaderRules.trouble(s), kept.killed, told, s.next, player.timerMoreMin)
         if (key == drawn && !refused) return
         drawn = key
 
@@ -896,9 +903,11 @@ class ReaderActivity : AppCompatActivity() {
             if (on != 0 && on != TO_MARK) timer.action(if (on < 0) getString(R.string.player_timer_chapter) else getString(R.string.player_timer_more, player.timerMoreMin)) { more() }
             if (on != 0) timer.action(getString(R.string.reader_timer_off)) { command(PlayerService.TIMER, 0) }
         }
-        if (pageNumber.tag != back) {
-            pageNumber.tag = back; pageNumber.clearActions()
+        val moves = back to ahead
+        if (pageNumber.tag != moves) {
+            pageNumber.tag = moves; pageNumber.clearActions()
             if (back != null) pageNumber.action(back) { goBack() }
+            if (ahead != null) pageNumber.action(ahead) { goAhead() }
         }
         heading.image(!s.image?.key.isNullOrEmpty())
         picture.contentDescription = s.image?.spokenAlt()?.let { if (it.isEmpty()) getString(R.string.book_illustration) else getString(R.string.reader_image_alt, it) }; picture.tip()
@@ -1436,10 +1445,10 @@ class ReaderActivity : AppCompatActivity() {
      * Видна ли она вообще - [ReaderRules.pops], кнопки под текстом - [sides]. */
     private fun pill() {
         sides(); returning.isEnabled = returns()
-        val back = now.back?.takeIf { backShown() }
+        val back = now.back?.takeIf { backShown() }; val ahead = now.ahead?.takeIf { SystemClock.uptimeMillis() < kept.aheadUntil }
         val label = if (hidden || now.uri == null || kept.doc == null || !ReaderRules.pops(player.backOver, now.playing)) 0 else if (!kept.follow && now.playing && readingShown()) R.string.reader_to_reading
-            else if (back != null) R.string.reader_back_page else 0
-        val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); else -> getString(label) }
+            else if (back != null) R.string.reader_back_page else if (ahead != null) R.string.reader_ahead_page else 0
+        val text = when (label) { 0 -> ""; R.string.reader_back_page -> backLabel(back!!.offset); R.string.reader_ahead_page -> backLabel(ahead!!.offset, ahead = true); else -> getString(label) }
         val had = pill.tag as? Int ?: 0
         val closes = label == R.string.reader_back_page && kept.backStays; val focused = pill.isAccessibilityFocused || pillClose.isAccessibilityFocused
         pillClose.visibility = if (closes) View.VISIBLE else View.GONE
@@ -1450,6 +1459,7 @@ class ReaderActivity : AppCompatActivity() {
             pill.setOnClickListener {
                 when (label) {
                     R.string.reader_back_page -> goBack()
+                    R.string.reader_ahead_page -> goAhead()
                     else -> toVoice()
                 }
             }
@@ -1582,6 +1592,7 @@ class ReaderActivity : AppCompatActivity() {
         if (gone && prefs.tapCenter != TapCenter.PLAY && now.uri != null) item(if (now.playing) R.string.player_pause else R.string.player_play) { play.performClick() }
         kept.doc?.takeIf { now.uri != null }?.let { doc ->
             now.back?.let { to -> menu.add(backLabel(to.offset)).setOnMenuItemClickListener { goBack(); true } }
+            now.ahead?.let { to -> menu.add(backLabel(to.offset, ahead = true)).setOnMenuItemClickListener { goAhead(); true } }
             if (now.playing && !kept.follow) item(R.string.reader_to_reading, ::toVoice)
             item(R.string.player_mark, ::mark)
             // чтец отвечает сам, когда назовет то, куда вернулся фокус из меню; без него - голос книги

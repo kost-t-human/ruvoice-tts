@@ -113,6 +113,7 @@ data class LiveState(
     val timerLeftMs: Long = 0, val slept: IntRange? = null, val image: ImageRef? = null,
     val back: BackPoint? = null, val skipped: Skipped? = null, val trouble: Trouble? = null, val killed: Killed? = null, val charsPerMin: Int = 0,
     val asleep: Boolean = false, val voice: String? = null, val touch: Int? = null, val next: String? = null, val timerAt: Int? = null,
+    /** Откуда вернулись по [back]: шаг вперед. */ val ahead: BackPoint? = null,
 )
 /** Начало предложения, с которого прыгнули; [playing] - шло ли чтение. */
 data class BackPoint(val offset: Int, val playing: Boolean)
@@ -193,6 +194,8 @@ class PlayerService : MediaLibraryService() {
     /** Запись книги, какой ее открыли. */
     private lateinit var entry: BookEntry
     private var back: BackPoint? = null
+    /** Место, с которого вернулись ([userBack]); следующий прыжок его стирает. */
+    private var ahead: BackPoint? = null
     /** Последний прыжок по часам [clock]: следующий в пределах [JUMPS_MS] - та же серия. */
     private var jumpedAt: Long? = null
     /** То же для больших шагов ([leaping]). */
@@ -507,7 +510,7 @@ class PlayerService : MediaLibraryService() {
         bookUri = null; wanted = null; heldUri = null; playWhenLoaded = false; askedTempo = null; queued = null; error = null; stopped = false; ended = false; following = null; chosen = false
         position = 0; wordEnd = 0; sentence = null; chapter = 0; para = -1
         edits = emptyList(); mute = emptyList(); pausedAt = 0; marks = emptyList(); slept = null; timerAt = null; stoppedByTimer = false; timerBack = 0; passEnd = false; ownVoice = ""
-        back = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
+        back = null; ahead = null; jumpedAt = null; leapedAt = null; killed = null; skipped = null; skips.clear(); trouble = null; underruns = emptyList(); speed.jump()
         imageStarts = IntArray(0); image = null; art = null; artKey = null; bar = ShadeBar()
         hold(false); keepLoading()
     }
@@ -701,6 +704,7 @@ class PlayerService : MediaLibraryService() {
     private fun jumping(to: Int) {
         val from = here(); val now = clock()
         if (from == loop!!.sentenceStart(to)) return
+        ahead = null
         if (jumpedAt.let { it == null || now - it > JUMPS_MS }) {
             back = BackPoint(from, playing)
             placeAt(from).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }
@@ -1104,7 +1108,10 @@ class PlayerService : MediaLibraryService() {
     }
     private fun userSeek(offset: Int) { if (book != null) { jumping(offset.coerceIn(0, book!!.doc.length - 1)); userMove(offset) } }
     /** Туда, откуда началась серия прыжков; чтение или пауза остаются как сейчас. Место, с которого ушли, - в недавних. */
-    private fun userBack() { back?.let { b -> back = null; jumpedAt = null; placeAt(here()).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }; userMove(b.offset) } }
+    private fun userBack() { back?.let { b -> back = null; ahead = BackPoint(here(), playing); swap(b.offset) } }
+    /** Обратно вперед, после возврата; отсюда снова можно назад. */
+    private fun userAhead() { ahead?.let { b -> ahead = null; back = BackPoint(here(), playing); swap(b.offset) } }
+    private fun swap(to: Int) { jumpedAt = null; placeAt(here()).let { p -> write { it.copy(places = PlayerRules.addPlace(it.places, p)) } }; userMove(to) }
     /** Предложение ([at] null - звучащее) с начала; на паузе начинает читать. */
     private fun userRepeat(at: Int?) { if (book != null) { userMove(at ?: here()); if (!playing) userPlay() } }
     /** Закладка на предложение ([at] null - звучащее или раньше него, [PlayerPrefs.markBack]); еще одна на том же месте не
@@ -1273,6 +1280,7 @@ class PlayerService : MediaLibraryService() {
                 SEEK -> userSeek(v)
                 REFRESH -> return SettableFuture.create<SessionResult>().also { f -> userRefresh { f.set(SessionResult(SessionResult.RESULT_SUCCESS)) } }
                 BACK -> userBack()
+                AHEAD -> userAhead()
                 REPEAT -> userRepeat(v.takeIf { args.containsKey(ARG) })
                 WHERE -> userWhere()
                 MARK -> userBookmark(v.takeIf { args.containsKey(ARG) })?.let { return it }
@@ -1537,7 +1545,7 @@ class PlayerService : MediaLibraryService() {
                 if (timerSet == PlayerRules.TO_MARK) timerSet.toLong() else if (timerSet < 0) -chaptersLeft.toLong() else if (timerSet == 0) 0 else leftMs(), slept, image,
                 back, skipped, trouble ?: Trouble.OTHER_VOICE.takeIf { loop?.otherVoice != null }, killed, speed.perMin,
                 asleep = !playing && fromAsleep && slept != null && !just, voice = loop?.otherVoice,
-                touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first, next = offer(),
+                touch = if (marks.lastOrNull()?.stir == true) marks.lastOrNull { !it.stir }?.offset else slept?.first, ahead = ahead, next = offer(),
                 timerAt = timerAt?.offset?.takeIf { timerSet != 0 || slept != null || stoppedByTimer })
         val began = playing && !state.playing
         state = s
@@ -1648,6 +1656,7 @@ class PlayerService : MediaLibraryService() {
         const val TIMER_MORE = "ru.kost.ruvoice.TIMER_MORE"   // еще минут к идущему таймеру; если он по главам - еще главу
         const val TIMER_ON = "ru.kost.ruvoice.TIMER_ON"       // на прежний срок, если не заведен
         const val BACK = "ru.kost.ruvoice.BACK"         // к LiveState.back, без значения
+        const val AHEAD = "ru.kost.ruvoice.AHEAD"       // к LiveState.ahead, без значения
         const val REPEAT = "ru.kost.ruvoice.REPEAT"     // место предложения; без значения - звучащее
         const val WHERE = "ru.kost.ruvoice.WHERE"       // "Где я" голосом книги, без значения
         const val MARK = "ru.kost.ruvoice.MARK"        // закладка; место на странице, без значения - звучащее предложение; ответ - место закладки, когда она записана
@@ -1656,7 +1665,7 @@ class PlayerService : MediaLibraryService() {
         const val ARG = "value"
         /** В отказе [MARK]: память телефона заполнена. */
         const val FULL = "full"
-        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, REPEAT, WHERE, DO + HeadsetAct.PARA_FORWARD, DO + HeadsetAct.PARA_BACK)
+        private val COMMANDS = listOf(CHAPTER, SEEK, REFRESH, TIMER, BACK, AHEAD, REPEAT, WHERE, DO + HeadsetAct.PARA_FORWARD, DO + HeadsetAct.PARA_BACK)
         /** Есть кнопками у любого контроллера. */
         private val BUTTONS = listOf(MARK, TIMER_MORE, TIMER_ON) + HeadsetAct.SHADE.map { DO + it.name }
         /** Скрытые AudioManager.VOLUME_CHANGED_ACTION и его поля: другого следа у клавиши громкости при погашенном экране нет. */

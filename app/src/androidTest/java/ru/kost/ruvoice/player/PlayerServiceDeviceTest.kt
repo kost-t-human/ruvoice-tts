@@ -597,7 +597,8 @@ class PlayerServiceDeviceTest {
         onMain { controller.pause() }
         send(PlayerService.BACK)
         assertEquals(from, now.offset); assertFalse("пауза осталась", now.playing); assertNull("точка использована", now.back)
-        send(PlayerService.SEEK, chapter(1)); shift += 11_000
+        val far = starts(3)[0]; assertEquals("вперед есть куда", far, now.ahead!!.offset); send(PlayerService.AHEAD); assertEquals(far, now.offset); assertNull(now.ahead); assertEquals("и снова назад", from, now.back!!.offset); send(PlayerService.BACK)
+        send(PlayerService.SEEK, chapter(1)); assertNull("новый прыжок", now.ahead); shift += 11_000
         send(PlayerService.SEEK, starts(2)[0])
         assertEquals("новая серия", chapter(1), now.back!!.offset)
         assertEquals("в недавних не чаще раза в минуту", 1, entry().places.size)

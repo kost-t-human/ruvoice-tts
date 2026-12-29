@@ -2498,4 +2498,6 @@
     <string name="ps_full_titles">Full titles</string>
     <string name="ps_full_titles_hint">A long title in the book list takes as many lines as it needs. When off, the end of a long title is hidden.</string>
     <string name="ps_words_titles">long, lines, cut off, ellipsis, library</string>
+    <string name="reader_ahead_page">Forward to p. %1$d</string>
+    <string name="reader_ahead_place">Forward to: %s</string>
 </resources>

@@ -2592,4 +2592,6 @@
     <string name="ps_full_titles">Названия целиком</string>
     <string name="ps_full_titles_hint">Длинное название в списке книг занимает столько строк, сколько ему нужно. Выключено: конец длинного названия скрыт.</string>
     <string name="ps_words_titles">длинные, строки, обрезано, многоточие, библиотека</string>
+    <string name="reader_ahead_page">Вперёд к стр.&#160;%1$d</string>
+    <string name="reader_ahead_place">Вперёд: %s</string>
 </resources>

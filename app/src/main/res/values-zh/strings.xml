@@ -2460,4 +2460,6 @@
     <string name="ps_full_titles">完整显示书名</string>
     <string name="ps_full_titles_hint">书单中的长书名按需要占多行。关闭时，过长的书名末尾会被隐藏。</string>
     <string name="ps_words_titles">长, 多行, 截断, 省略号, 书库</string>
+    <string name="reader_ahead_page">前进到第 %1$d 页</string>
+    <string name="reader_ahead_place">前进：%s</string>
 </resources>
