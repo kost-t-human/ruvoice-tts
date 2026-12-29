@@ -306,7 +306,7 @@ class MenuFitTest : BookScreen() {
 
     @Test fun settingsMenus() = everyLook(Intent(ctx, SettingsActivity::class.java), { true }) {
         val bar = a.findViewById<Toolbar>(R.id.toolbar)
-        header(2)
+        header(3)
         finger("⋮ настроек", overflow())
         check("меню настроек", 9) { bar.showOverflowMenu() }
         main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab((0 until tabCount).map { getTabAt(it)!! }.first { it.text == a.getString(R.string.tab_stress) }) } }
