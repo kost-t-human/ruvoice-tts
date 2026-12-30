@@ -2507,6 +2507,10 @@
     <string name="help_formats">支持的文件格式</string>
     <string name="help_formats_text">%s。这些文件也可以是 GZ 压缩的。书库较大时，应用在后台也会继续扫描，进度显示在通知栏中</string>
     <string name="ps_shade_say">正在朗读的句子</string>
+    <string name="ps_say_note">在通知中显示朗读文本</string>
+    <string name="ps_say_note_hint">单独的通知，显示正在朗读的句子和上一句</string>
+    <string name="ps_say_note_off">请在手机设置中开启 RuVoice 通知</string>
+    <string name="ps_words_say">文本, 句子, 没听清, 字幕, 通知栏, 推送</string>
     <string name="ps_head_inside">本章页码</string>
     <string name="reader_page_inside">本章第 %1$d 页，共 %2$d 页</string>
     <string name="about_format">格式：%s</string>

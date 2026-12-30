@@ -2639,6 +2639,10 @@
     <string name="help_formats">Какие файлы подходят</string>
     <string name="help_formats_text">%s. Любой из них может быть сжат в GZ. Большую библиотеку приложение просматривает и свернутым, ход виден в шторке</string>
     <string name="ps_shade_say">Читаемое предложение</string>
+    <string name="ps_say_note">Читаемый текст в уведомлении</string>
+    <string name="ps_say_note_hint">Отдельное уведомление: что звучит сейчас и что было перед этим</string>
+    <string name="ps_say_note_off">Включите уведомления RuVoice в настройках телефона</string>
+    <string name="ps_words_say">текст, предложение, не расслышал, субтитры, шторка, пуш</string>
     <string name="ps_head_inside">Страница в главе</string>
     <string name="reader_page_inside">страница главы %1$d из %2$d</string>
     <string name="about_format">Формат: %s</string>

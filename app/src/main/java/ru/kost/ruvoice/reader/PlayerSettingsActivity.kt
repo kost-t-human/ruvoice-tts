@@ -40,6 +40,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.MenuItemCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -119,6 +121,7 @@ import androidx.core.widget.TextViewCompat
 internal fun snap(v: Float, from: Float, to: Float, step: Float): Float = (from + ((v - from) / step).roundToInt() * step).coerceIn(from, to)
 
 /** Точка у названия строки, которую человек менял. */
+private const val NOTIFY = "android.permission.POST_NOTIFICATIONS"
 private const val DOT = "\u00A0●"
 
 /** Название и значение над ползунком: рядом, а если вместе не помещаются, значение под названием. */
@@ -218,6 +221,19 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private val dayPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = false) }
     private val nightPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) addPaper(it, night = true) }
     private val places = PlacesDialog(this, ::snack) { sync() }
+    /** Карточку плеера система показывает и без разрешения, а это уведомление нет. Отказали насовсем - окна уже не будет, только настройки. */
+    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok && !ActivityCompat.shouldShowRequestPermissionRationale(this, NOTIFY)) openNotify()
+    }
+    private fun askNotify() {
+        if (PlayerService.testMute || NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 33) notify.launch(NOTIFY) else openNotify()
+    }
+    private fun openNotify() {
+        val i = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try { startActivity(i) } catch (e: ActivityNotFoundException) { snack(getString(R.string.ps_say_note_off)) }
+    }
     private val soundPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addChapterSounds(it) }
 
     /** Строка темы или фона, из-за которой экран строится заново: вернуть на нее чтеца. */
@@ -852,6 +868,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                     .setNegativeButton(R.string.cancel, null).show()
             }
             choice(R.string.ps_note_opens, listOf(R.string.ps_note_book, R.string.ps_note_library, R.string.ps_note_engine).map { getString(it) }, p::noteOpens, back = keys("noteOpens"), hint = R.string.ps_note_opens_hint) { p.noteOpens = it }
+            toggle(R.string.ps_say_note, R.string.ps_say_note_hint, p::sayNote) { p.sayNote = it; if (it) askNotify() }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
         }

@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -33,6 +34,10 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.ViewConfiguration
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
@@ -310,6 +315,7 @@ class PlayerService : MediaLibraryService() {
         prefs = PlayerPrefs(this)
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.player_channel), NotificationManager.IMPORTANCE_LOW))
+        getSystemService(NotificationManager::class.java).cancel(SAID_ID)   // осталось от убитого процесса
         setMediaNotificationProvider(Notifications())
         // передний план после паузы держим и карточку убираем сами ([hold], [stop]): своих десяти минут и карточки остановленной книги не надо
         setForegroundServiceTimeoutMs(0); setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
@@ -339,6 +345,7 @@ class PlayerService : MediaLibraryService() {
         val bare = intent != null && intent.action == null
         if ((bare || intent?.action == Intent.ACTION_MEDIA_BUTTON && playKey(intent)) && !isPlaybackOngoing) showTemporary()
         val r = super.onStartCommand(intent, flags, startId)
+        if (intent?.action == REPEAT) userRepeat(null)   // кнопка уведомления с текстом
         pending?.let { pending = null; openBook(it) }
         main.removeCallbacks(idleCheck); main.postDelayed(idleCheck, IDLE_CHECK_MS)
         return r
@@ -364,6 +371,7 @@ class PlayerService : MediaLibraryService() {
         getSharedPreferences("ruvoice", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(engineRate)
         session.release(); player.release()
         self = null
+        getSystemService(NotificationManager::class.java).cancel(SAID_ID)
         push()   // с ним книга уже не открыта
         // выгрузка по простою бывает выключена, а чужой движок без книги держать незачем. Не в io: занятого движка ждали бы и место книги, и следующая книга
         val app = applicationContext; if (!BookRecording.running) Thread { if (!opened) EnglishProxy.releasePlayer(app) }.start()
@@ -840,6 +848,7 @@ class PlayerService : MediaLibraryService() {
         position = offset; wordEnd = end
         val next = sentence?.contains(offset) != true
         if (next) sentence = loop!!.sentenceAt(offset)
+        if (next) tellSaid()
         val says = next && screenOn && ShadePart.SAY in prefs.shadeLine
         val (c, p) = doc.paraAt(offset)
         val start = doc.chapters[c].paras[p].start
@@ -1478,8 +1487,38 @@ class PlayerService : MediaLibraryService() {
         }).filterNot { it.isNullOrBlank() }.joinToString(" · ")
     }
 
-    /** Предложение, которое звучит, словами книги. */
-    private fun said(): String? = sentence?.let { s -> book!!.doc.run { paraAt(position).let { (c, p) -> chapters[c].paras[p] } }.run { text.substring((s.first - start).coerceIn(0, text.length), (s.last + 1 - start).coerceIn(0, text.length)).trim() } }
+    /** Предложение ([s] - по умолчанию то, которое звучит) словами книги. */
+    private fun said(s: IntRange? = sentence): String? = s?.let { book!!.doc.run { paraAt(s.first).let { (c, p) -> chapters[c].paras[p] } }.run { text.substring((s.first - start).coerceIn(0, text.length), (s.last + 1 - start).coerceIn(0, text.length)).trim() } }
+
+    /** Что показано в уведомлении с текстом; null - его нет. */
+    private var told: Pair<IntRange, Boolean>? = null
+
+    /** Уведомление с читаемым текстом ([PlayerPrefs.sayNote]). Появляется с началом чтения, на паузе остается: ее и ставят, чтобы
+     * дочитать. Без экрана стоит, на включении его догоняет [changed]. */
+    private fun tellSaid() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val s = sentence.takeIf { prefs.sayNote && book != null && !stopped && !ended && (playing || told != null) }
+        if (s == null) { if (told != null) nm.cancel(SAID_ID); told = null; return }
+        if (!screenOn || told == s to playing) return
+        val now = said(s)?.ifBlank { null } ?: return   // картинка без подписи: остается прежнее
+        told = s to playing
+        val before = loop!!.skipFrom(s.first, -1).takeIf { it < s.first }?.let { said(loop!!.sentenceAt(it)) }.orEmpty()
+        val both = SpannableStringBuilder().apply {
+            if (before.isNotBlank()) append(SaidText.before(before)).append("\n")
+            append(SaidText.now(now), StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // LOW прятало его под чужие уведомления; звука и вибрации нет
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(SAID_CHANNEL, getString(R.string.ps_say_note), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false) })
+        fun view(text: CharSequence, lines: Int) = RemoteViews(packageName, R.layout.note_said).apply { setTextViewText(R.id.said, text); setInt(R.id.said, "setMaxLines", lines) }
+        val n = NotificationCompat.Builder(this, SAID_CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(metadata.title).setContentText(now)   // часам и прошивкам, которые свой вид не показывают
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(view(SaidText.now(now), 2)).setCustomBigContentView(view(both, 12))
+            .addAction(0, getString(R.string.reader_retry), PendingIntent.getService(this, 0, Intent(this, PlayerService::class.java).setAction(REPEAT), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(session.sessionActivity).setOngoing(playing).setOnlyAlertOnce(true).setShowWhen(false).setLocalOnly(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
+        nm.notify(SAID_ID, n)
+    }
 
     private fun offer() = offered?.say
 
@@ -1531,7 +1570,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     /** Состояние сменилось: контроллерам media3 и экрану книги. */
-    private fun changed() { if (book != null && line() != metadata.artist) describe() else player.refresh(); showButtons(); push(); keepLoading() }
+    private fun changed() { if (book != null && line() != metadata.artist) describe() else player.refresh(); tellSaid(); showButtons(); push(); keepLoading() }
 
     /** Книгу открывают, чтобы играть: до начала чтения процессор не спит. */
     private fun keepLoading() {
@@ -1692,6 +1731,8 @@ class PlayerService : MediaLibraryService() {
         private const val CHANNEL = "player"
         private const val NOTIFICATION_ID = 2
         private const val FAILED_ID = 3
+        private const val SAID_CHANNEL = "saying"
+        @VisibleForTesting internal const val SAID_ID = 21
         /** Столько недоборов за такое время - телефон не успевает. */
         private const val SLOW_COUNT = 3
         private const val SLOW_MS = 2 * 60_000L

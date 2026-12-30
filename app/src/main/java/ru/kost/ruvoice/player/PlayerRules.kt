@@ -619,6 +619,12 @@ enum class HeadsetAct(val step: Boolean = false) {
     }
 }
 
+/** Что стоит в уведомлении с читаемым текстом: от прошлого предложения виден конец, от звучащего - начало, резать по словам. */
+object SaidText {
+    fun before(text: String, max: Int = 200): String = if (text.length <= max) text else "…" + text.takeLast(max).substringAfter(' ')
+    fun now(text: String, max: Int = 400): String = if (text.length <= max) text else text.take(max).substringBeforeLast(' ') + "…"
+}
+
 /** Из чего складывается вторая строка шторки, в этом порядке. */
 enum class ShadePart {
     SLEEP, PERCENT, LEFT, AUTHOR, CHAPTER, /** Предложение, которое звучит: последним, оно длинное. */ SAY;

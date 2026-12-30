@@ -248,7 +248,7 @@ class PlayerSettingsTest : BookScreen() {
             skipShort = 3; skipLong = 20; footnotes = false; highlightWord = true; timerTerms = listOf(5, 50); timerMinutes = 5; timerEveryStart = true; timerNight = true; timerNightFrom = 21; timerNightTo = 7; timerSeconds = false
             timerWarning = 0; timerPause = true; motion = false; motionThreshold = 0.4f; stirThreshold = 0.2f; motionMode = 1; motionVibrate = false; resumeFromAsleep = false; illustrationArtwork = false; keepBooks = false; covers = false; coverSize = 200; aboutLines = 3; fullTitles = true; keepFilter = true; openList = true; readShared = true; nextFile = false; nextSeries = PlayerRules.SERIES_NEVER; recordKbps = 48
             aheadMinutes = 30; aheadMb = 200; aheadDays = 3; secondPress = true; secondPressSec = 30; asleepBack = 5; asleepBackMin = 3
-            engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true
+            engineTone = false; pauseSentence = 500; pauseParagraph = 12_000; pauseComma = 0; pauseDash = 0; pitch = 0.8f; timerChapterMin = 5; pressExtends = false; imageStop = -1; faceDownPause = true; whereAloud = true; barChapter = true; sayNote = true
             duckPercent = 10; callResume = false; pauseBack = 3; markBack = 2; markVibrate = false; holdMinutes = 60; backCloses = true; otherCloses = true; backSeconds = -1; backOver = 0; returnMin = 15; readingSeconds = 10; shadeFirst = HeadsetAct.TEMPO; shadeSecond = HeadsetAct.NOTHING; noteOpens = 2; shadeLine = setOf(ShadePart.LEFT); sideShort = HeadsetAct.PARA_FORWARD; sideLong = HeadsetAct.NEXT_CHAPTER; panelTimer = true
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
@@ -460,6 +460,7 @@ class PlayerSettingsTest : BookScreen() {
         assertTrue(shown(R.string.help_title))
         assertFalse("выключено, а срок виден", shown(R.string.ps_second_sec)); flip(R.string.ps_second); assertTrue(p.secondPress); assertTrue(shown(R.string.ps_second_sec))
         assertEquals(ctx.resources.getQuantityString(R.plurals.ps_seconds, 10, 10), value(R.string.ps_second_sec)); pick(R.string.ps_second_sec, 3); assertEquals(30, p.secondPressSec)
+        flip(R.string.ps_say_note); assertTrue(p.sayNote)
         flip(R.string.ps_art); assertFalse(p.illustrationArtwork)
     }
 

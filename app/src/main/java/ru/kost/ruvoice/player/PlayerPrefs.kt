@@ -347,6 +347,10 @@ class PlayerPrefs(ctx: Context) {
     var illustrationArtwork: Boolean
         get() = bool("illustrationArtwork")
         set(v) { p.edit().putBoolean("illustrationArtwork", v).apply() }
+    /** Отдельное уведомление с читаемым текстом: прочитать глазами, что не расслышал. */
+    var sayNote: Boolean
+        get() = bool("sayNote")
+        set(v) { p.edit().putBoolean("sayNote", v).apply() }
     /** Полоса в шторке - нынешняя глава; выключено - вся книга. */
     var barChapter: Boolean
         get() = bool("barChapter")

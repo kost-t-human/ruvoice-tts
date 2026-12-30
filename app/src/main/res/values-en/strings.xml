@@ -2545,6 +2545,10 @@
     <string name="help_formats">Which files work</string>
     <string name="help_formats_text">%s. Any of them can be compressed with GZ. A large library keeps loading when the app is minimized, and the notification shows the progress</string>
     <string name="ps_shade_say">Sentence being read</string>
+    <string name="ps_say_note">Text being read in a notification</string>
+    <string name="ps_say_note_hint">A separate notification with the current sentence and the one before it</string>
+    <string name="ps_say_note_off">Turn on RuVoice notifications in the phone settings</string>
+    <string name="ps_words_say">text, sentence, missed, subtitles, captions, shade, push</string>
     <string name="ps_head_inside">Page in the chapter</string>
     <string name="reader_page_inside">page %1$d of %2$d in the chapter</string>
     <string name="about_format">Format: %s</string>

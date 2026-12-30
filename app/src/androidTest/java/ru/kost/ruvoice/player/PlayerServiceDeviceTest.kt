@@ -678,6 +678,26 @@ class PlayerServiceDeviceTest {
         assertEquals("закладки пережили открытие", 2, entry().bookmarks.size)
     }
 
+    /** Уведомление с текстом: без настройки и до чтения его нет, идет за предложением, "Повторить" возвращает к его началу, на паузе
+     * стоит, без экрана не меняется, выключили или закрыли плеер - ушло. */
+    @Test fun saidNoteFollowsReading() {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java); org.junit.Assume.assumeTrue(nm.areNotificationsEnabled())
+        fun note() = nm.activeNotifications.firstOrNull { it.id == PlayerService.SAID_ID }?.notification
+        fun text() = note()?.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
+        fun said() = now.sentence!!.let { s -> doc.chapters.flatMap { it.paras }.last { it.start <= s.first }.run { text.substring(s.first - start, minOf(s.last + 1 - start, text.length)).trim() } }
+        val p = PlayerPrefs(ctx)
+        open(); playTo(); assertNull("выключено", note())
+        onMain { controller.pause() }; p.sayNote = true; onMain { PlayerService.prefsChanged() }; assertNull("на паузе не заводится", note())
+        onMain { controller.play() }; waitFor("появилось", 5000) { text() == said() }
+        onMain { controller.pause() }; waitFor("на паузе смахивается", 3000) { note()!!.flags and android.app.Notification.FLAG_ONGOING_EVENT == 0 }
+        val first = text(); onMain { controller.seekToNext() }; waitFor("следующее", 3000) { text() != first && text() == said() }
+        val at = now.sentence!!.first
+        note()!!.actions.single().actionIntent.send(); waitFor("повтор читает", 5000) { now.playing && now.sentence!!.first == at }
+        onMain { p.sayNote = false; PlayerService.prefsChanged() }; waitFor("выключили", 3000) { note() == null }
+        onMain { p.sayNote = true; PlayerService.prefsChanged() }; waitFor("включили на ходу", 3000) { note() != null }
+        onMain { controller.stop() }; waitFor("остановили", 3000) { note() == null }
+    }
+
     /** Кнопки шторки по выбору: меняются сразу и делают свое, одинаковые - одна, "ничего" - ни одной; вторая строка тоже по выбору. */
     @Test fun shadeAsChosen() {
         open(); val p = PlayerPrefs(ctx)

@@ -781,6 +781,14 @@ class PlayerRulesTest {
         assertEquals("\"Где я\" выключили: кнопка снова обычная", usual, HeadsetKey.acts("STOP=WHERE", where = false))
     }
 
+    /** Уведомление с текстом: короткое целиком, от длинного прошлого виден конец, от звучащего начало, слова не рвутся. */
+    @Test fun saidTextCutsByWords() {
+        assertEquals("Да.", SaidText.before("Да.")); assertEquals("Да.", SaidText.now("Да."))
+        assertEquals("…три четыре", SaidText.before("один два три четыре", 12))
+        assertEquals("один два…", SaidText.now("один два три четыре", 11))
+        assertEquals("а".repeat(5) + "…", SaidText.now("а".repeat(9), 5))
+    }
+
     /** Строка шторки: порядок свой, пустая - тоже выбор, от незнакомого остается знакомое. */
     @Test fun shadeLineParts() {
         assertEquals("SLEEP,PERCENT,AUTHOR,CHAPTER", ShadePart.save(ShadePart.USUAL))
