@@ -31,6 +31,19 @@ class BookSearchTest {
         assertEquals("следующая порция", listOf(starts[0]), s.before(first.last().offset, 20).map { it.offset })
     }
 
+    @Test fun fromStartStopsAtPlace() {
+        val s = BookSearch(doc, "елк"); val here = starts[1] + 10
+        assertEquals(listOf(starts[0], starts[1] + 4), s.after(0, 20, here).map { it.offset })
+        assertEquals("следующая порция", listOf(starts[1] + 4), s.after(starts[0] + 1, 20, here).map { it.offset })
+        assertTrue(s.after(0, 20, 0).isEmpty())
+    }
+
+    @Test fun pastQueries() {
+        assertEquals(listOf("Елка", "кот"), SearchPast.with(listOf("кот", "ёлка"), "  Елка "))
+        assertEquals(listOf("кот"), SearchPast.with(listOf("кот"), "  "))
+        assertEquals((12 downTo 3).map { "$it" }, (1..12).fold(emptyList<String>()) { l, i -> SearchPast.with(l, "$i") })
+    }
+
     @Test fun snippetKeepsWordsWhole() {
         val h = BookSearch(doc, "зимний").after(0, 5).single()
         assertEquals("зимний", at(h))

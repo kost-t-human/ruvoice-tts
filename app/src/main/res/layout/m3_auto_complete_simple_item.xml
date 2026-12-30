@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строка раскрытого списка у поля: та же, что в Material (имя то же, поэтому берется наша), но цвет текста - от меню. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingVertical="13dp"
+    android:paddingHorizontal="16dp"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="?attr/uiMenuText"
+    android:textAppearance="?attr/textAppearanceBodyLarge" />

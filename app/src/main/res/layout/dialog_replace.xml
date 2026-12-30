@@ -136,6 +136,7 @@
         android:layout_marginBottom="0dp"
         android:visibility="gone"
         android:accessibilityLiveRegion="polite"
+        android:textColor="?attr/colorOnSurface"
         android:textIsSelectable="true" />
     <!-- Правка на копии списка: что она изменит в главе, которую читают (reader/ChangesDialog). Второй кнопки у новой строки нет. -->
     <com.google.android.material.chip.ChipGroup

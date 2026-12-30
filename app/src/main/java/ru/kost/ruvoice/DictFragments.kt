@@ -231,7 +231,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
         }
         showScope()
         filterLayout.setEndIconOnClickListener { anchor ->
-            val popup = PopupMenu(requireContext(), anchor)
+            val popup = PopupMenu(UiLook.menu(requireContext()), anchor)
             for (s in Dicts.Scope.values()) popup.menu.add(0, s.ordinal, s.ordinal, scopeTitles[s.ordinal].replaceFirstChar { it.uppercase() }).isChecked = s == scope()
             popup.menu.setGroupCheckable(0, true, true)
             popup.setOnMenuItemClickListener { asked = null; prefs.setSearchScope(kind, Dicts.Scope.values()[it.itemId]); showScope(); refresh(); true }
@@ -605,7 +605,7 @@ abstract class DictListFragment(layout: Int) : PageFragment(layout) {
     // ---- меню списка ----
     private fun showMenu(anchor: View) {
         val name = Dicts.name(file)
-        val popup = PopupMenu(requireContext(), anchor)
+        val popup = PopupMenu(UiLook.menu(requireContext()), anchor)
         popup.inflate(R.menu.dict_list)
         popup.menu.findItem(R.id.dict_delete).isEnabled = prefs.dictFiles(kind).size > 1 && !readOnly
         popup.menu.findItem(R.id.dict_rename).isEnabled = !readOnly

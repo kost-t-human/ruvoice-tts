@@ -19,6 +19,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.clearActions
@@ -147,7 +148,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         list.adapter!!.run { (lines.size - was).let { if (it > 0) notifyItemRangeInserted(i + 1, it) else notifyItemRangeRemoved(i + 1, -it) }; notifyItemChanged(i) }
     }
 
-    private fun askOrder() = PopupMenu(ctx, order).run {
+    private fun askOrder() = PopupMenu(UiLook.menu(ctx), order).run {
         for (o in MarkOrder.entries) menu.add(1, 0, 0, ctx.getString(o.label)).setChecked(o == prefs.markOrder).setOnMenuItemClickListener { prefs.markOrder = o; fill(); list.scrollToPosition(0); true }
         menu.setGroupCheckable(1, true, true)
         show(); dimPopup(prefs)

@@ -253,8 +253,8 @@ class PlayerSettingsTest : BookScreen() {
             tempos = listOf(1f, 3f); tempoStep = 0.1f; tempoShared = true; noteWords = 1; noteVoice = names[1]; noteTempo = 1.2f; notePitch = 0.8f; imageWords = 2; skipBrackets = 3; signPairs = 3; signMath = 2; signChess = 2; breakPauses = 0; chapterSound = "нет.wav"; leadIn = 1000
             timerWarnSec = 30; timerMoreMin = 5; timerTouch = 1; timerVolume = false; shakeSec = 30; timerAgain = true }
         r.run { fontSizeSp = 30f; typeface = "mono"; lineSpacing = 1.5f; paraSpacingEm = 0.6f; headGapEm = 2f; headBreak = false; marginDp = 30; marginTopDp = 2; marginBottomDp = 2; redLineEm = 0f; justify = false; justifyShort = true; bold = true; large = true; letterSpacingEm = 0.06f; widows = false
-            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightDay = 2; highlightNight = HIGHLIGHT_PLAIN; markingDay = Marking.WEAK; markingNight = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
-            volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markOrder = MarkOrder.NEW; markFixes = true; wordApps = true; spellWord = true; fixScope = 3; headings = Headings.LARGER; pinchFont = true
+            hyphenation = Hyphenation.NONE; theme = ReaderTheme.OWN; ownBg = 0xFF14213A.toInt(); ownText = 0xFFFFFFFF.toInt(); ownMark = 0xFFFFFF00.toInt(); paperDay = "101010-000000-202020-1.jpg"; paperNight = paperDay; paperTile = true; paperVeil = 50; highlightDay = 2; highlightNight = HIGHLIGHT_PLAIN; selectDay = 1; selectNight = 4; markingDay = Marking.WEAK; markingNight = Marking.WEAK; head = listOf(HeadPart.BOOK); brightness = 0.5f; orientation = ScreenOrientation.LOCKED; keepScreenOn = KeepScreenOn.ALWAYS; volumeKeysTurnPages = false; dimImagesAtNight = false
+            volumeKeysAloud = VolumeAloud.PARAGRAPH; volumeKeysWithReader = true; pageNotes = true; noteSize = 95; tidySpaces = true; tapZonesMirrored = true; sleptBar = false; markNotes = true; markOrder = MarkOrder.NEW; searchNear = true; markFixes = true; wordApps = true; spellWord = true; fixScope = 3; headings = Headings.LARGER; pinchFont = true
             headButtons = listOf(BookAct.AUTO); holdMs = 300; tapCenter = TapCenter.PANEL; tapSides = TapSides.FORWARD; tapEdge = 4; tapTop = TapBand.PREV; tapBottom = TapBand.NEXT; tapBand = 3; holdText = HoldText.FIX; readFromWord = true; doubleTap = true; edgeLight = EdgeLight.NONE; edgeThirds = 3; twoFingers = TwoFingers.BOTH; swipePanel = false; swipeUp = false; panelHidden = true
             scroll = true; scrollFollow = ScrollFollow.CENTER; scrollSmooth = false; scrollWhole = true; turnLook = TurnLook.CURL; turnMs = 700; turnVoice = false; fullScreen = true; hideHeader = true; headerPlace = HeaderPlace.BELOW; screenMinutes = 45; autoSpeed = 300 }
         // исходное у стиля - "как в системе", отметка у него; ворочание замечают, как и было; остальное не сбрасывается
@@ -699,6 +699,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_highlight, 2); assertTrue(r.highlight); assertTrue(p.highlightWord)
         pick(R.string.ps_highlight, 1); assertTrue(r.highlight); assertFalse(p.highlightWord)
         pick(R.string.ps_mark_color_day, 3); assertEquals(3, r.highlightDay); assertEquals(0, r.highlightNight); pick(R.string.ps_mark_color_night, HIGHLIGHT_PLAIN); assertEquals(HIGHLIGHT_PLAIN, r.highlightNight)
+        pick(R.string.ps_select_day, 2); assertEquals(2, r.selectDay); assertEquals(0, r.selectNight); pick(R.string.ps_select_night, HIGHLIGHT_PLAIN); assertEquals(HIGHLIGHT_PLAIN, r.selectNight)
         assertFalse(shown(R.string.ps_bright)); flip(R.string.ps_bright_system); assertTrue(shown(R.string.ps_bright))
         slide(R.string.ps_bright, -30f); assertEquals(-0.3f, r.brightness, 1e-4f)   // первым: ползунок начинает с яркости телефона, и 40 у него могло стоять уже
         slide(R.string.ps_bright, 40f); assertEquals(0.4f, r.brightness, 1e-4f); assertEquals(0.4f, main { a.window.attributes.screenBrightness } / glow, 1e-4f)
@@ -747,9 +748,9 @@ class PlayerSettingsTest : BookScreen() {
     /** Шапка, колонтитул и быстрое меню: вкладка целиком возвращается к исходному, соседнюю не трогает; "Отменить" - как было. */
     @Test fun barsGoBack() {
         fun set() = r.run { headerPlace = HeaderPlace.BELOW; hideHeader = true; headSize = 20; headBold = true; headOwn = true; head = listOf(HeadPart.BOOK); headButtons = listOf(BookAct.FIND, BookAct.QUICK)
-            footPlace = FootPlace.TOP; footAlways = true; footSize = 20; footBold = true; footLine = FootLine.NONE; foot = listOf(FootPart.TITLE); quick = listOf(BookAct.NIGHT) }
-        val usual = ReadingPrefs(ctx).run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footBold, footLine, foot), listOf(quick)) }
-        fun now() = r.run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footBold, footLine, foot), listOf(quick)) }
+            footPlace = FootPlace.TOP; footAlways = true; footSize = 20; footPad = 9; footTop = 30; footBottom = 20; footBold = true; footLine = FootLine.NONE; foot = listOf(FootPart.TITLE); quick = listOf(BookAct.NIGHT) }
+        val usual = ReadingPrefs(ctx).run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footPad, footTop, footBottom, footBold, footLine, foot), listOf(quick)) }
+        fun now() = r.run { listOf(listOf(headerPlace, hideHeader, headSize, headBold, headOwn, head, headButtons), listOf(footPlace, footAlways, footSize, footPad, footTop, footBottom, footBold, footLine, foot), listOf(quick)) }
         for (t in 0..2) {
             set(); val was = now()
             bars(t) {
@@ -766,6 +767,10 @@ class PlayerSettingsTest : BookScreen() {
         bars(1) {
             fun foot() = main { all(a.findViewById(R.id.sample), FootView::class.java).singleOrNull()?.height ?: 0 }
             waitFor("образец") { foot() > 0 }; val was = foot(); slide(R.string.ps_bar_size, 20f); assertEquals(20, r.footSize); waitFor("выше") { foot() > was }
+            val dp = ctx.resources.displayMetrics.density; var high = foot()
+            slide(R.string.ps_foot_pad, 10f); assertEquals(10, r.footPad); waitFor("поля") { foot() - high in (14 * dp - 2).toInt()..(14 * dp + 2).toInt() }; high = foot()
+            slide(R.string.ps_foot_top_gap, 30f); assertEquals(30, r.footTop); assertEquals("стоит внизу", high, foot())
+            slide(R.string.ps_foot_bottom_gap, 40f); assertEquals(40, r.footBottom); waitFor("отступ") { foot() - high in (40 * dp - 2).toInt()..(40 * dp + 2).toInt() }
             flip(R.string.ps_bar_bold); assertTrue(r.footBold); assertFalse("у шапки свой", r.headBold)
             pick(R.string.ps_foot_line, 0); assertEquals(FootLine.NONE, r.footLine); pick(R.string.ps_foot_when, 1); assertTrue(r.footAlways)
             flip(R.string.foot_title); flip(R.string.foot_time); assertEquals(listOf(FootPart.BATTERY, FootPart.TITLE, FootPart.NAME, FootPart.PAGE), r.foot)

@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
 import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.action
 import ru.kost.ruvoice.asHeading
@@ -244,7 +245,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
 
     /** Что можно сделать с книгой строки [r]: одно и то же в меню и в действиях чтеца. */
     private fun acts(r: LibRow) = r.book?.let { b -> acts(b, progress[b.file]).map { (name, run) -> name to { shelf.acted = r.key; run() } } }.orEmpty()
-    private fun menu(anchor: View, r: LibRow) = PopupMenu(a, anchor).run {
+    private fun menu(anchor: View, r: LibRow) = PopupMenu(UiLook.menu(a), anchor).run {
         for ((name, run) in acts(r)) menu.add(name).setOnMenuItemClickListener { run(); true }
         show()
     }

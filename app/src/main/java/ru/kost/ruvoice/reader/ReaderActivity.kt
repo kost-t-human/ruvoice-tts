@@ -75,6 +75,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import ru.kost.ruvoice.AccentBatch
@@ -129,6 +131,7 @@ import ru.kost.ruvoice.player.Trouble
 import ru.kost.ruvoice.reader.RecordedActivity.Companion.buttons
 import ru.kost.ruvoice.reader.RecordedActivity.Companion.handOut
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.selectable
 import ru.kost.ruvoice.snack
 import ru.kost.ruvoice.text.Layers
 import ru.kost.ruvoice.text.SignBySign
@@ -539,6 +542,12 @@ class ReaderActivity : AppCompatActivity() {
         for (v in listOf(back, forward)) TextViewCompat.setCompoundDrawableTintList(v, ink)
         if (t.accent != 0) for (b in listOf(play, pill, pillClose)) {
             b.backgroundTintList = ColorStateList.valueOf(readableColor(t.accent, t.bg)); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg)
+        }
+        // цвет кнопок бывает от меню другой яркости (UiLook.Set.always), а лежат они на странице
+        else MaterialColors.getColor(play, androidx.appcompat.R.attr.colorPrimary).let { mine -> readableColor(mine, t.bg, 3.0).takeIf { it != mine } }?.let { c ->
+            for (b in listOf(play, pill)) { b.backgroundTintList = ColorStateList.valueOf(c); b.setTextColor(t.bg); b.iconTint = ColorStateList.valueOf(t.bg) }
+            for (id in listOf(R.id.opening, R.id.preparing)) findViewById<CircularProgressIndicator>(id).setIndicatorColor(c)
+            findViewById<MaterialButton>(R.id.toBooks).setTextColor(readableColor(c, t.bg))
         }
         val dp = resources.displayMetrics.density
         findViewById<View>(R.id.noteCard).background = GradientDrawable().apply { setColor(t.bg); setStroke(dp.roundToInt(), t.text); cornerRadius = 12 * dp }
@@ -1358,6 +1367,7 @@ class ReaderActivity : AppCompatActivity() {
         val top = show || hidden || !prefs.hideHeader && !alone() || ScreenReaders.anyActive(this)
         if (top && !header.isVisible || show && panel.visibility != View.VISIBLE) shownAt = SystemClock.uptimeMillis()
         header.isVisible = top; controlsBack.isEnabled = !top
+        foot.atEdge = if (prefs.footPlace == FootPlace.TOP) !top || prefs.headerPlace != HeaderPlace.TOP else !show && (!top || prefs.headerPlace == HeaderPlace.TOP)
         foot.isVisible = prefs.footAlways || !top
         if (Build.VERSION.SDK_INT >= 26) pv.defaultFocusHighlightEnabled = top   // с клавиатурой фокус тут больше негде показывать, а бумага от него серая
         if (show == (panel.visibility == View.VISIBLE)) return
@@ -1651,7 +1661,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun more() = command(PlayerService.TIMER_MORE, player.timerMoreMin)
     private fun timerSheet() = ReaderSheets.timer(this, timerLeft(), player, { command(PlayerService.TIMER, it) }, ::more, PlayerService.markAhead(), PlayerService::chaptersTime) { PlayerSettingsActivity.open(this, R.string.ps_timer) }.own().also { timerSheet = it }
 
-    private fun menu(anchor: View) = PopupMenu(this, anchor).run {
+    private fun menu(anchor: View) = PopupMenu(UiLook.menu(this), anchor).run {
         popup = this
         fun item(title: Int, run: () -> Unit) = menu.add(title).setOnMenuItemClickListener { run(); true }
         val gone = panel.visibility == View.GONE
@@ -1692,7 +1702,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     /** Что нужно реже, вторым окошком на том же месте: с крупным шрифтом длинное меню долго листать. */
-    @VisibleForTesting internal fun extras(anchor: View) = PopupMenu(this, anchor).run {
+    @VisibleForTesting internal fun extras(anchor: View) = PopupMenu(UiLook.menu(this), anchor).run {
         popup = this
         fun item(title: Int, run: () -> Unit) = menu.add(title).also { it.setOnMenuItemClickListener { run(); true } }
         fun check(title: Int, on: Boolean, run: () -> Unit) { item(title, run).setCheckable(true).isChecked = on }
@@ -1749,7 +1759,7 @@ class ReaderActivity : AppCompatActivity() {
             .setNegativeButton(R.string.close, null)
             .setOnDismissListener { refocus() }
             .show().own().also { window = it }.findViewById<TextView>(android.R.id.message)?.run {
-                setTextIsSelectable(true)   // стало целью касания: одна строка ниже 48 dp
+                selectable()   // стало целью касания: одна строка ниже 48 dp
                 minHeight = (48 * resources.displayMetrics.density).roundToInt(); gravity = Gravity.CENTER_VERTICAL
             }
     }
@@ -2170,7 +2180,7 @@ class ReaderActivity : AppCompatActivity() {
         val host = findViewById<ViewGroup>(R.id.page)
         val at = View(this).apply { translationX = x; translationY = y }
         host.addView(at, 1, 1)
-        PopupMenu(this, at).run {
+        PopupMenu(UiLook.menu(this), at).run {
             popup = this
             menu.add(R.string.reader_read_from_here).setOnMenuItemClickListener { readHere(offset); true }
             kept.doc?.let { ReaderRules.para(it, offset) }?.takeIf { it.kind != ParaKind.IMAGE }?.let { p ->

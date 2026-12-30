@@ -107,6 +107,8 @@ class LargeTextTest {
 
     @Test fun rulesScreen() {
         ActivityScenario.launch(RulesActivity::class.java).use { assertNoClippedText() }
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext; val was = UiLook.get(ctx)
+        try { UiLook.put(ctx, was.copy(theme = ru.kost.ruvoice.reader.ReaderTheme.OWN, likeBook = false)); ActivityScenario.launch(UiColorsActivity::class.java).use { assertNoClippedText() } } finally { UiLook.put(ctx, was) }
         ActivityScenario.launch<RulesActivity>(english()).use { assertNoClippedText() }
     }
 

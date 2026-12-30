@@ -25,6 +25,7 @@ import androidx.test.espresso.action.ViewActions.*
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -1182,9 +1183,34 @@ class ReaderActivityTest : BookScreen() {
         found(str(R.string.reader_found_near, 20))
         onView(withId(R.id.hits)).inRoot(isDialog()).check { v, _ -> (v as androidx.recyclerview.widget.RecyclerView).scrollToPosition(20) }
         tapOn(withText(R.string.reader_search_more), isDialog()); found(str(R.string.reader_found, 23))
-        onView(withId(R.id.hits)).inRoot(isDialog()).check { v, _ -> (v as androidx.recyclerview.widget.RecyclerView).scrollToPosition(23) }
+        onView(withId(R.id.hits)).inRoot(isDialog()).check { v, _ -> (v as androidx.recyclerview.widget.RecyclerView).scrollToPosition(24) }
         tapOn(withText(R.string.reader_search_ahead), isDialog()); found(str(R.string.reader_found_ahead, 2))
         pressBack()
+    }
+
+    /** Порядок до места чтения - по ходу книги, а по выбору ближние первыми; между прочитанным и дальнейшим черта. Запросы запоминаются, их можно повторить и убрать. */
+    @Test fun searchOrderAndPast() = reader(file("s5.fb2", fb2("Поиск", listOf(List(3) { "Красный флаг номер $it." }, listOf("Тихая глава.", "Красный флаг сняли."))))) {
+        val mine = SearchPast(ctx).all; SearchPast(ctx).clear()
+        try {
+            seek(doc.chapters[1].start)
+            lateinit var d: androidx.appcompat.app.AlertDialog
+            fun open() { d = main { SearchDialog(a, doc, now.offset, place = { "" }) {}.dialog }; onView(withId(R.id.query)).inRoot(isDialog()).perform(closeSoftKeyboard()) }
+            fun first(v: View): String? = if (v is android.view.ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { first(v.getChildAt(it)) } else (v as? TextView)?.text?.toString()
+            fun rows(): List<String?> = main { val l = d.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hits)!!; (0 until l.childCount).map { first(l.getChildAt(it)) } }
+            fun hits(vararg n: Int) = n.map { "Красный флаг номер $it." } + str(R.string.reader_search_here)
+            open(); assertEquals("истории нет", emptyList<String>(), rows()); main { d.findViewById<TextView>(R.id.query)!!.text = "красный флаг" }
+            waitFor("от начала") { rows() == hits(0, 1, 2) + str(R.string.reader_search_ahead) }
+            tapOn(withId(R.id.searchOrder), isDialog()); tapOn(withText(R.string.search_order_near), isPlatformPopup())
+            waitFor("ближние первыми") { rows() == hits(2, 1, 0) + str(R.string.reader_search_ahead) }; assertTrue(ReadingPrefs(ctx).searchNear)
+            tapOn(withText(R.string.reader_search_ahead), isDialog()); waitFor("дальше - под чертой") { rows() == hits(2, 1, 0) + "Красный флаг сняли." }
+            main { d.findViewById<TextView>(R.id.query)!!.text = "тихая" }; main { d.dismiss() }
+            open(); waitFor("недавние") { rows() == listOf("тихая", "красный флаг", str(R.string.reader_search_clear)) }
+            tapOn(withText("красный флаг"), isDialog()); waitFor("снова найдено") { rows() == hits(2, 1, 0) + str(R.string.reader_search_ahead) }; main { d.dismiss() }
+            open(); waitFor("он теперь первый") { rows().firstOrNull() == "красный флаг" }
+            tapOn(withContentDescription(str(R.string.reader_search_forget, "тихая")), isDialog()); waitFor("убран") { rows() == listOf("красный флаг", str(R.string.reader_search_clear)) }
+            tapOn(withText(R.string.reader_search_clear), isDialog()); waitFor("пусто") { rows().isEmpty() }; main { d.dismiss() }
+            assertTrue(SearchPast(ctx).all.isEmpty())
+        } finally { SearchPast(ctx).clear(); for (q in mine.asReversed()) SearchPast(ctx).add(q) }
     }
 
     /** "Где было раньше", а потом дальше по книге: слова, на которое нажали, среди найденного нет. */
@@ -1376,6 +1402,11 @@ class ReaderActivityTest : BookScreen() {
         }
         r.footAlways = true; r.footPlace = FootPlace.TOP; r.footSize = 24
         reader { waitFor("между шапкой и страницей") { main { foot()!!.isShown } && edges(v(R.id.header)).second <= edges(foot()!!).first && edges(foot()!!).second <= edges(a.pv).first }; assertTrue(foot()!!.height > high) }
+        // отступ - только у самого края: под шапкой его нет, без нее есть
+        r.footTop = 40; val gap = (40 * ctx.resources.displayMetrics.density).toInt()
+        reader { waitFor("под шапкой") { shown(R.id.header) && foot()!!.height > high }; val was = foot()!!.height; swipeDown(); waitFor("у края") { !shown(R.id.header) && foot()!!.height - was in gap - 2..gap + 2 }; swipeUp(); waitFor("снова под шапкой") { foot()!!.height == was } }
+        r.footPlace = FootPlace.BOTTOM; r.footTop = 0; r.footBottom = 40
+        reader { waitFor("над кнопками") { shown(R.id.panel) && foot()!!.height > high }; val was = foot()!!.height; swipeDown(); waitFor("у нижнего края") { !shown(R.id.panel) && foot()!!.height - was in gap - 2..gap + 2 } }
         r.footPlace = FootPlace.OFF
         reader { assertNull(foot()) }
     }

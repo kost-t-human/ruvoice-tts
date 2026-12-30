@@ -1,5 +1,9 @@
 package ru.kost.ruvoice.reader
 
+import ru.kost.ruvoice.UiLook
+import com.google.android.material.color.MaterialColors
+import androidx.core.view.WindowCompat
+import android.os.Build
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -289,6 +293,11 @@ object ReaderSheets {
     /** Лист сразу раскрыт целиком: в альбомной ориентации наполовину открытый прятал бы кнопки. */
     private fun sheet(ctx: Context, layout: Int) = BottomSheetDialog(ctx).apply {
         setContentView(layout)
+        // свои цвета бывают другой яркости, чем страница: под листом осталась бы чужая полоса с кнопками телефона
+        if (Build.VERSION.SDK_INT >= 26 && UiLook.get(ctx).run { always || theme == ReaderTheme.OWN }) window?.let { w ->
+            val bg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerLow, 0)
+            w.navigationBarColor = bg; WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = !darkBg(bg)
+        }
         behavior.skipCollapsed = true; behavior.state = BottomSheetBehavior.STATE_EXPANDED
     }
 }

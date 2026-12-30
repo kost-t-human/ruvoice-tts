@@ -16,7 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import androidx.appcompat.widget.PopupMenu
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
@@ -41,6 +41,7 @@ import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.book.BookDoc
@@ -270,7 +271,7 @@ class PronounceDialog(private val ctx: Activity, private val doc: BookDoc, priva
         if (!vowels && mode.checkedButtonId == R.id.modeStress) check(R.id.modeReplace)
     }
     /** Слово фразы: любое слово вместо него, оно само обратно, а крайнее можно и убрать. */
-    private fun wordMenu(at: View, i: Int) = PopupMenu(ctx, at).run {
+    private fun wordMenu(at: View, i: Int) = PopupMenu(UiLook.menu(ctx), at).run {
         if (p.canStar(i)) menu.add(if (p.starred(i)) ctx.getString(R.string.pron_unstar, p.parts[i]) else ctx.getString(R.string.pron_star) + " (*)").setOnMenuItemClickListener { star(i); true }
         if (i == 0 || i == p.parts.lastIndex) menu.add(R.string.pron_drop).setOnMenuItemClickListener { shrink(after = i > 0); true }
         if (menu.size() > 0) { popup = this; show(); dimPopup(look) }

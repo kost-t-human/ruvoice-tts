@@ -160,6 +160,8 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
     private var color = 0
     private var left = ""; private var mid = ""; private var right = emptyList<String>(); private var done = 0f
     private var midFrom = 0f; private var midTo = 0f
+    /** Между ним и краем экрана ничего нет: только тогда нужен отступ. */
+    var atEdge = true; set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; style(0) }
 
@@ -177,7 +179,8 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
     }
 
     private val rule get() = when (prefs.footLine) { FootLine.NONE -> 0f; FootLine.PLAIN -> 1 * dp; FootLine.PROGRESS -> 2 * dp }
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ceil(rule + 6 * dp + ink.fontMetrics.run { descent - ascent }).toInt())
+    private val edge get() = if (!atEdge) 0f else (if (prefs.footPlace == FootPlace.TOP) prefs.footTop else prefs.footBottom) * dp
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ceil(edge + rule + 2 * prefs.footPad * dp + ink.fontMetrics.run { descent - ascent }).toInt())
 
     override fun onDraw(c: Canvas) {
         midTo = 0f
@@ -189,7 +192,7 @@ class FootView(ctx: Context, private val prefs: ReadingPrefs) : View(ctx) {
             if (prefs.footLine == FootLine.PROGRESS) { line.color = shade(200); c.drawRect(a, y, a + (z - a) * done.coerceIn(0f, 1f), y + rule, line) }
         }
         ink.color = shade(200); ink.textScaleX = 1f
-        val gap = 10 * dp; val y = (if (top) 0f else rule) + 3 * dp - ink.fontMetrics.ascent
+        val gap = 10 * dp; val y = (if (top) edge else rule) + prefs.footPad * dp - ink.fontMetrics.ascent
         val parts = right.toMutableList(); fun nums() = parts.joinToString(" · ")
         fun need() = ink.measureText(left) + (if (left.isEmpty() || parts.isEmpty()) 0f else gap) + ink.measureText(nums())
         while (parts.size > 1 && need() > z - a) parts.removeAt(parts.lastIndex)

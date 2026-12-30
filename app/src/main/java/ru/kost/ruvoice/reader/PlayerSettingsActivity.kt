@@ -959,6 +959,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_mark_color_night, colors, r::highlightNight, ready) { r.highlightNight = it }
             choice(R.string.ps_marking_day, force, { r.markingDay.ordinal }, lit, keys("markingDay")) { r.markingDay = Marking.entries[it] }
             choice(R.string.ps_marking_night, force, { r.markingNight.ordinal }, lit, keys("markingNight")) { r.markingNight = Marking.entries[it] }
+            val select = listOf(getString(R.string.ps_select_auto)) + colors.drop(1)
+            choice(R.string.ps_select_day, select, r::selectDay, hint = R.string.ps_select_hint) { r.selectDay = it }
+            choice(R.string.ps_select_night, select, r::selectNight, hint = R.string.ps_select_hint) { r.selectNight = it }
         }
     }
 
@@ -993,6 +996,9 @@ class PlayerSettingsActivity : AppCompatActivity() {
         choice(R.string.ps_foot_when, listOf(R.string.ps_foot_alone, R.string.ps_foot_always).map { getString(it) }, { if (r.footAlways) 1 else 0 }, there, keys("footAlways"), R.string.ps_foot_when_hint) { r.footAlways = it == 1 }
         section(R.string.ps_bar_look)
         slider(R.string.ps_bar_size, { 8f }, 24f, 1f, { "${it.toInt()}" }, { r.footSize.toFloat() }, R.string.ps_foot_size_hint, there, keys("footSize")) { r.footSize = it.toInt() }
+        slider(R.string.ps_foot_pad, { 0f }, 16f, 1f, { "${it.toInt()}" }, { r.footPad.toFloat() }, R.string.ps_foot_pad_hint, there, keys("footPad")) { r.footPad = it.toInt() }
+        slider(R.string.ps_foot_top_gap, { 0f }, 48f, 1f, { "${it.toInt()}" }, { r.footTop.toFloat() }, R.string.ps_foot_top_gap_hint, there, keys("footTop")) { r.footTop = it.toInt() }
+        slider(R.string.ps_foot_bottom_gap, { 0f }, 48f, 1f, { "${it.toInt()}" }, { r.footBottom.toFloat() }, R.string.ps_foot_bottom_gap_hint, there, keys("footBottom")) { r.footBottom = it.toInt() }
         toggle(R.string.ps_bar_bold, 0, r::footBold, there) { r.footBold = it }
         choice(R.string.ps_foot_line, listOf(R.string.ps_warn_none, R.string.ps_foot_line_plain, R.string.ps_foot_line_progress).map { getString(it) }, { r.footLine.ordinal }, there, keys("footLine")) { r.footLine = FootLine.entries[it] }
         section(R.string.ps_bar_show)
@@ -1097,6 +1103,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             choice(R.string.ps_about_lines, (0..5).map { if (it == 0) getString(R.string.ps_about_none) else resources.getQuantityString(R.plurals.fixes_lines, it, it) }, p::aboutLines, back = keys("aboutLines"), hint = R.string.ps_about_lines_hint) { p.aboutLines = it }
             section(R.string.ps_group_words)
             choice(R.string.ps_marks_order, MarkOrder.entries.map { it.label }, look::markOrder) { look.markOrder = it }
+            choice(R.string.ps_search_order, SEARCH_ORDERS.map { getString(it) }, { if (look.searchNear) 1 else 0 }, back = keys("searchNear")) { look.searchNear = it == 1 }
             section(R.string.pron_title)
             choice(R.string.ps_fix_scope, listOf(R.string.ps_fix_last, R.string.pron_para, R.string.pron_book, R.string.pron_all).map { getString(it) }, { look.fixScope }, back = keys("fixScope"), hint = R.string.ps_fix_scope_hint) { look.fixScope = it }
             section(R.string.ps_group_next)

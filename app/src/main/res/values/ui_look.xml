@@ -282,4 +282,28 @@
     <color name="ui_red_on">#FFFFFF</color>
     <color name="ui_red_box">#E5CCCF</color>
     <color name="ui_red_in">#963240</color>
+    <!-- Выделенное пальцем в окнах и полях (UiLook.tint): цвета и непрозрачность как у страницы (PageView). -->
+    <style name="Ui.select" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_auto</item>
+    </style>
+    <style name="Ui.select.amber" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_amber</item>
+    </style>
+    <style name="Ui.select.green" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_green</item>
+    </style>
+    <style name="Ui.select.blue" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_blue</item>
+    </style>
+    <style name="Ui.select.red" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_red</item>
+    </style>
+    <style name="Ui.select.plain" parent="">
+        <item name="android:textColorHighlight">@color/ui_select_plain</item>
+    </style>
+    <color name="ui_select_auto">#601E88E5</color>
+    <color name="ui_select_amber">#60E0A100</color>
+    <color name="ui_select_green">#602E9D4F</color>
+    <color name="ui_select_blue">#603F7FD6</color>
+    <color name="ui_select_red">#60D6485B</color>
 </resources>

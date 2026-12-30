@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Черта в найденном: выше прочитанное, ниже то, что дальше по книге (reader/SearchDialog). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingVertical="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <View
+        android:background="?attr/colorPrimary"
+        android:layout_width="match_parent"
+        android:layout_height="3dp" />
+    <TextView
+        android:text="@string/reader_search_here"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:textAppearance="?attr/textAppearanceTitleSmall"
+        android:textColor="?attr/colorPrimary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

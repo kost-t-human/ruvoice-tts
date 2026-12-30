@@ -1,5 +1,6 @@
 package ru.kost.ruvoice
 
+import android.content.Intent
 import android.text.SpannableString
 import android.text.style.LocaleSpan
 import android.view.View
@@ -42,8 +43,9 @@ fun AppCompatActivity.showUiDialog(): androidx.appcompat.app.AlertDialog {
     choice(R.string.ui_language, langs, at = { newLang }) { newLang = it }
 
     val modes = listOf(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES)
-    val themes = (listOf(R.string.ui_theme_system, R.string.ui_theme_light, R.string.ui_theme_dark) + UiLook.THEMES.map { it.label }).map { getString(it) }
-    choice(R.string.ui_theme, themes, { !now.likeBook }, { now.theme?.let { 3 + UiLook.THEMES.indexOf(it) } ?: modes.indexOf(newNight).coerceAtLeast(0) }) { i ->
+    val themes = (listOf(R.string.ui_theme_system, R.string.ui_theme_light, R.string.ui_theme_dark) + UiLook.THEMES.map { it.label } + listOf(R.string.uc_own).filter { UiLook.canOwn }).map { getString(it) }
+    choice(R.string.ui_theme, themes, { !now.likeBook }, { now.theme?.let { 3 + if (it == ReaderTheme.OWN) UiLook.THEMES.size else UiLook.THEMES.indexOf(it) } ?: modes.indexOf(newNight).coerceAtLeast(0) }) { i ->
+        if (i == 3 + UiLook.THEMES.size) { now = now.copy(theme = ReaderTheme.OWN); return@choice }   // день и ночь у своих цветов выбирают на их экране
         now = now.copy(theme = UiLook.THEMES.getOrNull(i - 3)); newNight = modes.getOrNull(i) ?: if (now.theme!!.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
     }
     row(R.layout.item_rule, R.string.ui_like_book).run {
@@ -68,17 +70,24 @@ fun AppCompatActivity.showUiDialog(): androidx.appcompat.app.AlertDialog {
         }
         (this as ViewGroup).addView(TextView(context, null, 0, R.style.RowHint).apply { setText(R.string.ui_size_hint) })
     }
+    lateinit var d: androidx.appcompat.app.AlertDialog
+    fun save() {
+        // сначала язык: если тема пересоздаст окно раньше, смена языка до него не доходит (A32, Android 13)
+        if (newLang != lang) AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[newLang]))
+        UiLook.put(this, now)
+        App.setNightMode(this, newNight)
+        UiLook.refresh(this)
+    }
+    row(R.layout.item_picker, R.string.uc_title).run {
+        asButton(); findViewById<TextView>(R.id.hint).setText(R.string.uc_title_hint)
+        setOnClickListener { save(); d.dismiss(); startActivity(Intent(context, UiColorsActivity::class.java)) }
+    }
     sync()
-    return MaterialAlertDialogBuilder(this)
+    d = MaterialAlertDialogBuilder(this)
         .setTitle(R.string.ui_title)
         .setView(NestedScrollView(this).apply { addView(box) })
-        .setPositiveButton(R.string.ui_apply) { _, _ ->
-            // сначала язык: если тема пересоздаст окно раньше, смена языка до него не доходит (A32, Android 13)
-            if (newLang != lang) AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[newLang]))
-            UiLook.put(this, now)
-            App.setNightMode(this, newNight)
-            UiLook.refresh(this)
-        }
+        .setPositiveButton(R.string.ui_apply) { _, _ -> save() }
         .setNegativeButton(R.string.cancel, null)
         .show()
+    return d
 }

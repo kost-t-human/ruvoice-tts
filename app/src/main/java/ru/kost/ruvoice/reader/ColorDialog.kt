@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.EditText
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
@@ -17,20 +18,25 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiColors
 import ru.kost.ruvoice.spoken
 import kotlin.math.roundToInt
 
-/** Цвет своей темы ([ReaderTheme.OWN]): готовые образцы и три ползунка. Сверху строка книги, какой она выйдет; сливаться цветам
- * не запрещено, но об этом сказано. [what] - какой из цветов меняют, [set] - "Готово". */
-internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, private val what: Part, set: (Int) -> Unit) {
+/** Выбор цвета: готовые образцы, три ползунка и код. Сверху образец, каким все выйдет: его красит [look] и отвечает, хорошо ли видно; сливаться
+ * цветам не запрещено, но об этом сказано. [auto] - "Подобрать самому", null - такого нет; [set] - "Готово". */
+internal class ColorDialog(private val ctx: Context, title: Int, start: Int, private val look: (TextView, Int) -> String, auto: (() -> Unit)? = null, set: (Int) -> Unit) {
+    /** Цвет своей темы страницы ([ReaderTheme.OWN]): образцом строка книги. */
+    constructor(ctx: Context, prefs: ReadingPrefs, what: Part, set: (Int) -> Unit) :
+        this(ctx, what.title, when (what) { Part.BG -> prefs.ownBg; Part.TEXT -> prefs.ownText; Part.MARK -> prefs.ownMark }, { v, c -> page(v, prefs, what, c) }, null, set)
+
     enum class Part(@StringRes val title: Int) { BG(R.string.ps_own_bg), TEXT(R.string.ps_own_text), MARK(R.string.ps_own_mark) }
 
-    private val bg = prefs.ownBg; private val text = prefs.ownText; private val mark = prefs.ownMark
     /** Выбранное. Образец точнее ползунков, поэтому цвет не считается из них обратно. */
-    private var color = when (what) { Part.BG -> bg; Part.TEXT -> text; Part.MARK -> mark }
+    private var color = start
     private val d = ctx.resources.displayMetrics.density
     private val sample = TextView(ctx).apply {
         maxLines = 2; textSize = 20f; setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -39,6 +45,7 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
     @VisibleForTesting internal val note = TextView(ctx, null, 0, R.style.SectionHint).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     private val chips = ChipGroup(ctx).apply { isSingleSelection = true }
     private var filling = false
+    private val code: EditText
     private val hue: Slider; private val satur: Slider; private val light: Slider
     val dialog: AlertDialog
 
@@ -53,7 +60,9 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
         hue = slider(rows, R.string.ps_own_hue, 355f, 5f) { ctx.getString(R.string.ps_own_degrees, it.toInt()) }
         satur = slider(rows, R.string.ps_own_satur, 100f, 2f, ::percent)
         light = slider(rows, R.string.ps_own_light, 100f, 2f, ::percent)
+        code = LayoutInflater.from(ctx).inflate(R.layout.item_hex, rows, false).also(rows::addView).findViewById(R.id.hex)
         fill(); show()
+        code.doAfterTextChanged { s -> if (!filling) UiColors.hex(s.toString())?.let { color = it; fill(typed = true); show() } }
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             // лежа и с крупным шрифтом образец едет вместе с ползунками: иначе им не осталось бы места
@@ -62,8 +71,9 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
             side(sample); side(note)
             addView(NestedScrollView(ctx).apply { addView(rows) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        dialog = MaterialAlertDialogBuilder(ctx).setTitle(what.title).setView(view)
-            .setPositiveButton(R.string.ps_done) { _, _ -> set(color) }.setNegativeButton(R.string.cancel, null).show()
+        dialog = MaterialAlertDialogBuilder(ctx).setTitle(title).setView(view)
+            .setPositiveButton(R.string.ps_done) { _, _ -> set(color) }.setNegativeButton(R.string.cancel, null)
+            .apply { if (auto != null) setNeutralButton(R.string.uc_auto_do) { _, _ -> auto() } }.show()
         dialog.keepButtons()
     }
 
@@ -79,7 +89,7 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
         s.valueFrom = 0f; s.valueTo = to; s.stepSize = step; s.value = 0f; value.text = format(0f)
         s.addOnChangeListener { _, x, _ ->
             value.text = format(x)
-            if (!filling) { color = Color.HSVToColor(floatArrayOf(hue.value, satur.value / 100, light.value / 100)); show() }
+            if (!filling) { color = Color.HSVToColor(floatArrayOf(hue.value, satur.value / 100, light.value / 100)); spell(); show() }
         }
         for ((id, name, by) in listOf(Triple(R.id.less, R.string.ps_less, -step), Triple(R.id.greater, R.string.ps_greater, step))) v.findViewById<View>(id).run {
             contentDescription = ctx.getString(name, ctx.getString(title))
@@ -88,25 +98,31 @@ internal class ColorDialog(private val ctx: Context, prefs: ReadingPrefs, privat
         return s
     }
 
-    private fun fill() {
+    private fun spell() { val was = filling; filling = true; code.setText("#%06X".format(color and 0xFFFFFF)); filling = was }
+    /** [typed] - код пишут прямо сейчас, трогать его нельзя. */
+    private fun fill(typed: Boolean = false) {
         val hsv = FloatArray(3).also { Color.colorToHSV(color, it) }
         filling = true
-        hue.value = snap(hsv[0], 0f, 355f, 5f); satur.value = snap(hsv[1] * 100, 0f, 100f, 2f); light.value = snap(hsv[2] * 100, 0f, 100f, 2f)
+        hue.value = snap(hsv[0], 0f, 355f, 5f); satur.value = snap(hsv[1] * 100, 0f, 100f, 2f); light.value = snap(hsv[2] * 100, 0f, 100f, 2f); if (!typed) spell()
         filling = false
     }
 
     private fun show() {
         for (i in 0 until chips.childCount) (chips.getChildAt(i) as Chip).let { it.isChecked = it.tag == color }
-        val b = if (what == Part.BG) color else bg
-        sample.setBackgroundColor(b); sample.setTextColor(if (what == Part.TEXT) color else text)
-        val line = ctx.getString(R.string.ps_sample).substringBefore('\n'); val word = line.split(' ').take(3).joinToString(" ")
-        sample.text = SpannableString(line).apply { setSpan(BackgroundColorSpan(ColorUtils.setAlphaComponent(if (what == Part.MARK) color else mark, Marking.NORMAL.word)), 0, word.length, 0) }
-        val say = if (what == Part.MARK) markNote(ctx, color, b) else textNote(ctx, if (what == Part.TEXT) color else text, b)
+        val say = look(sample, color)
         if (note.text.toString() != say) note.text = say   // чтец говорит, только когда стало иначе
         note.visibility = if (say.isEmpty()) View.GONE else View.VISIBLE
     }
 
     companion object {
+        private fun page(v: TextView, prefs: ReadingPrefs, what: Part, color: Int): String {
+            val ctx = v.context; val b = if (what == Part.BG) color else prefs.ownBg; val text = if (what == Part.TEXT) color else prefs.ownText
+            v.setBackgroundColor(b); v.setTextColor(text)
+            val line = ctx.getString(R.string.ps_sample).substringBefore('\n'); val word = line.split(' ').take(3).joinToString(" ")
+            v.text = SpannableString(line).apply { setSpan(BackgroundColorSpan(ColorUtils.setAlphaComponent(if (what == Part.MARK) color else prefs.ownMark, Marking.NORMAL.word)), 0, word.length, 0) }
+            return if (what == Part.MARK) markNote(ctx, color, b) else textNote(ctx, text, b)
+        }
+
         internal val COLORS = listOf(
             R.string.ps_color_white to 0xFFFFFFFF.toInt(), R.string.ps_color_paper to ReaderTheme.PAPER.bg, R.string.ps_color_sepia to ReaderTheme.SEPIA.bg,
             R.string.ps_color_mint to 0xFFE3F1E0.toInt(), R.string.ps_color_sky to 0xFFDFEDF7.toInt(), R.string.ps_color_light_gray to 0xFFD6D6D6.toInt(),

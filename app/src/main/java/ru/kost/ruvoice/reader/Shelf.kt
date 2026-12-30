@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.library.LibCounts
@@ -84,7 +85,7 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
         clickLabel(a.getString(R.string.library_choose))
         setOnClickListener {
             val all = items()
-            PopupMenu(a, this).run {
+            PopupMenu(UiLook.menu(a), this).run {
                 all.forEachIndexed { i, x -> menu.add(x.group, i, i, x.text).isChecked = x.on }
                 for (g in all.map { it.group }.distinct()) menu.setGroupCheckable(g, true, true)
                 MenuCompat.setGroupDividerEnabled(menu, true)

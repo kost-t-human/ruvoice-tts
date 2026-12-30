@@ -21,7 +21,7 @@ class App : Application() {
         AppCompatDelegate.setDefaultNightMode(nightMode(this))
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var seen = 0
-            override fun onActivityStarted(a: Activity) { seen++; if (a is AppCompatActivity && a !is ReaderActivity) UiLook.refresh(a) }   // вид сменили, пока экран был внизу
+            override fun onActivityStarted(a: Activity) { seen++; if (a is AppCompatActivity && a !is ReaderActivity) { UiLook.refresh(a); UiLook.sheet(a) } }   // вид сменили, пока экран был внизу
             override fun onActivityStopped(a: Activity) { if (--seen == 0 && !a.isChangingConfigurations) PlayerService.leaving() }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}; override fun onActivityResumed(a: Activity) {}; override fun onActivityPaused(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}; override fun onActivityDestroyed(a: Activity) {}

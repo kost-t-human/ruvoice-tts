@@ -530,7 +530,7 @@ class BooksActivity : AppCompatActivity() {
         }
     }
 
-    private fun menu(anchor: View, r: Row) = PopupMenu(this, anchor).run {
+    private fun menu(anchor: View, r: Row) = PopupMenu(UiLook.menu(this), anchor).run {
         if (r.lost) menu.add(R.string.books_pick_again).setOnMenuItemClickListener { pick(); true }
         for ((name, run) in acts(r)) menu.add(name).setOnMenuItemClickListener { run(); true }
         menu.add(R.string.books_remove).setOnMenuItemClickListener { askRemove(listOf(r)); true }

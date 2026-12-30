@@ -5,6 +5,7 @@
          баров и цвет их значков ставит enableEdgeToEdge() там же. -->
     <style name="Theme.RuVoice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.RuVoice.Dialog</item>
+        <item name="uiMenuText">?attr/colorOnSurface</item>
         <item name="viewInflaterClass">ru.kost.ruvoice.UiInflater</item>
         <item name="actionOverflowButtonStyle">@style/RuVoice.Overflow</item>
     </style>

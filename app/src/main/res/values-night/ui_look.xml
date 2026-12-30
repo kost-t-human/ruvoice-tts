@@ -16,4 +16,9 @@
     <color name="ui_red_on">#000000</color>
     <color name="ui_red_box">#544345</color>
     <color name="ui_red_in">#F1BFC6</color>
+    <color name="ui_select_auto">#501E88E5</color>
+    <color name="ui_select_amber">#50E0A100</color>
+    <color name="ui_select_green">#502E9D4F</color>
+    <color name="ui_select_blue">#503F7FD6</color>
+    <color name="ui_select_red">#50D6485B</color>
 </resources>

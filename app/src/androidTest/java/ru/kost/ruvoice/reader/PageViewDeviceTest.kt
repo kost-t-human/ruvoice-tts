@@ -690,6 +690,18 @@ class PageViewDeviceTest {
         prefs.theme = ReaderTheme.WHITE; assertEquals("день прежний", day, top())
     }
 
+    /** Выделение выбранного цвета, у светлых и темных тем свое; само - синее, в контрасте цветом текста. */
+    @Test fun selectionColor() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
+        prefs.highlight = false; prefs.highlightDay = 2   // от телефона подсветка бывает синей, тогда выделение само оранжевое
+        main { pv.select(0) }
+        fun top(t: ReaderTheme): Int { prefs.theme = t; return draw(pv).let { b -> val r = main { android.graphics.RectF().also { pv.selectPath.computeBounds(it, true) } }; b.getPixel(r.centerX().toInt(), (r.top + 1.5f).toInt()) } }
+        fun red(c: Int) = android.graphics.Color.red(c) > android.graphics.Color.blue(c) + 20
+        val auto = top(ReaderTheme.WHITE); assertTrue("сам синий %06X".format(auto), android.graphics.Color.blue(auto) > android.graphics.Color.red(auto) + 20)
+        prefs.selectDay = 4; prefs.selectNight = 1
+        assertTrue(red(top(ReaderTheme.WHITE))); assertTrue(red(top(ReaderTheme.BLACK))); assertTrue("и в контрасте", red(top(ReaderTheme.CONTRAST)))
+        for (t in listOf(ReaderTheme.WHITE, ReaderTheme.PAPER, ReaderTheme.SEPIA, ReaderTheme.BLACK)) for (i in 0..HIGHLIGHT_PLAIN) { prefs.selectDay = i; prefs.selectNight = i; assertTrue("$t $i", contrast(top(t), t.text) >= 4.5) }
+    }
+
     /** Своя тема: фон, текст и подсветка ее, выбранный для других тем цвет подсветки не действует. */
     @Test fun ownThemeOnPage() = withView(book(ParaKind.TEXT to long)) { pv, _ ->
         prefs.theme = ReaderTheme.OWN; prefs.ownBg = 0xFF000000.toInt(); prefs.ownText = 0xFF00FF00.toInt(); prefs.ownMark = 0xFFFF0000.toInt(); prefs.highlightDay = 3; prefs.highlightNight = 3

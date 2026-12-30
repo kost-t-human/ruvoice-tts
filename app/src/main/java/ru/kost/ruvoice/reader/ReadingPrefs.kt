@@ -240,6 +240,10 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var highlightDay: Int get() = getI("highlightDay", 0, HIGHLIGHT_PLAIN); set(v) = putI("highlightDay", v.coerceIn(0, HIGHLIGHT_PLAIN))
     var highlightNight: Int get() = getI("highlightNight", 0, HIGHLIGHT_PLAIN); set(v) = putI("highlightNight", v.coerceIn(0, HIGHLIGHT_PLAIN))
     fun highlightColor(dark: Boolean) = if (dark) highlightNight else highlightDay
+    /** Цвет выделенного пальцем на странице и в окнах (UiLook.tint): 0 - сам, дальше как у подсветки. */
+    var selectDay: Int get() = getI("selectDay", 0, HIGHLIGHT_PLAIN); set(v) = putI("selectDay", v.coerceIn(0, HIGHLIGHT_PLAIN))
+    var selectNight: Int get() = getI("selectNight", 0, HIGHLIGHT_PLAIN); set(v) = putI("selectNight", v.coerceIn(0, HIGHLIGHT_PLAIN))
+    fun selectColor(dark: Boolean) = if (dark) selectNight else selectDay
     var head: List<HeadPart>
         get() = sp.getString("head", null)?.let(HeadPart::parse) ?: HeadPart.parse(BooksFile.READING_DEFAULTS.getValue("head") as String)!!
         set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
@@ -248,6 +252,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     /** Вложенные главы оглавления свернуты: последний выбор кнопки "Свернуть все". */
     var tocFolded: Boolean get() = getB("tocFolded"); set(v) = putB("tocFolded", v)
     var markOrder: MarkOrder get() = enumOf("markOrder"); set(v) { sp.edit().putString("markOrder", v.name).apply() }
+    /** Найденное до места чтения: ближнее первым, а не по ходу книги. */
+    var searchNear: Boolean get() = getB("searchNear"); set(v) = putB("searchNear", v)
     fun marking(dark: Boolean) = if (dark) markingNight else markingDay
 
     /** -1 по системе; 0.01..1 яркость окна (ставит хозяин); -0.6..0 (не включая) затемнение всего окна при
@@ -359,6 +365,11 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
     var footPlace: FootPlace get() = enumOf("footPlace"); set(v) { sp.edit().putString("footPlace", v.name).apply() }
     var footAlways: Boolean get() = getB("footAlways"); set(v) = putB("footAlways", v)
     var footSize: Int get() = getI("footSize", 8, 24); set(v) = putI("footSize", v.coerceIn(8, 24))
+    /** Поля над и под строкой колонтитула, dp. */
+    var footPad: Int get() = getI("footPad", 0, 16); set(v) = putI("footPad", v.coerceIn(0, 16))
+    /** Отступ колонтитула от края экрана, dp: у каждого места свой. */
+    var footTop: Int get() = getI("footTop", 0, 48); set(v) = putI("footTop", v.coerceIn(0, 48))
+    var footBottom: Int get() = getI("footBottom", 0, 48); set(v) = putI("footBottom", v.coerceIn(0, 48))
     var footBold: Boolean get() = getB("footBold"); set(v) = putB("footBold", v)
     var footLine: FootLine get() = enumOf("footLine"); set(v) { sp.edit().putString("footLine", v.name).apply() }
     var foot: List<FootPart>
@@ -417,7 +428,7 @@ fun contrast(a: Int, b: Int): Double {
     return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
 }
 
-private fun blend(a: Int, b: Int, t: Float): Int {
+internal fun blend(a: Int, b: Int, t: Float): Int {
     fun m(sh: Int) = (((a shr sh) and 255) * (1 - t) + ((b shr sh) and 255) * t).toInt()
     return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
 }

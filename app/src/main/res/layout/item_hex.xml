@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Цвет кодом (reader/ColorDialog). -->
+<com.google.android.material.textfield.TextInputLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+    android:hint="@string/uc_code"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp">
+    <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/hex"
+        android:saveEnabled="false"
+        android:inputType="textNoSuggestions|textCapCharacters"
+        android:imeOptions="actionDone"
+        android:maxLength="7"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</com.google.android.material.textfield.TextInputLayout>

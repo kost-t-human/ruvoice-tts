@@ -167,7 +167,8 @@ class PageView(ctx: Context) : View(ctx) {
         for (i in p.span.firstPara..p.span.lastPara) c.image(i)?.let { b.bitmap(it) }  // картинки грузятся в фоне
     }
 
-    private fun systemNight() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    /** По приложению, а не по экрану: меню и окна книги бывают другой яркости, чем страница (UiLook.Set.always). */
+    private fun systemNight() = context.systemNight()
     /** Тема с учетом "как в системе". */
     private fun theme() = prefs.colors(systemNight())
 
@@ -768,7 +769,7 @@ class PageView(ctx: Context) : View(ctx) {
                 fill.strokeWidth = sentence * density; if (prefs.highlight) canvas.drawPath(sentencePath, fill)
                 fill.strokeWidth = word * density; canvas.drawPath(wordPath, fill)
             }
-            if (!selectPath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = ColorUtils.setAlphaComponent(selectColor(t), if (t.outline) 56 else 96); canvas.drawPath(selectPath, fill) }
+            if (!selectPath.isEmpty) { fill.style = Paint.Style.FILL; fill.color = selectColor(t).let { ColorUtils.setAlphaComponent(it, if (it == t.text) 56 else if (t.dark) 80 else 96) }; canvas.drawPath(selectPath, fill) }
             if (t.outline) {  // подсветка рамкой, без полупрозрачной заливки (серого)
                 text(); drawImages(canvas, t); pale()
                 frame(1.5f * m.thick, 3f * m.thick)
@@ -1253,9 +1254,11 @@ class PageView(ctx: Context) : View(ctx) {
         val color = theme().let { readableColor(selectColor(it), it.bg, 3.0) }
         for (end in listOf(false, true)) handle(end)?.let { r -> handles[if (end) 1 else 0].run { setBounds(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt()); setTint(color); draw(canvas) } }
     }
-    /** Цвет выделения: синий, а где синим уже отмечено читаемое - оранжевый. */
+    /** Цвет выделения: выбранный в настройках, иначе синий, а где синим уже отмечено читаемое - оранжевый. */
     private fun selectColor(t: ThemeColors): Int {
-        if (t.outline) return t.text
+        val chosen = prefs.selectColor(t.dark)
+        if (chosen in 1 until HIGHLIGHT_COLORS.size) return HIGHLIGHT_COLORS[chosen]
+        if (t.outline || chosen == HIGHLIGHT_PLAIN) return t.text
         val hsv = FloatArray(3); Color.colorToHSV(accent(t), hsv)
         return if (hsv[1] > 0.2f && abs(hsv[0] - 215) < 50) 0xFFFB8C00.toInt() else 0xFF1E88E5.toInt()
     }

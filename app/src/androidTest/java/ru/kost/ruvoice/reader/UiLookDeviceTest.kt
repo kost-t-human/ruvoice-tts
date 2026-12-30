@@ -26,6 +26,7 @@ import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.UiLook
+import ru.kost.ruvoice.selectable
 import ru.kost.ruvoice.showUiDialog
 import java.io.File
 
@@ -50,6 +51,24 @@ class UiLookDeviceTest : BookScreen() {
         val plain = IntArray(UiLook.ACCENTS.size)
         for (i in plain.indices) { UiLook.put(ctx, UiLook.Set(accent = i)); on<SettingsActivity> { plain[i] = MaterialColors.getColor(it, androidx.appcompat.R.attr.colorPrimary, 1) } }
         assertEquals("цвета разные", plain.size, plain.toSet().size)
+    }
+
+    /** Выделенное в окне читается в каждой теме и с каждым цветом; сменили цвет - новое окно уже с ним. */
+    @Test fun selection() {
+        val r = ReadingPrefs(ctx)
+        fun lit(a: AppCompatActivity) = com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setMessage("Кот").create().run { show(); findViewById<TextView>(android.R.id.message)!!.let { it.selectable(); it.highlightColor to it.currentTextColor }.also { dismiss() } }
+        for (t in listOf(null) + UiLook.THEMES) {
+            UiLook.put(ctx, UiLook.Set(theme = t)); r.selectDay = 0; r.selectNight = 0
+            on<SettingsActivity> { a ->
+                val bg = MaterialColors.getColor(a, com.google.android.material.R.attr.colorSurfaceContainerHigh, 1)
+                val marks = (0..HIGHLIGHT_PLAIN).map { i ->
+                    r.selectDay = i; r.selectNight = i; UiLook.refresh(a); val (mark, ink) = lit(a)
+                    val c = contrast(androidx.core.graphics.ColorUtils.compositeColors(mark, bg), ink); assertTrue("$t $i: $c", c >= if (t == ReaderTheme.GRAY) 3.7 else 4.5)
+                    mark
+                }
+                assertEquals("$t: цвета разные", if (t?.outline == true) HIGHLIGHT_PLAIN else HIGHLIGHT_PLAIN + 1, marks.toSet().size)
+            }
+        }
     }
 
     /** "Как у книги": экраны берут тему страницы и меняются, пока лежат внизу; меню книги с темной страницы не слепит. */

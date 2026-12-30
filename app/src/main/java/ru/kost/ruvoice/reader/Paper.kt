@@ -95,8 +95,8 @@ object Paper {
 
     /** Лист [look] размером с окно [w] на [h] отдать в [done], оба на главном потоке. Только что показанный отдается сразу, а ответ на прежнюю
      * просьбу того же экрана [ctx], который мог бы прийти после него, не приходит вовсе. null - картинки нет. */
-    fun sheet(ctx: Context, look: Look?, w: Int, h: Int, done: (Bitmap?) -> Unit) {
-        val turn = Any(); asked[ctx] = turn; val f = look?.let { file(dir(ctx), it.name) }
+    fun sheet(ctx: Context, look: Look?, w: Int, h: Int, dir: File = dir(ctx), done: (Bitmap?) -> Unit) {
+        val turn = Any(); asked[ctx] = turn; val f = look?.let { file(dir, it.name) }
         if (f == null || w <= 0 || h <= 0) return done(null)
         val key = Triple(look, w, h)
         last?.takeIf { it.first == key }?.second?.get()?.let { return done(it) }

@@ -21,9 +21,9 @@ class BookSearch(private val doc: BookDoc, query: String, forms: Set<String>? = 
         all(i).filter { paras[i].start + it.first < from }.asReversed()
     }
 
-    /** Дальше по книге: до [limit] совпадений с места [from]. */
-    fun after(from: Int, limit: Int): List<Hit> = find(limit, paras.indices.asSequence().filter { paras[it].run { start + text.length } > from }) { i ->
-        all(i).filter { paras[i].start + it.first >= from }
+    /** По ходу книги: до [limit] совпадений с места [from], начавшихся раньше [to]. */
+    fun after(from: Int, limit: Int, to: Int = Int.MAX_VALUE): List<Hit> = find(limit, paras.indices.asSequence().filter { paras[it].run { start + text.length > from && start < to } }) { i ->
+        all(i).filter { paras[i].start + it.first in from until to }
     }
 
     private fun find(limit: Int, order: Sequence<Int>, at: (Int) -> List<IntRange>): List<Hit> {

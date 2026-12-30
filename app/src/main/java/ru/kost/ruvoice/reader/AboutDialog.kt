@@ -29,6 +29,7 @@ import ru.kost.ruvoice.player.OwnText
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlacesFolder
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.selectable
 import ru.kost.ruvoice.uiLocale
 import java.io.FileNotFoundException
 
@@ -77,12 +78,12 @@ object AboutDialog {
             e?.heardMs?.takeIf { it >= 60_000 }?.let { a.getString(R.string.about_heard, a.hours((it / 60_000).toInt())) }).joinToString("\n")
         val b = MaterialAlertDialogBuilder(a); val view = LayoutInflater.from(b.context).inflate(R.layout.dialog_about, null)
         // выделяемый текст можно и нажать: ниже 48dp (AboutText) он слишком мал для пальца
-        fun put(id: Int, s: String) = view.findViewById<TextView>(id).apply { text = s; isVisible = s.isNotEmpty(); setTextIsSelectable(id != R.id.aboutText) }
+        fun put(id: Int, s: String) = view.findViewById<TextView>(id).apply { text = s; isVisible = s.isNotEmpty(); if (id != R.id.aboutText) selectable() }
         put(R.id.aboutHead, head).isVisible = true   // держит обложку у края
         put(R.id.aboutNote, if (mine.isEmpty()) "" else a.getString(R.string.about_note, mine)); put(R.id.aboutFacts, facts)
         val about = put(R.id.aboutText, if (i.file.isEmpty()) "" else BookRules.tight(h?.about.orEmpty()).ifEmpty { a.getString(R.string.book_about_none) })
         val more = view.findViewById<View>(R.id.aboutMore)
-        fun whole() { more.isVisible = false; about.maxLines = Int.MAX_VALUE; about.ellipsize = null; about.setTextIsSelectable(true) }
+        fun whole() { more.isVisible = false; about.maxLines = Int.MAX_VALUE; about.ellipsize = null; about.selectable() }
         more.setOnClickListener { whole(); about.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
         about.post { val l = about.layout; if (l == null || l.lineCount <= about.maxLines && l.getEllipsisCount(l.lineCount - 1) == 0) whole() else more.isVisible = true }
         view.findViewById<View>(R.id.aboutPicture).run {
