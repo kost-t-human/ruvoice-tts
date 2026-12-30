@@ -158,7 +158,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
         var sb: StringBuilder? = null; var last = 0
         while (i >= 0) {
             val end = i + key.length
-            val ok = !rule.isWord || ((i == 0 || !wordChar(lower[i - 1])) && (end == lower.length || !wordChar(lower[end])))
+            val ok = !rule.isWord || ((i == 0 || !wordChar(lower[i - 1])) && (end == lower.length || !wordChar(lower[end]) && !accent(lower[end])))
             // «+озера» уже размечено другой фразой — второе «+» дало бы «++озера»
             if (ok && !(rule.stressOnly && i > 0 && lower[i - 1] == '+')) {
                 val out = sb ?: StringBuilder(text.length).also { sb = it }
@@ -299,6 +299,9 @@ class Replacements private constructor(private val rules: List<Rule>, private va
 
         // те же классы, что и в regex-границах: \p{L} и ASCII-цифры
         private fun wordChar(c: Char) = c.isLetter() || c in '0'..'9'
+        /** Знак ударения после гласной: слово здесь не кончилось, а ударение в нем уже указала книга. Иначе от «вдоль стены\u0301»
+         * оставался один знак, и он читался «плюс» (30.12.2026). */
+        private fun accent(c: Char) = c == '\u0301' || c == '\u0300'
         /** «*» — маска, только если в ключе есть буква или цифра: «***» (разделитель сцен) — текст. */
         private fun hasMask(key: String) = '*' in key && key.any { wordChar(it) }
         private fun isWord(key: String, mask: Boolean): Boolean {
@@ -486,7 +489,7 @@ class Replacements private constructor(private val rules: List<Rule>, private va
                     }
                 }
             }
-            val src = if (isWord(k, mask)) "(?<![\\p{L}\\d])$body(?![\\p{L}\\d])" else body
+            val src = if (isWord(k, mask)) "(?<![\\p{L}\\d])$body(?![\\p{L}\\d\u0301\u0300])" else body
             return if (caseSensitive) Regex(src) else Regex(src, RegexOption.IGNORE_CASE)
         }
 
