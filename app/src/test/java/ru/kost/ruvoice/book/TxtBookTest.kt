@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.book
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,6 +46,16 @@ class TxtBookTest {
     }
 
     // ---------- что умел прежний разбор ----------
+
+    /** "|" - где в заголовке начинается новая строка. */
+    @Test fun headSplit() {
+        for (s in listOf("Глава 4.|Хозяйка острова", "Глава 4|Хозяйка острова", "ГЛАВА IV.|ХОЗЯЙКА", "Часть вторая:|возвращение", "Глава 4,|в которой ничего не происходит", "Глава 12 —|Конец", "Chapter 5.|The End",
+            "Том 1|Глава 2", "Глава 4.1.|Берег", "Глава 4.1|Берег", "Глава 3.|1941 год", "Книга 2|«Берег»", "Розділ 7.|Острів"))
+            assertEquals(s, s.indexOf('|'), TxtBook.headSplit(s.replace('|', ' ')))
+        for (s in listOf("Глава 4", "Глава 4. ", "Глава 4.1", "Глава 4. * * *", "Книга 3 царств", "Том С. Есенина", "4. Хозяйка острова", "IV. Хозяйка", "Главарь 4. Имя", "Пролог. Берег", "", "Хозяйка острова. Глава 4. Берег"))
+            assertNull(s, TxtBook.headSplit(s))
+        assertEquals("неразрывный", 8, TxtBook.headSplit("Глава 4.\u00A0Берег"))
+    }
 
     @Test fun plainParagraphs() {
         assertEquals(listOf("Первый.", "Второй."), texts("Первый.\n\nВторой.\n")); assertEquals(listOf("А.", "Б.", "В."), texts("А.\r\n\r\nБ.\rВ."))

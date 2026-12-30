@@ -24,6 +24,7 @@ import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.Style
+import ru.kost.ruvoice.book.TxtBook
 
 /** Цвет метки сноски берется из linkColor краски layout: PageView ставит туда акцент перед отрисовкой, день и ночь без перевестки. */
 class NoteColorSpan : CharacterStyle(), UpdateAppearance {
@@ -70,6 +71,7 @@ object ParaStyles {
         val s = SpannableStringBuilder(if (p.kind.stub) layoutText(ctx, p, alt) else nbsp(if (prefs.tidySpaces) Spaces.hide(p.text) else p.text, oneLetter = !justified))
         val n = s.length
         if (n == 0) return s
+        if (prefs.headBreak && (p.kind == ParaKind.TITLE || p.kind == ParaKind.SUBTITLE)) TxtBook.headSplit(p.text)?.let { s.replace(it, it + 1, "\n") }   // знаков столько же: места в книге не сдвигаются
         val em = emPx(ctx, prefs)
         val w = if (width > 0) width else ctx.resources.displayMetrics.widthPixels
         val f = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE

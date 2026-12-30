@@ -2014,6 +2014,8 @@
     <string name="ps_headings_normal">Обычные</string>
     <string name="ps_headings_larger">Крупнее</string>
     <string name="ps_headings_text">Как текст</string>
+    <string name="ps_head_break">Название главы с новой строки</string>
+    <string name="ps_head_break_hint">\"Глава 4.\" на одной строке, \"Хозяйка острова\" под ней</string>
     <string name="ps_head_gap">Отступ после названия главы</string>
     <string name="ps_head_gap_none">Как между абзацами</string>
     <string name="ps_head_gap_hint">Прибавляется к отступу между абзацами. 1 - высота шрифта</string>

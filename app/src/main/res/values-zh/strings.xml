@@ -1908,6 +1908,8 @@
     <string name="ps_headings_normal">正常</string>
     <string name="ps_headings_larger">更大</string>
     <string name="ps_headings_text">与正文相同</string>
+    <string name="ps_head_break">章节名另起一行</string>
+    <string name="ps_head_break_hint">“Chapter 4.”单独一行，章节名在下一行</string>
     <string name="ps_head_gap">章节标题后的间距</string>
     <string name="ps_head_gap_none">与段落间距相同</string>
     <string name="ps_head_gap_hint">在段落间距之外增加。1 为字体高度</string>

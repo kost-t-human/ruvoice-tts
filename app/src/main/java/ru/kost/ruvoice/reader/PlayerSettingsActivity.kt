@@ -895,6 +895,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             slider(R.string.ps_para, { 0f }, 1f, 0.1f, ::number, r::paraSpacingEm) { r.paraSpacingEm = it }
             slider(R.string.ps_red, { 0f }, 3f, 0.25f, ::number, r::redLineEm) { r.redLineEm = it }
             choice(R.string.ps_headings, listOf(R.string.ps_headings_normal, R.string.ps_headings_larger, R.string.ps_headings_text), r::headings) { r.headings = it }
+            toggle(R.string.ps_head_break, R.string.ps_head_break_hint, r::headBreak) { r.headBreak = it }
             slider(R.string.ps_head_gap, { 0f }, 4f, 0.5f, { if (it > 0) "+${number(it)}" else getString(R.string.ps_head_gap_none) }, r::headGapEm, R.string.ps_head_gap_hint) { r.headGapEm = it }
             choice(R.string.ps_hyphens, Hyphenation.entries.map { it.label }, r::hyphenation, if (Hyphens.rules("ru") == null) R.string.ps_hyphens_none else if (Hyphens.borrowed("ru")) R.string.ps_hyphens_near else 0) { r.hyphenation = it }
             toggle(R.string.ps_widows, R.string.ps_widows_hint, r::widows) { r.widows = it }

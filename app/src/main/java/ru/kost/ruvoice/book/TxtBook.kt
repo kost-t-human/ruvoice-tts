@@ -463,6 +463,20 @@ object TxtBook {
         return if (ok && l.last() !in ",;") m.groupValues[1] else null
     }
 
+    private val afterNumberRe = Regex("^(?:[.,-][0-9]+)*[\\s\u00A0.:,)\u2014\u2013-]*[\\s\u00A0]")
+    private val romanLike = Regex("[ivxlcіхс]+")
+
+    /** Место пробела между номером и названием в заголовке "Глава 4. Хозяйка острова": с названия на странице начинается новая
+     *  строка. null - номера или названия нет, "Книга 3 царств" и "Том С. Есенина" тоже целы. */
+    internal fun headSplit(l: String): Int? {
+        val m = headRe.matchEntire(l.lowercase()) ?: return null
+        val rest = l.takeLast(m.groupValues[2].length); val number = l.dropLast(rest.length).drop(m.groupValues[1].length).trim()
+        if (romanLike.matches(number.lowercase()) && !isRoman(number.uppercase())) return null
+        val gap = afterNumberRe.find(rest)?.value ?: return null; val name = rest.drop(gap.length)
+        val ok = name.any(Char::isLetterOrDigit) && (gap.trimEnd().lastOrNull().let { it != null && !it.isDigit() } || name[0].isUpperCase() || name[0] in "«\"“„")
+        return if (ok) l.length - name.length - 1 else null
+    }
+
     /** Римское число, в том числе кириллицей ("ХII"). Одна С, L или Х кириллицей - скорее буква. */
     private fun isRoman(l: String): Boolean {
         val r = l.replace('Х', 'X').replace('І', 'I').replace('С', 'C')

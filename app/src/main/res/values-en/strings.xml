@@ -1939,6 +1939,8 @@
     <string name="ps_headings_normal">Normal</string>
     <string name="ps_headings_larger">Larger</string>
     <string name="ps_headings_text">Same as text</string>
+    <string name="ps_head_break">Chapter name on a new line</string>
+    <string name="ps_head_break_hint">\"Chapter 4.\" on one line, \"The Mistress of the Island\" below it</string>
     <string name="ps_head_gap">Space after the chapter title</string>
     <string name="ps_head_gap_none">Same as between paragraphs</string>
     <string name="ps_head_gap_hint">Added to the space between paragraphs. 1 is the font height</string>

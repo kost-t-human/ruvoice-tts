@@ -825,6 +825,7 @@ class PlayerSettingsTest : BookScreen() {
         r.fontSizeSp = 16f; r.typeface = "serif"; r.marginDp = 8; r.bold = false; flip(R.string.ps_widows); flip(R.string.ps_widows)   // строка узнает о смене по любой правке
         assertFalse(main { row(R.string.ps_justify).findViewById<View>(R.id.hint).isShown })
         slide(R.string.ps_size, 48f); assertEquals("не действует и почему", str(R.string.ps_justify_large), value(R.string.ps_justify)); assertTrue(main { row(R.string.ps_justify).isEnabled })
+        flip(R.string.ps_head_break); assertFalse(r.headBreak)
         flip(R.string.ps_justify_short); assertTrue(r.justifyShort); assertFalse("действует", main { row(R.string.ps_justify).findViewById<View>(R.id.hint).isShown })
         flip(R.string.ps_justify); assertFalse(r.justify); assertFalse("нечего и коротким", shown(R.string.ps_justify_short))
         pick(R.string.ps_hyphens, 2); assertEquals(Hyphenation.FULL, r.hyphenation)

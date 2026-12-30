@@ -83,8 +83,8 @@ class ReadingPrefsTest {
     /** Хеш вида лежит в books.json: в новом процессе он должен выйти тем же, поэтому число записано здесь. */
     @Test fun lookHashSameInEveryProcess() {
         val s = prefs().look(1f, 2.625f, 996, 1800, 50000)
-        assertEquals("20.0|serif|0|1.15|0.3|16|16|16|1.5|true|false|true|NORMAL|1.0|2.625|996|1800|50000", s)
-        assertEquals(2138700988, s.hashCode())
+        assertEquals("20.0|serif|0|1.15|0.3|16|16|16|1.5|true|false|true|NORMAL|headBreak|1.0|2.625|996|1800|50000", s)
+        assertEquals(-2111881831, s.hashCode())
         assertNotEquals(s, prefs(mapOf("hyphenation" to "NONE")).look(1f, 2.625f, 996, 1800, 50000))
     }
 
@@ -183,6 +183,12 @@ class ReadingPrefsTest {
         assertEquals("чужое значение", Headings.NORMAL, prefs(mapOf("headings" to "HUGE")).headings)
         assertEquals(1.3f, ParaStyles.sizeScale(ParaKind.TITLE, Headings.NORMAL)); assertEquals(1.1f, ParaStyles.sizeScale(ParaKind.SUBTITLE, Headings.NORMAL))
         for (h in Headings.entries) assertEquals(1f, ParaStyles.sizeScale(ParaKind.TEXT, h))
+    }
+
+    /** Включено сразу, и страницы прежних версий пересчитываются: разбивка другая. */
+    @Test fun headBreakInLayoutKey() {
+        val p = prefs(); assertTrue(p.headBreak); val before = p.look()
+        p.headBreak = false; assertEquals(before.replace("|headBreak", ""), p.look()); assertNotEquals(before, p.look())
     }
 
     @Test fun tidySpacesInLayoutKey() {

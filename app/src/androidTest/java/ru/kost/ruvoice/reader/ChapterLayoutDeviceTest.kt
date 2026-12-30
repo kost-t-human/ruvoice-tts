@@ -139,6 +139,15 @@ class ChapterLayoutDeviceTest {
         }
     }
 
+    /** Название под номером и там, где влезло бы в строку; знаков в верстке столько же, в тексте абзаца ничего не рвется. */
+    @Test fun chapterNameOnItsLine() {
+        fun lines(k: ParaKind, s: String) = ChapterLayout(0, BookDoc("t", "a", "ru", listOf(Chapter("c", listOf(Para(k, s, emptyList(), emptyList(), 0)))), emptyMap(), null), 5000, TextPaint(), prefs).layouts[0]
+            .let { l -> assertEquals(s.length, l.text.length); (0 until l.lineCount).map { s.substring(l.getLineStart(it), l.getLineEnd(it)).trim() } }
+        val s = "Глава 4. Хозяйка острова"
+        assertEquals(listOf("Глава 4.", "Хозяйка острова"), lines(ParaKind.TITLE, s)); assertEquals(listOf(s), lines(ParaKind.TEXT, s)); assertEquals(listOf("Глава 4"), lines(ParaKind.TITLE, "Глава 4"))
+        prefs.headBreak = false; assertEquals(listOf(s), lines(ParaKind.TITLE, s))
+    }
+
     @Test fun imageParagraphKeepsModelOffsets() {
         val doc = book(1, 12) { if (it == 3) ParaKind.IMAGE else ParaKind.TEXT }
         val pg = ChapterLayout(0, doc, 600, TextPaint(), prefs).pages(300)
