@@ -155,6 +155,15 @@ class AheadDeviceTest {
         p.aheadMinutes = 0; assertFalse(make()); assertFalse("выключено - на диске пусто", root.exists())
     }
 
+    /** Вернулись назад и почитали: досчитывается только то, чего нет, готовое впереди остается тем же файлом. */
+    @Test fun backKeepsReady() {
+        fun files() = root.walk().filter { it.isFile && it.name != Ahead.OWNER }.associate { it.name to it.lastModified() }
+        entry(starts()[2]); make(); val was = files(); assertEquals(starts().drop(2), ready())
+        entry(starts()[1] + 3); val (_, n) = mels { make() }
+        assertEquals(starts().drop(1), ready()); assertEquals("прежние файлы целы", was, files().filterKeys { it in was })
+        assertEquals("посчитан один абзац", mels { read(starts()[1], doc(*book.chapters[0].paras.map { it.text }.take(2).toTypedArray()), saved = false) }.second, n)
+    }
+
     /** Остановили посреди абзаца: на диске только целые, следующий запуск доделывает. */
     @Test fun cancelLeavesNoHalf() {
         entry()
