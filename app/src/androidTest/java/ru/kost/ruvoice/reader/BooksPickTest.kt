@@ -115,7 +115,7 @@ class BooksPickTest : BookScreen() {
             startPick(); tap("Копия"); tap("Своя"); remove(); waitFor("двух нет") { titles() == listOf("Книга 2", "Книга 1") }
             sc.moveToState(Lifecycle.State.CREATED)   // ушли с экрана: отменить уже нельзя
             waitFor("убраны", 5000) { store.all().map { it.title } == listOf("Книга 2", "Книга 1") && !f.exists() && !held(own) }
-            sc.moveToState(Lifecycle.State.RESUMED); waitFor("двух нет") { titles() == listOf("Книга 2", "Книга 1") }; assertNull(undoButton())
+            sc.moveToState(Lifecycle.State.RESUMED); waitFor("двух нет") { titles() == listOf("Книга 2", "Книга 1") }; waitFor("плашка ушла") { undoButton() == null }
             assertEquals("чужой файл цел", listOf("own.fb2"), docs.files("Books"))
         }
     }

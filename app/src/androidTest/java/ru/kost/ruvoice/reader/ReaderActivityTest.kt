@@ -558,7 +558,8 @@ class ReaderActivityTest : BookScreen() {
     /** "Назад" на паузе закрывает плеер, если так настроено; читающий играет дальше. */
     @Test fun backClosesPaused() {
         val p = PlayerPrefs(ctx); val ui = InstrumentationRegistry.getInstrumentation()
-        fun shade() = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.size
+        val notes = ctx.getSystemService(android.app.NotificationManager::class.java); notes.cancelAll()   // итог распаковки из соседних проверок
+        fun shade() = notes.activeNotifications.size
         fun back() { ui.waitForIdleSync(); androidx.test.espresso.Espresso.pressBackUnconditionally(); waitFor("ушли") { main { a.isFinishing || a.isDestroyed } } }
         fun heard() { tap(0.5f); playing() }
         reader { heard(); tap(0.5f); waitFor("пауза") { !now.playing }; back(); Thread.sleep(1500); assertTrue("по умолчанию ждет", PlayerService.runningForTest); assertEquals(1, shade()) }
