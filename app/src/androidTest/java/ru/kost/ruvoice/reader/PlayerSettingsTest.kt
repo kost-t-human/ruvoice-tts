@@ -206,7 +206,11 @@ class PlayerSettingsTest : BookScreen() {
                 flip(R.string.ps_ahead); assertEquals(60, p.aheadMinutes); assertEquals(ctx.resources.getQuantityString(R.plurals.ps_hours, 1, 1), value(R.string.ps_ahead_term))
                 waitFor("сколько готово") { main { a.findViewById<View>(R.id.rows).findViewWithTag<TextView>(R.string.ps_ahead_ready).text.toString() } == str(R.string.ps_ahead_ready, 0, 0) }
                 pick(R.string.ps_ahead_term, 0); assertEquals(30, p.aheadMinutes); pick(R.string.ps_ahead_term, 3); assertEquals(480, p.aheadMinutes)
-                File(root, "x").apply { mkdirs() }.resolve("0.k").writeText("звук")
+                // служба пишет, пока настройки открыты: число меняется само, и от нового файла в той же папке тоже
+                for (n in 1..2) {
+                    File(root, "x").apply { mkdirs() }.resolve("$n.k").writeBytes(java.nio.ByteBuffer.allocate(3_000_000).putInt(0).putInt(120_000).array())
+                    waitFor("готового $n") { main { a.findViewById<View>(R.id.rows).findViewWithTag<TextView>(R.string.ps_ahead_ready).text.toString() } == str(R.string.ps_ahead_ready, 2 * n, 3 * n) }
+                }
                 flip(R.string.ps_ahead); assertEquals(0, p.aheadMinutes); assertFalse(shown(R.string.ps_ahead_term))
                 waitFor("готовое удалено") { !root.exists() }
             }

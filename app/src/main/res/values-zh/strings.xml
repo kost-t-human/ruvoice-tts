@@ -2073,7 +2073,7 @@
     <string name="ps_word_apps_hint">位于词语菜单末尾，词语会在您选择的应用中打开</string>
     <string name="ps_spell_hint">词语菜单中的一项。逐个读出字母、数字和符号，便于核对代码、货号或陌生的名字</string>
     <string name="ps_ahead">充电时提前生成语音</string>
-    <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近一本书的语音。之后直接播放已保存的语音，无需边听边生成。每小时语音约占 45 MB，听过的部分会被删除。</string>
+    <string name="ps_ahead_hint">手机充电时，播放器会从当前朗读位置开始，提前生成最近打开的那本书的语音。暂停一分钟后或稍晚开始，应用可以关闭。之后直接播放已保存的语音，无需边听边生成。每小时语音约占 45 MB，听过的部分会被删除。</string>
     <string name="ps_ahead_term">提前生成多久</string>
     <string name="ps_ahead_ready">现已生成：%1$d 分钟，%2$d MB</string>
     <string name="ps_ahead_book">图书：%1$s</string>

@@ -47,6 +47,7 @@ import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.Lifecycle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
@@ -1071,7 +1072,17 @@ class PlayerSettingsActivity : AppCompatActivity() {
             }
         }
         drop.setOnClickListener { AheadJob.drop(this) { main.post { ask(); snack(getString(R.string.ps_ahead_dropped)); focusRow(R.string.ps_ahead) } } }
-        if (!page.dry) { into.addView(made); into.addView(drop) }
+        // служба готовит звук и при открытых настройках: число растет на глазах; пересчет, только когда в папках что то сменилось
+        var was: Any? = null
+        fun watch() {
+            if (!made.isAttachedToWindow) return
+            if (made.isShown && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) thread {
+                val at = Ahead.root(applicationContext).listFiles().orEmpty().map { it.name to it.lastModified() }.toSet()
+                main.post { if (at != was) { was = at; ask() } }
+            }
+            made.postDelayed(::watch, AHEAD_MS)
+        }
+        if (!page.dry) { into.addView(made); into.addView(drop); made.post(::watch) }   // post у строки ждет, пока она попадет на экран
         var asked: List<Int>? = null   // считать не на каждую правку
         syncs += {
             made.visibility = if (ahead()) View.VISIBLE else View.GONE
@@ -1476,6 +1487,8 @@ class PlayerSettingsActivity : AppCompatActivity() {
         private const val MEASURE_MS = 10_000L
         /** Положить телефон в кровать. */
         private const val LAY_MS = 5000L
+        /** Как часто смотреть, прибавилось ли готового звука. */
+        private const val AHEAD_MS = 3000L
         /** Своя вибрация в счет не идет. */
         private const val BUZZ_MS = 300L
         private val BUILT_IN = linkedMapOf("serif" to R.string.ps_font_serif, "sans" to R.string.ps_font_sans, "mono" to R.string.ps_font_mono)

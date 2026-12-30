@@ -2104,7 +2104,7 @@
     <string name="ps_word_apps_hint">Last in the word menu, the word opens in the app you choose</string>
     <string name="ps_spell_hint">An item in the word menu. Names every letter, digit and sign: to check a code, a part number or an unfamiliar name</string>
     <string name="ps_ahead">Prepare audio while charging</string>
-    <string name="ps_ahead_hint">While the phone is charging, the player voices your latest book in advance, onwards from where you are. That audio is then played from storage instead of being generated as you listen. An hour of audio takes about 45 MB, and what you have listened to is deleted.</string>
+    <string name="ps_ahead_hint">While the phone is charging, the player voices the book you opened last in advance, onwards from where you are. It starts a minute after you pause, or a little later, and the app can be closed. That audio is then played from storage instead of being generated as you listen. An hour of audio takes about 45 MB, and what you have listened to is deleted.</string>
     <string name="ps_ahead_term">How far ahead to prepare</string>
     <string name="ps_ahead_ready">Ready now: %1$d min, %2$d MB</string>
     <string name="ps_ahead_book">Book: %1$s</string>
