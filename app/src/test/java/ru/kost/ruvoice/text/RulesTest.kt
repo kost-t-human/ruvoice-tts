@@ -73,6 +73,7 @@ class RulesTest {
         // «чч» модель тянет как долгое «щ», «тч» — тот же [ч:], длина строки не меняется (жалоба 17.12.2026)
         assertEquals("карп+атчо, путч+ини, чччч!", Stress(TestData.data(), m).forModel("карп+аччо, пучч+ини, чччч!"))
         assertEquals("карп+аччо", Stress(TestData.data(), m, rules = Rules(setOf("double_k"))).forModel("карп+аччо"))
+        assertEquals("П+отомъ, п+отомъ и п+отомство пот+ом", Stress(TestData.data(), m).forModel("П+отом, п+отомъ и п+отомство пот+ом"))
     }
 
     @Test fun primAbbrev() {

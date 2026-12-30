@@ -499,6 +499,8 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
         // «Карпаччо», «Фибоначчи»: «чч» модель тянет сплошным шипением без смычки, слышно долгое «щ»; «тч» она читает со смычкой,
         // и это тот же звук [ч:] («лётчик»), длина та же (замер по пяти голосам, 17.12.2026)
         if (own == null && rules.on("double_k")) s = s.replace("кк", "к").replace("Кк", "К").replace(doubleChRe, "тч")
+        // «п+отом» модель читает «п+атом», как наречие; с «ъ» верно. В своём словаре он уже есть, а замену человек пишет без него (30.12.2026)
+        if (own == null) s = sweatRe.replace(s, "$0ъ")
         return s
     }
 
@@ -820,6 +822,7 @@ class Stress(private val d: SileroData, private val models: StressModels, privat
          * Только русский путь: у слоя со своими ударениями ключа нет ([BeLayer.unsupported]), «по-русски» в белорусском
          * тексте идёт как есть. «в-третьих», «в-четвёртых» — так же (жалоба 14.12.2026). */
         private val prefixHyphenRe = Regex("(?<![а-яё+])(во|по|из|в)-(?=[а-яё])", RegexOption.IGNORE_CASE)
+        private val sweatRe = Regex("(?<![\\p{L}+])п\\+отом(?![\\p{L}+])", RegexOption.IGNORE_CASE)
         private val doubleChRe = Regex("(?<=[аеёиоуыэюя])чч(?!ч)", RegexOption.IGNORE_CASE)
         /** Последнее слово: есть гласная до ударной, после ударной — только согласные. «і» — белорусская и украинская гласная
          * («дар+огі» не ударное на конце), «є», «ї» — украинские («зн+ає»); в русском тексте их нет. */
