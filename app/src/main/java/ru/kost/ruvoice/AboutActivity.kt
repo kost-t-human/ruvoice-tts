@@ -1,24 +1,25 @@
 package ru.kost.ruvoice
 
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.color.DynamicColors
 
 /** «О программе» из меню ⋮: группа в Telegram, кнопка поддержки, версия, исходники и лицензии. */
 class AboutActivity : AppCompatActivity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.ENGINE))
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_about)
         val root = findViewById<View>(R.id.root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

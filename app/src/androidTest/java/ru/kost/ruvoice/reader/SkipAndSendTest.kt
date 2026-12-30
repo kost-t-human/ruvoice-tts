@@ -152,13 +152,12 @@ class SkipAndSendTest : BookScreen() {
         try {
             press(3, "сад")
             chosen(a, R.string.reader_lookup)
-            // программ для слова на телефоне может не быть, тогда об этом сказано, а наружу ничего не ушло
-            Thread.sleep(500)
-            asked.firstOrNull()?.let { i ->
-                val inner = @Suppress("DEPRECATION") i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: i
-                assertEquals("сад", inner.getStringExtra(Intent.EXTRA_PROCESS_TEXT)); assertFalse(inner.component?.packageName == ctx.packageName)
-            }
-            println("программ для слова: ${asked.size}")
+            // других программ для слова на телефоне может не быть, а словарь есть всегда: он в тестовом пакете
+            waitFor("просьба о слове") { asked.isNotEmpty() }
+            val i = asked.single()
+            @Suppress("DEPRECATION") val all = listOf(i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: i) + i.getParcelableArrayExtra(Intent.EXTRA_ALTERNATE_INTENTS).orEmpty().map { it as Intent }
+            for (x in all) { assertEquals("$x", "сад", query(x)); assertFalse(x.component?.packageName == ctx.packageName) }
+            assertEquals("словарь спрошен", 1, all.count { it.action == "colordict.intent.action.SEARCH" })
             asked.clear()
 
             act(node("Старик"), R.id.reader_copy)   // фраз две: чтец выбирает
@@ -175,6 +174,8 @@ class SkipAndSendTest : BookScreen() {
             assertEquals("Петров. Книга\n\nГлава 1\n\nСтарик (тихо) сел у печи.\nКот уснул.", send.getStringExtra(Intent.EXTRA_TEXT))
         } finally { ins.removeMonitor(stop) }
     }
+
+    private fun query(i: Intent) = i.getStringExtra(Intent.EXTRA_PROCESS_TEXT) ?: i.getStringExtra(Intent.EXTRA_TEXT) ?: i.getStringExtra("EXTRA_QUERY")
 
     /** "Словарь или переводчик": последний пункт вместо прежнего; слово уходит только по нажатию и во всех видах просьбы. */
     @Test fun wordAppsLastInMenu() {
@@ -198,7 +199,7 @@ class SkipAndSendTest : BookScreen() {
                 tapOn(name, isPlatformPopup()); Thread.sleep(500)
                 asked.firstOrNull()?.let { i ->
                     @Suppress("DEPRECATION") val all = listOf(i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: i) + i.getParcelableArrayExtra(Intent.EXTRA_ALTERNATE_INTENTS).orEmpty().map { it as Intent }
-                    for (x in all) assertEquals("$x", "сад", x.getStringExtra(Intent.EXTRA_PROCESS_TEXT) ?: x.getStringExtra(Intent.EXTRA_TEXT))
+                    for (x in all) assertEquals("$x", "сад", query(x))
                     println("просьбы: ${all.map { it.action }}")
                 }
                 assertEquals("чтецу", ctx.getString(R.string.reader_word_apps), info(node("сад")).actionList.single { it.id == R.id.reader_lookup }.label?.toString())

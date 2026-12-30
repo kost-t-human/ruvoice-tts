@@ -5,12 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.color.DynamicColors
 
 /** «Настройки» и «Английский» ([EXTRA_ENGLISH]) из меню ⋮: RulesFragment отдельным окном, тумблеры сохраняются в его onPause. */
 class RulesActivity : AppCompatActivity() {
@@ -22,10 +20,12 @@ class RulesActivity : AppCompatActivity() {
     override fun onPause() { profileWatch.pause(); super.onPause() }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (!hasFocus) saveFields() }
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.ENGINE))
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_rules)
         val root = findViewById<View>(R.id.root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

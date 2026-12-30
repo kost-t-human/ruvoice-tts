@@ -102,6 +102,29 @@ object BookOpen {
         }
     }
 
+    /** Книги [paths] архива [file] по очереди: [f] получает номер, архив, где она лежит, и запись, а если ее не достать - null. Вложенный
+     *  архив распаковывается один раз на все свои книги подряд. */
+    fun each(file: File, paths: List<String>, tmp: File?, f: (Int, Pair<BookZip, BookZip.Entry>?) -> Unit): Unit = safe {
+        if (BookFormats.detect(file, file.name).format == BookFormat.GZ) {
+            val g = BookZip.toTemp(tmp) { o -> file.inputStream().use { BookZip.gunzip(it, o) } }
+            return try { each(g, paths, tmp, f) } finally { g.delete() }
+        }
+        BookZip(file, tmp = tmp).use { z ->
+            var zips = listOf(z); var at: String? = null   // at - начало пути всех книг архива zips.last()
+            try {
+                paths.forEachIndexed { i, p ->
+                    val near = at?.takeIf { p.startsWith(it) }?.let { zips.last().find(p.removePrefix(it)) }
+                    val e = near ?: try {
+                        zips.drop(1).forEach { it.close() }; zips = listOf(z); at = null
+                        val (all, x) = BookFormats.find(z, p); zips = all; if (all.size > 1 && p.endsWith(x.name)) at = p.removeSuffix(x.name)
+                        x
+                    } catch (e: BookError) { if (e.reason == BookError.Reason.NO_SPACE) throw e; null }
+                    f(i, e?.let { zips.last() to it })
+                }
+            } finally { zips.drop(1).forEach { it.close() } }
+        }
+    }
+
     internal fun converter(p: BookPlace, charset: String? = null): HtmlConverter? = when (p.format) {
         BookFormat.DOC -> Doc(p.file)
         BookFormat.DOCX -> Docx(p.file)

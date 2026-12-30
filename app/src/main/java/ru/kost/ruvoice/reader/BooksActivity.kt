@@ -19,7 +19,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.VisibleForTesting
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,12 +38,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.App
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
 import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.UserError
@@ -130,14 +129,14 @@ class BooksActivity : AppCompatActivity() {
     private val places: PlacesDialog = PlacesDialog(this, ::snack) { load(); shareTrouble() }
 
     private val look by lazy { ReadingPrefs(this) }
-    override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.BOOKS))
     /** Поверх открылось меню или окно, а не другой экран: притушить и его. До Android 10 оно остается ярким. */
     override fun onWindowFocusChanged(on: Boolean) { super.onWindowFocusChanged(on); if (!on && lifecycle.currentState == Lifecycle.State.RESUMED) dimPopup(look) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_books)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -195,7 +194,7 @@ class BooksActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt(TAB, tabs.selectedTabPosition); library.save(outState); shelf.save(outState, RECENT) }
 
     override fun onStart() {
-        super.onStart(); nightWithBook(); window.bright(look)   // тему и яркость могли сменить в книге
+        super.onStart(); UiLook.refresh(this); window.bright(look)   // тему и яркость могли сменить в книге
         covers.start(); now.start(); unwatch = PlayerService.watch(::onLive); trouble.check(); shareTrouble(); load(); library.start()
         PlacesFolder.pull(this) { news -> if (!isDestroyed) { shareTrouble(); if (news) load() } }
     }

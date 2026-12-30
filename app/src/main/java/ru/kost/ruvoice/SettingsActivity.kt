@@ -11,30 +11,23 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.text.SpannableString
 import android.text.method.LinkMovementMethod
-import android.text.style.LocaleSpan
 import android.text.util.Linkify
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.RadioGroup
 import android.widget.TextView
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.ConfigurationCompat
-import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
@@ -92,10 +85,12 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean = ctrlF(keyCode, event) || super.onKeyShortcut(keyCode, event)
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.ENGINE))
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_settings)
 
         // Edge-to-edge: контент отступает от системных баров и от клавиатуры, фон под
@@ -218,37 +213,6 @@ class SettingsActivity : AppCompatActivity() {
             .setMessage(R.string.setup_text)
             .setPositiveButton(R.string.setup_open) { _, _ -> openSysTtsSettings(findViewById(R.id.root)) }
             .setNegativeButton(R.string.setup_ok, null)
-            .show()
-    }
-
-    /** «Язык и тема»: применяется по кнопке, не по выбору — смена языка или темы пересоздаёт окно,
-     * диалог на полпути закрылся бы. Пересоздание обычное (recreate): prefs не меняются, поля страниц
-     * сохраняются в onPause и загружаются заново. */
-    private fun showUiDialog() {
-        val v = layoutInflater.inflate(R.layout.dialog_ui, null)
-        v.markHeadings()
-        val langs = listOf(R.id.langSystem to "", R.id.langRu to "ru", R.id.langEn to "en", R.id.langZh to "zh")
-        val themes = listOf(R.id.themeSystem to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
-            R.id.themeLight to AppCompatDelegate.MODE_NIGHT_NO, R.id.themeDark to AppCompatDelegate.MODE_NIGHT_YES)
-        // название языка — с его локалью: TalkBack прочтёт «中文» китайским голосом, а не голосом системы
-        for ((id, tag) in langs.drop(1)) v.findViewById<TextView>(id).let { b ->
-            b.text = SpannableString(b.text).apply { setSpan(LocaleSpan(Locale.forLanguageTag(tag)), 0, length, 0) }
-        }
-        val lang = v.findViewById<RadioGroup>(R.id.language)
-        val theme = v.findViewById<RadioGroup>(R.id.theme)
-        val curLang = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
-        lang.check(langs.firstOrNull { it.second == curLang }?.first ?: R.id.langSystem)
-        theme.check(themes.firstOrNull { it.second == App.nightMode(this) }?.first ?: R.id.themeSystem)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.ui_title)
-            .setView(v)
-            .setPositiveButton(R.string.ui_apply) { _, _ ->
-                // сначала язык: если тема пересоздаст окно раньше, смена языка до него не доходит (A32, Android 13)
-                val tag = langs.first { it.first == lang.checkedRadioButtonId }.second
-                if (tag != curLang) AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-                App.setNightMode(this, themes.first { it.first == theme.checkedRadioButtonId }.second)
-            }
-            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 

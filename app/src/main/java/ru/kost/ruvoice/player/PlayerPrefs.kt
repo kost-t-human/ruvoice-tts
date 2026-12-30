@@ -182,6 +182,10 @@ class PlayerPrefs(ctx: Context) {
     var panelTimer: Boolean
         get() = bool("panelTimer")
         set(v) { p.edit().putBoolean("panelTimer", v).apply() }
+    /** Что открывает касание уведомления: 0 книгу, 1 библиотеку, 2 настройки движка. */
+    var noteOpens: Int
+        get() = int("noteOpens")
+        set(v) { p.edit().putInt("noteOpens", v).apply() }
     /** Две кнопки шторки, часов и экрана блокировки, рядом с паузой и шагами ([HeadsetAct.SHADE]). */
     var shadeFirst: HeadsetAct
         get() = HeadsetAct.of(string("shadeFirst"), HeadsetAct.SHADE, HeadsetAct.MARK)

@@ -36,7 +36,6 @@ import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
@@ -53,7 +52,6 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -66,6 +64,8 @@ import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.audio.AacFile
 import ru.kost.ruvoice.audio.ChapterSound
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
+import ru.kost.ruvoice.showUiDialog
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
@@ -223,12 +223,12 @@ class PlayerSettingsActivity : AppCompatActivity() {
     private var themed = 0
     /** Какой строкой сменили тему: их две. */
     private var pressed = 0
-    override fun attachBaseContext(base: Context) { nightWithBook(base); super.attachBaseContext(base) }
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.BOOKS))
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState); last = this
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_player_settings)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -273,7 +273,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
 
     override fun onStart() { super.onStart(); if (PlayerService.doc != null) link.run {} }
     /** Пока нас не было, голос могли сменить в настройках RuVoice, темп на экране книги или в шторке, а из файла настроек приходит и вид страницы. */
-    override fun onRestart() { super.onRestart(); sync(); window.bright(look); nightWithBook(); if (seen) relayout() }
+    override fun onRestart() { super.onRestart(); sync(); window.bright(look); UiLook.refresh(this); if (seen) relayout() }
 
     override fun onStop() {
         if (probe != null || tuning) dialog?.dismiss()
@@ -322,7 +322,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         sync()
         if (seen) relayout()
         // "Отменить" нажимают и на другой вкладке
-        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!nightWithBook()) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else pressed }
+        if (seen || moved("theme", "ownBg", "largeText", "brightness")) { window.bright(look); themed = if (!UiLook.refresh(this)) 0 else if (moved("ownBg") && !moved("theme")) R.string.ps_own_bg else pressed }
         if (!seen || moved(*BooksFile.PLAYER_DEFAULTS.keys.toTypedArray())) { untold = true; main.removeCallbacks(tell); main.postDelayed(tell, 300) }
     }
 
@@ -850,6 +850,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                     .setPositiveButton(R.string.save) { _, _ -> change { p.shadeLine = ShadePart.entries.filterTo(HashSet()) { take[it.ordinal] } } }
                     .setNegativeButton(R.string.cancel, null).show()
             }
+            choice(R.string.ps_note_opens, listOf(R.string.ps_note_book, R.string.ps_note_library, R.string.ps_note_engine).map { getString(it) }, p::noteOpens, back = keys("noteOpens"), hint = R.string.ps_note_opens_hint) { p.noteOpens = it }
             toggle(R.string.ps_art, R.string.ps_art_hint, p::illustrationArtwork) { p.illustrationArtwork = it }
             choice(R.string.ps_bar, listOf(R.string.ps_bar_book, R.string.ps_bar_chapter).map { getString(it) }, { if (p.barChapter) 1 else 0 }, back = keys("barChapter")) { p.barChapter = it == 1 }
         }
@@ -943,6 +944,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
         pick(R.string.ps_bars, { getString(R.string.ps_bars_hint) }, back = null) { startActivity(Intent(this, PlayerSettingsActivity::class.java).putExtra("bars", true)) }
         rare {
             section(R.string.ps_group_look)
+            pick(R.string.ui_look, { getString(R.string.ui_look_hint) }, back = null) { dialog = showUiDialog() }
             toggle(R.string.ps_full, R.string.ps_full_hint, r::fullScreen) { r.fullScreen = it }
             choice(R.string.ps_turn, listOf(R.string.reader_theme_system, R.string.ps_turn_portrait, R.string.ps_turn_landscape, R.string.ps_turn_locked), r::orientation) { r.orientation = it }
             amount(R.string.ps_screen_min, "screenMinutes", R.string.ps_num_min, listOf(0, 2, 5, 10, 30), { if (it > 0) minutes(it) else getString(R.string.ps_screen_min_phone) }, r::screenMinutes,

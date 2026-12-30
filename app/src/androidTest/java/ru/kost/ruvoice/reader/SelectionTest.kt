@@ -90,7 +90,7 @@ class SelectionTest : BookScreen() {
             hold("Старик"); stretch("сел"); chosen(a, R.string.rec_share); waitFor("отправка") { asked.isNotEmpty() }
             assertEquals("Старик (тихо) сел", inner().getStringExtra(Intent.EXTRA_TEXT)); asked.clear(); gone()
             hold("Старик"); stretch("сел"); chosen(a, R.string.reader_lookup); Thread.sleep(500)   // программ для слова на телефоне может не быть
-            if (asked.isNotEmpty()) assertEquals("Старик (тихо) сел", inner().getStringExtra(Intent.EXTRA_PROCESS_TEXT))
+            if (asked.isNotEmpty()) assertEquals("Старик (тихо) сел", inner().let { it.getStringExtra(Intent.EXTRA_PROCESS_TEXT) ?: it.getStringExtra("EXTRA_QUERY") })
         } finally { ins.removeMonitor(stop) }
         hold("Старик"); assertFalse("скобки рядом, но не в слове", offers(a, R.string.reader_skip)); stretch("сел"); chosen(a, R.string.reader_skip)
         tapOn(withText(ctx.resources.getQuantityString(R.plurals.reader_skip_round, 1, 1)), androidx.test.espresso.matcher.RootMatchers.isDialog())

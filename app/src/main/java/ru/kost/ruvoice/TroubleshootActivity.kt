@@ -1,5 +1,6 @@
 package ru.kost.ruvoice
 
+import android.content.Context
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
@@ -10,13 +11,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.color.DynamicColors
 import ru.kost.ruvoice.reader.ReaderRules
 
 /** «Решение проблем» из меню ⋮: список типичных проблем не на нашей стороне и что с ними делать. */
@@ -58,10 +57,12 @@ class TroubleshootActivity : AppCompatActivity() {
         snack(anchor, getString(R.string.ts_crash_copied))
     }
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.ENGINE))
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        UiLook.edges(this)
         setContentView(R.layout.activity_troubleshoot)
         val root = findViewById<View>(R.id.root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

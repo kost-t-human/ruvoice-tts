@@ -7,8 +7,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import ru.kost.ruvoice.player.PlayerService
+import ru.kost.ruvoice.reader.ReaderActivity
 
 /** Тема из диалога «Язык и тема»: AppCompat режим ночи не запоминает, ставим при старте процесса.
  * Отдельный файл prefs: не в профилях, не в экспорте и не в отпечатке кэша фраз (Prefs.stamp). */
@@ -19,7 +21,7 @@ class App : Application() {
         AppCompatDelegate.setDefaultNightMode(nightMode(this))
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var seen = 0
-            override fun onActivityStarted(a: Activity) { seen++ }
+            override fun onActivityStarted(a: Activity) { seen++; if (a is AppCompatActivity && a !is ReaderActivity) UiLook.refresh(a) }   // вид сменили, пока экран был внизу
             override fun onActivityStopped(a: Activity) { if (--seen == 0 && !a.isChangingConfigurations) PlayerService.leaving() }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}; override fun onActivityResumed(a: Activity) {}; override fun onActivityPaused(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}; override fun onActivityDestroyed(a: Activity) {}

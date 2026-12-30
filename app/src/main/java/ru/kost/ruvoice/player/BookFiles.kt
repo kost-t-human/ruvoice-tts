@@ -195,14 +195,14 @@ object BookFiles {
     /** Картинка книги для карточки в шторке, когда книга закрыта; уходит вместе с кэшем книги. */
     fun art(ctx: Context, uri: Uri) = BookCache.art(cacheDir(ctx), uri.toString())
 
-    private fun dir(ctx: Context) = File(ctx.filesDir, "books")
+    internal fun dir(ctx: Context) = File(ctx.filesDir, "books")
     private fun cacheDir(ctx: Context) = File(ctx.cacheDir, "books")
 
     /** Файл своей копии или null, если uri не из filesDir/books/. */
     private fun own(ctx: Context, uri: Uri): File? =
         uri.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { it.canonicalFile.parentFile == dir(ctx).canonicalFile }
 
-    private fun input(ctx: Context, uri: Uri): InputStream = try { ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri") }
+    internal fun input(ctx: Context, uri: Uri): InputStream = try { ctx.contentResolver.openInputStream(uri) ?: throw IOException("open $uri") }
         // файла в папке больше нет: система не смогла проверить, что он в ней лежит
         catch (e: IllegalArgumentException) { throw if (LibRules.tree(uri.toString()) == null) e else FileNotFoundException() }
     /** Имя файла, как его показывает телефон. */
@@ -228,5 +228,5 @@ object BookFiles {
         return hex(md.digest())
     }
 
-    private const val TMP = ".tmp"
+    internal const val TMP = ".tmp"
 }

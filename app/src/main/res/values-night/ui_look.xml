@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ui_amber">#ECC766</color>
+    <color name="ui_amber_on">#000000</color>
+    <color name="ui_amber_box">#534624</color>
+    <color name="ui_amber_in">#ECC766</color>
+    <color name="ui_green">#A6D5B4</color>
+    <color name="ui_green_on">#000000</color>
+    <color name="ui_green_box">#3A4B3F</color>
+    <color name="ui_green_in">#A6D5B4</color>
+    <color name="ui_blue">#B2CCEF</color>
+    <color name="ui_blue_on">#000000</color>
+    <color name="ui_blue_box">#3E4754</color>
+    <color name="ui_blue_in">#B2CCEF</color>
+    <color name="ui_red">#F1BFC6</color>
+    <color name="ui_red_on">#000000</color>
+    <color name="ui_red_box">#544345</color>
+    <color name="ui_red_in">#F1BFC6</color>
+</resources>

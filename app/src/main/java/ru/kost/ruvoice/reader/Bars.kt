@@ -72,7 +72,7 @@ class HeadBar(private val row: ViewGroup, private val prefs: ReadingPrefs) {
     operator fun get(a: BookAct): MaterialButton = buttons.getValue(a)
 
     fun style(ink: ColorStateList) {
-        val dm = row.resources.displayMetrics
+        val dm = prefs.ctx.resources.displayMetrics   // размер букв настроек шапки не касается
         // со шрифтом системы шапка растет не больше чем на треть: иначе номеру не осталось бы места
         fun px(n: Int): Float { val own = n * dm.density; return if (prefs.headOwn) own else minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, n.toFloat(), dm), own * 21 / 16) }
         size = px(prefs.headSize)

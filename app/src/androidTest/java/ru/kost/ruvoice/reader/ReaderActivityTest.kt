@@ -403,7 +403,8 @@ class ReaderActivityTest : BookScreen() {
         seek(doc.chapters[1].start + 700); waitFor("место") { now.offset in page!!.run { startOffset until endOffset } }
         val at = now.offset; val tall = main { pv.height }
         fun gone() = !shown(R.id.panel)
-        fun there() = waitFor("место ушло: $page, $at") { at in page!!.run { startOffset until endOffset } && main { pv.book!!.pageAt(at) } == page }
+        fun there() = try { waitFor("место ушло", 10_000) { at in page!!.run { startOffset until endOffset } && main { pv.book!!.pageAt(at) } == page } }
+            catch (e: AssertionError) { throw AssertionError("место $at, на экране $page, в книге ${main { pv.book!!.pageAt(at) }}, высота ${main { pv.height }}", e) }
         val was = page!!
         drag(0.75f, 0.4f, 0.3f, 0.5f); waitFor("листнули") { page != was }; assertFalse(gone())
         drag(0.3f, 0.5f, 0.75f, 0.4f); waitFor("вернулись") { page == was }

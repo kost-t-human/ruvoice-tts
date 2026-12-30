@@ -40,7 +40,7 @@ import java.util.zip.ZipOutputStream
 abstract class BookScreen {
     protected val ins = InstrumentationRegistry.getInstrumentation()
     protected val ctx: Context = ins.targetContext
-    private val saved = listOf("ruvoice", "ruvoice_profiles", "player", "reading").associateWith { HashMap(ctx.getSharedPreferences(it, Context.MODE_PRIVATE).all) }
+    private val saved = listOf("ruvoice", "ruvoice_profiles", "player", "reading", "ui").associateWith { HashMap(ctx.getSharedPreferences(it, Context.MODE_PRIVATE).all) }
     private val books = File(ctx.cacheDir, "test-books")
     private val storeFile = File(ctx.cacheDir, "test-books.json")
     private val dirs = listOf(File(ctx.filesDir, "books"), File(ctx.cacheDir, "books"))
@@ -54,7 +54,7 @@ abstract class BookScreen {
 
     @Before fun setUpScreen() {
         accessibilityChecks()
-        for (n in listOf("player", "reading")) ctx.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
+        for (n in listOf("player", "reading", "ui")) ctx.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(ctx).apply { voice = "xenia"; rate = 1f; setRule("en_proxy_books", false); setupShown = true }
         PlayerPrefs(ctx).apply { motion = false; stirThreshold = 0f }
         ReadingPrefs(ctx).run { helpTold = true; orientation = ScreenOrientation.PORTRAIT }   // телефон может лежать на боку

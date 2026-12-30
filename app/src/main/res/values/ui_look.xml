@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Темы настроек, библиотеки и меню (UiLook). Собраны скриптом из цветов ReaderTheme: фон, текст и ступени между ними. -->
+<resources>
+    <style name="Ui.PAPER" parent="">
+        <item name="android:colorBackground">#FAF7F0</item>
+        <item name="colorOnBackground">#1B1B1B</item>
+        <item name="colorSurface">#FAF7F0</item>
+        <item name="colorOnSurface">#1B1B1B</item>
+        <item name="colorSurfaceVariant">#D9D6D0</item>
+        <item name="colorOnSurfaceVariant">#535250</item>
+        <item name="colorSurfaceBright">#FAF7F0</item>
+        <item name="colorSurfaceDim">#D9D6D0</item>
+        <item name="colorSurfaceContainerLowest">#FAF7F0</item>
+        <item name="colorSurfaceContainerLow">#F1EEE7</item>
+        <item name="colorSurfaceContainer">#EAE8E1</item>
+        <item name="colorSurfaceContainerHigh">#E1DFD9</item>
+        <item name="colorSurfaceContainerHighest">#D9D6D0</item>
+        <item name="colorOutline">#7F7E7B</item>
+        <item name="colorOutlineVariant">#B7B5B0</item>
+        <item name="colorSecondaryContainer">#CDCBC5</item>
+        <item name="colorOnSecondaryContainer">#1B1B1B</item>
+        <item name="colorSurfaceInverse">#1B1B1B</item>
+        <item name="colorOnSurfaceInverse">#FAF7F0</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.SEPIA" parent="">
+        <item name="android:colorBackground">#F1E4C8</item>
+        <item name="colorOnBackground">#4B3A26</item>
+        <item name="colorSurface">#F1E4C8</item>
+        <item name="colorOnSurface">#4B3A26</item>
+        <item name="colorSurfaceVariant">#D8CAB0</item>
+        <item name="colorOnSurfaceVariant">#605240</item>
+        <item name="colorSurfaceBright">#F1E4C8</item>
+        <item name="colorSurfaceDim">#D8CAB0</item>
+        <item name="colorSurfaceContainerLowest">#F1E4C8</item>
+        <item name="colorSurfaceContainerLow">#EADDC2</item>
+        <item name="colorSurfaceContainer">#E5D8BD</item>
+        <item name="colorSurfaceContainerHigh">#DFD1B6</item>
+        <item name="colorSurfaceContainerHighest">#D8CAB0</item>
+        <item name="colorOutline">#80725E</item>
+        <item name="colorOutlineVariant">#BFB197</item>
+        <item name="colorSecondaryContainer">#D0C2A8</item>
+        <item name="colorOnSecondaryContainer">#4B3A26</item>
+        <item name="colorSurfaceInverse">#4B3A26</item>
+        <item name="colorOnSurfaceInverse">#F1E4C8</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.GRAY" parent="">
+        <item name="android:colorBackground">#3A3A3C</item>
+        <item name="colorOnBackground">#D6D6D6</item>
+        <item name="colorSurface">#3A3A3C</item>
+        <item name="colorOnSurface">#D6D6D6</item>
+        <item name="colorSurfaceVariant">#515153</item>
+        <item name="colorOnSurfaceVariant">#C5C5C6</item>
+        <item name="colorSurfaceBright">#4B4B4D</item>
+        <item name="colorSurfaceDim">#3A3A3C</item>
+        <item name="colorSurfaceContainerLowest">#3A3A3C</item>
+        <item name="colorSurfaceContainerLow">#404042</item>
+        <item name="colorSurfaceContainer">#454547</item>
+        <item name="colorSurfaceContainerHigh">#4B4B4D</item>
+        <item name="colorSurfaceContainerHighest">#515153</item>
+        <item name="colorOutline">#989899</item>
+        <item name="colorOutlineVariant">#69696A</item>
+        <item name="colorSecondaryContainer">#59595B</item>
+        <item name="colorOnSecondaryContainer">#D6D6D6</item>
+        <item name="colorSurfaceInverse">#D6D6D6</item>
+        <item name="colorOnSurfaceInverse">#3A3A3C</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.BLACK" parent="">
+        <item name="android:colorBackground">#000000</item>
+        <item name="colorOnBackground">#C8C8C8</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorOnSurface">#C8C8C8</item>
+        <item name="colorSurfaceVariant">#1E1E1E</item>
+        <item name="colorOnSurfaceVariant">#969696</item>
+        <item name="colorSurfaceBright">#161616</item>
+        <item name="colorSurfaceDim">#000000</item>
+        <item name="colorSurfaceContainerLowest">#000000</item>
+        <item name="colorSurfaceContainerLow">#080808</item>
+        <item name="colorSurfaceContainer">#0E0E0E</item>
+        <item name="colorSurfaceContainerHigh">#161616</item>
+        <item name="colorSurfaceContainerHighest">#1E1E1E</item>
+        <item name="colorOutline">#6E6E6E</item>
+        <item name="colorOutlineVariant">#3C3C3C</item>
+        <item name="colorSecondaryContainer">#282828</item>
+        <item name="colorOnSecondaryContainer">#C8C8C8</item>
+        <item name="colorSurfaceInverse">#C8C8C8</item>
+        <item name="colorOnSurfaceInverse">#000000</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.WHITE" parent="">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="colorOnBackground">#1B1B1B</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#1B1B1B</item>
+        <item name="colorSurfaceVariant">#DDDDDD</item>
+        <item name="colorOnSurfaceVariant">#545454</item>
+        <item name="colorSurfaceBright">#FFFFFF</item>
+        <item name="colorSurfaceDim">#DDDDDD</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
+        <item name="colorSurfaceContainerLow">#F6F6F6</item>
+        <item name="colorSurfaceContainer">#EFEFEF</item>
+        <item name="colorSurfaceContainerHigh">#E6E6E6</item>
+        <item name="colorSurfaceContainerHighest">#DDDDDD</item>
+        <item name="colorOutline">#828282</item>
+        <item name="colorOutlineVariant">#BBBBBB</item>
+        <item name="colorSecondaryContainer">#D1D1D1</item>
+        <item name="colorOnSecondaryContainer">#1B1B1B</item>
+        <item name="colorSurfaceInverse">#1B1B1B</item>
+        <item name="colorOnSurfaceInverse">#FFFFFF</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.CONTRAST" parent="">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="colorOnBackground">#000000</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#000000</item>
+        <item name="colorSurfaceVariant">#D4D4D4</item>
+        <item name="colorOnSurfaceVariant">#000000</item>
+        <item name="colorSurfaceBright">#FFFFFF</item>
+        <item name="colorSurfaceDim">#D4D4D4</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
+        <item name="colorSurfaceContainerLow">#F5F5F5</item>
+        <item name="colorSurfaceContainer">#EDEDED</item>
+        <item name="colorSurfaceContainerHigh">#DEDEDE</item>
+        <item name="colorSurfaceContainerHighest">#D4D4D4</item>
+        <item name="colorOutline">#000000</item>
+        <item name="colorOutlineVariant">#666666</item>
+        <item name="colorSecondaryContainer">#CCCCCC</item>
+        <item name="colorOnSecondaryContainer">#000000</item>
+        <item name="colorSurfaceInverse">#000000</item>
+        <item name="colorOnSurfaceInverse">#FFFFFF</item>
+        <item name="colorPrimary">#000000</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#CCCCCC</item>
+        <item name="colorOnPrimaryContainer">#000000</item>
+        <item name="colorPrimaryInverse">#FFFFFF</item>
+        <item name="colorSecondary">#000000</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.WHITE_ON_BLACK" parent="">
+        <item name="android:colorBackground">#000000</item>
+        <item name="colorOnBackground">#FFFFFF</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#2B2B2B</item>
+        <item name="colorOnSurfaceVariant">#FFFFFF</item>
+        <item name="colorSurfaceBright">#212121</item>
+        <item name="colorSurfaceDim">#000000</item>
+        <item name="colorSurfaceContainerLowest">#000000</item>
+        <item name="colorSurfaceContainerLow">#0A0A0A</item>
+        <item name="colorSurfaceContainer">#121212</item>
+        <item name="colorSurfaceContainerHigh">#212121</item>
+        <item name="colorSurfaceContainerHighest">#2B2B2B</item>
+        <item name="colorOutline">#FFFFFF</item>
+        <item name="colorOutlineVariant">#999999</item>
+        <item name="colorSecondaryContainer">#333333</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorSurfaceInverse">#FFFFFF</item>
+        <item name="colorOnSurfaceInverse">#000000</item>
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#333333</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorPrimaryInverse">#000000</item>
+        <item name="colorSecondary">#FFFFFF</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.YELLOW_ON_BLACK" parent="">
+        <item name="android:colorBackground">#000000</item>
+        <item name="colorOnBackground">#FFFF00</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorOnSurface">#FFFF00</item>
+        <item name="colorSurfaceVariant">#2B2B00</item>
+        <item name="colorOnSurfaceVariant">#FFFF00</item>
+        <item name="colorSurfaceBright">#212100</item>
+        <item name="colorSurfaceDim">#000000</item>
+        <item name="colorSurfaceContainerLowest">#000000</item>
+        <item name="colorSurfaceContainerLow">#0A0A00</item>
+        <item name="colorSurfaceContainer">#121200</item>
+        <item name="colorSurfaceContainerHigh">#212100</item>
+        <item name="colorSurfaceContainerHighest">#2B2B00</item>
+        <item name="colorOutline">#FFFF00</item>
+        <item name="colorOutlineVariant">#999900</item>
+        <item name="colorSecondaryContainer">#333300</item>
+        <item name="colorOnSecondaryContainer">#FFFF00</item>
+        <item name="colorSurfaceInverse">#FFFF00</item>
+        <item name="colorOnSurfaceInverse">#000000</item>
+        <item name="colorPrimary">#FFFF00</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#333300</item>
+        <item name="colorOnPrimaryContainer">#FFFF00</item>
+        <item name="colorPrimaryInverse">#000000</item>
+        <item name="colorSecondary">#FFFF00</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="android:textColorPrimary">@color/ui_text</item>
+        <item name="android:textColorSecondary">@color/ui_text_soft</item>
+        <item name="android:textColorTertiary">@color/ui_text_soft</item>
+        <item name="android:textColorHint">@color/ui_text_soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ui_text</item>
+    </style>
+    <style name="Ui.accent.amber" parent="">
+        <item name="colorPrimary">@color/ui_amber</item>
+        <item name="colorOnPrimary">@color/ui_amber_on</item>
+        <item name="colorPrimaryContainer">@color/ui_amber_box</item>
+        <item name="colorOnPrimaryContainer">@color/ui_amber_in</item>
+        <item name="colorPrimaryInverse">@color/ui_amber_box</item>
+        <item name="colorSecondary">@color/ui_amber</item>
+        <item name="colorOnSecondary">@color/ui_amber_on</item>
+    </style>
+    <style name="Ui.accent.green" parent="">
+        <item name="colorPrimary">@color/ui_green</item>
+        <item name="colorOnPrimary">@color/ui_green_on</item>
+        <item name="colorPrimaryContainer">@color/ui_green_box</item>
+        <item name="colorOnPrimaryContainer">@color/ui_green_in</item>
+        <item name="colorPrimaryInverse">@color/ui_green_box</item>
+        <item name="colorSecondary">@color/ui_green</item>
+        <item name="colorOnSecondary">@color/ui_green_on</item>
+    </style>
+    <style name="Ui.accent.blue" parent="">
+        <item name="colorPrimary">@color/ui_blue</item>
+        <item name="colorOnPrimary">@color/ui_blue_on</item>
+        <item name="colorPrimaryContainer">@color/ui_blue_box</item>
+        <item name="colorOnPrimaryContainer">@color/ui_blue_in</item>
+        <item name="colorPrimaryInverse">@color/ui_blue_box</item>
+        <item name="colorSecondary">@color/ui_blue</item>
+        <item name="colorOnSecondary">@color/ui_blue_on</item>
+    </style>
+    <style name="Ui.accent.red" parent="">
+        <item name="colorPrimary">@color/ui_red</item>
+        <item name="colorOnPrimary">@color/ui_red_on</item>
+        <item name="colorPrimaryContainer">@color/ui_red_box</item>
+        <item name="colorOnPrimaryContainer">@color/ui_red_in</item>
+        <item name="colorPrimaryInverse">@color/ui_red_box</item>
+        <item name="colorSecondary">@color/ui_red</item>
+        <item name="colorOnSecondary">@color/ui_red_on</item>
+    </style>
+    <color name="ui_amber">#705000</color>
+    <color name="ui_amber_on">#FFFFFF</color>
+    <color name="ui_amber_box">#DBD3BF</color>
+    <color name="ui_amber_in">#705000</color>
+    <color name="ui_green">#1D6231</color>
+    <color name="ui_green_on">#FFFFFF</color>
+    <color name="ui_green_box">#C6D8CC</color>
+    <color name="ui_green_in">#1D6231</color>
+    <color name="ui_blue">#2B5690</color>
+    <color name="ui_blue_on">#FFFFFF</color>
+    <color name="ui_blue_box">#CAD5E3</color>
+    <color name="ui_blue_in">#2B5690</color>
+    <color name="ui_red">#963240</color>
+    <color name="ui_red_on">#FFFFFF</color>
+    <color name="ui_red_box">#E5CCCF</color>
+    <color name="ui_red_in">#963240</color>
+</resources>

@@ -25,6 +25,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.TextPaint
 import android.text.format.DateFormat
@@ -32,6 +33,7 @@ import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
@@ -42,10 +44,8 @@ import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHO
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.ArrayAdapter
-import android.widget.FrameLayout
+import android.widget.CompoundButton
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
@@ -53,7 +53,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
@@ -76,19 +75,22 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import ru.kost.ruvoice.AccentBatch
 import ru.kost.ruvoice.DictLines
 import ru.kost.ruvoice.Dicts
 import ru.kost.ruvoice.App
 import ru.kost.ruvoice.Prefs
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.UiLook
+import ru.kost.ruvoice.library.Unpack
 import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.ScreenReaders
 import ru.kost.ruvoice.SettingsActivity
 import ru.kost.ruvoice.SileroModels
 import ru.kost.ruvoice.action
+import ru.kost.ruvoice.book.ArchiveTree
 import ru.kost.ruvoice.book.BookChoice
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.player.BookFiles
@@ -168,6 +170,8 @@ class ReaderActivity : AppCompatActivity() {
         var looked = false
         /** Когда прыгнули последний раз (elapsedRealtime), 0 - "Назад" возвращать некуда. */
         var jumpedAt = 0L
+        /** Какая папка открыта в списке книг архива; null - список еще не показан. */
+        var archiveDir: List<String>? = null
         /** Просили открыть, а плеер еще держит прежнюю книгу [before]. */
         var asked: Uri? = null
         var before: BookDoc? = null
@@ -256,19 +260,11 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- создание ---
 
-    override fun attachBaseContext(base: Context) {
-        // шапка, панель и окна берут цвета Material: день или ночь у них та же, что у темы чтения
-        val t = ReadingPrefs(base)
-        delegate.localNightMode = when {
-            t.theme == ReaderTheme.SYSTEM -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
-            t.dark -> AppCompatDelegate.MODE_NIGHT_YES
-            else -> AppCompatDelegate.MODE_NIGHT_NO
-        }
-        super.attachBaseContext(base)
-    }
+    // шапка, панель и окна берут цвета Material: день или ночь у них та же, что у темы чтения
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLook.attach(this, base, UiLook.By.READER))
 
     /** Все настройки, с которыми построен экран: часть их читается один раз при создании. Сказанные подсказки не в счет, их пишет и он сам. */
-    private fun view() = listOf(saved.all - TOLD, prefs.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
+    private fun view() = listOf(UiLook.key(this), saved.all - TOLD, prefs.layoutKey, player.skipShort, player.skipLong, player.sideShort, player.sideLong, player.panelTimer)
     private val saved by lazy { getSharedPreferences("reading", MODE_PRIVATE) }
     private var away: List<Any>? = null
     /** Пока экран открыт, эти меняют только мимо него: картинка или шрифт докопировались, когда из настроек уже вышли. Подписка слабая, держит ее поле. */
@@ -279,7 +275,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onResume() { super.onResume(); if (away != null && away != view()) recreate() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
+        UiLook.paint(this)
         super.onCreate(savedInstanceState)
         saved.registerOnSharedPreferenceChangeListener(late)
         bars()
@@ -888,7 +884,7 @@ class ReaderActivity : AppCompatActivity() {
         if (now.playing || hidden || want != null || pv.touching || pv.moving || pv.selection != null || !hasWindowFocus() && tuning?.isShowing != true) return
         val end = p.endOffset >= b.length
         if (creeps) {
-            val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.fontSizeSp, resources.displayMetrics)
+            val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.fontSizeSp, prefs.ctx.resources.displayMetrics)
             val ms = ReaderRules.autoMs(ReaderRules.screenChars(pv.textWidth, pv.textHeight, px, prefs.lineSpacing), prefs.autoSpeed)
             if (!pv.creep(dt * pv.textHeight.toFloat() / ms) && end) autoStop()
             return
@@ -1134,21 +1130,29 @@ class ReaderActivity : AppCompatActivity() {
     private fun choose() {
         val uri = kept.asked ?: return; val books = choice() ?: return
         if (books === chosen || chooser?.isShowing == true) return
-        val names = BookRules.names(books.items.map { it.path })
-        val b = MaterialAlertDialogBuilder(this); val list = ListView(b.context)
-        if (books.skipped.isNotEmpty()) list.addFooterView(TextView(b.context).apply {
-            text = getString(R.string.book_skipped, books.skipped.size)
-            (16 * resources.displayMetrics.density).roundToInt().let { setPadding(it, it, it, it) }
-        }, null, false)
-        list.adapter = object : ArrayAdapter<String>(b.context, android.R.layout.simple_list_item_2, android.R.id.text1, names) {
-            override fun getView(i: Int, old: View?, parent: ViewGroup) = super.getView(i, old, parent).also { row ->
-                val about = listOfNotNull(books.items[i].format.name, books.items[i].size.takeIf { it >= 0 }?.let { Formatter.formatShortFileSize(context, it) }).joinToString(", ")
-                row.findViewById<TextView>(android.R.id.text2).text = about
-                row.contentDescription = "${names[i]}, $about"
-            }
+        chooser = ArchiveDialog(this, books, kept.archiveDir, { kept.archiveDir = it }, { path -> chosen = choice(); chooser?.dismiss(); open(uri, pick = path) }, { dir ->
+            if (Unpack.busy) Toast.makeText(this, R.string.archive_busy, Toast.LENGTH_LONG).show() else { kept.archiveDir = dir; unpackTo.launch(null) }
+        }, ::finish).dialog.own()
+    }
+
+    private val unpackTo = registerForActivityResult(PickFolder(local = true)) { if (it != null) unpack(it) }
+    /** Папка архива, открытая в списке, - в папку телефона [tree]: сколько книг и куда, потом [Unpack]. */
+    private fun unpack(tree: Uri) {
+        val uri = kept.asked ?: return; val books = choice() ?: return
+        disk({ (AccentBatch.name(this, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))) ?: "") to BookFiles.name(this, uri) }) { (folder, archive) ->
+            val all = ArchiveTree(books.items.map { it.path }); val dir = kept.archiveDir ?: all.root; val picked = all.under(dir)
+            val fresh = ArchiveTree.clean((if (dir.size > all.root.size) dir.last() else archive.replace(AccentBatch.bookExt, "")).ifBlank { getString(R.string.archive_title) })
+            val text = getString(R.string.archive_unpack_text, picked.size, Formatter.formatShortFileSize(this, picked.sumOf { books.items[it].size.coerceAtLeast(0) }), folder)
+            val b = MaterialAlertDialogBuilder(this); val view = LayoutInflater.from(b.context).inflate(R.layout.dialog_unpack, null)
+            view.findViewById<TextView>(R.id.text).text = text
+            val own = view.findViewById<CompoundButton>(R.id.fresh).apply { this.text = getString(R.string.archive_unpack_new, fresh) }
+            b.setTitle(R.string.archive_unpack).setView(view).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.archive_unpack_go) { _, _ ->
+                askNotify()
+                Unpack.start(this, uri, tree, picked.map { Unpack.Book(books.items[it].path, listOfNotNull(fresh.takeIf { own.isChecked }) + all.target(it, dir)) }) {
+                    Toast.makeText(applicationContext, R.string.archive_started, Toast.LENGTH_LONG).show(); chooser?.dismiss(); finish()
+                }
+            }.show().own()
         }
-        list.setOnItemClickListener { _, _, i, _ -> chosen = choice(); chooser?.dismiss(); open(uri, pick = books.items[i].path) }
-        chooser = b.setTitle(R.string.book_err_many).setView(list).setNegativeButton(R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show().own()
     }
 
     /** Для какой книги читается с диска [Kept.view]. */
@@ -1173,7 +1177,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun fit() {
         val doc = kept.doc ?: return
         if (pv.width == 0 || pv.height == 0 || kept.view == null) return
-        val look = prefs.look(resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
+        val look = prefs.look(prefs.ctx.resources.configuration.fontScale, resources.displayMetrics.density, pv.textWidth, pv.textHeight, doc.length)
         val known = kept.known?.takeIf { it.second == look.hashCode() }?.first ?: 0
         val k = kept   // страницы переживают поворот, экран за собой им держать нельзя
         val b = kept.pages ?: BookPages(doc, pv.textWidth, pv.textHeight, prefs, TextPaint(), { k.ready() }, PlayerService.images, known).also {
@@ -1221,6 +1225,7 @@ class ReaderActivity : AppCompatActivity() {
         show(if (z == Zone.NEXT) p.endOffset else p.startOffset - 1, byVoice = false)
         if (want == null) pv.page?.let { b.anchor = it.startOffset }
         shownByHand()
+        if (kept.follow) b.anchor = ReaderRules.place(now)   // вернулись к голосу: переверстают - держать его, а не начало страницы
     }
     private fun shownByHand() {
         kept.follow = want == null && pv.page?.let { ReaderRules.onPage(it, now) } == true
@@ -2199,7 +2204,9 @@ class ReaderActivity : AppCompatActivity() {
     private fun lookup(word: String) {
         val process = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
         val more = if (prefs.wordApps) WORD_ACTIONS.map { Intent(it).putExtra(Intent.EXTRA_TEXT, word) } else emptyList()
-        val found = (listOf(process) + more).map { ask -> ask to packageManager.queryIntentActivities(ask, 0).map { it.activityInfo }.filter { it.exported } }
+        val seen = HashSet<String>()
+        val found = (listOf(process) + more + Intent(DICTIONARY).putExtra("EXTRA_QUERY", word)).map { ask -> ask to packageManager.queryIntentActivities(ask, 0).map { it.activityInfo }.filter { it.exported } }
+            .filter { (ask, l) -> l.map { seen.add(it.packageName) }.any { it } || ask.action != DICTIONARY }   // словарь, который уже ответил на общую просьбу, второй раз не нужен
         val asks = found.filter { (_, l) -> l.any { it.packageName != packageName } }.map { it.first }
         val (own, others) = found.flatMap { it.second }.map { ComponentName(it.packageName, it.name) }.distinct().partition { it.packageName == packageName }
         // ponytail: на Android 6 исключить себя из списка нельзя, там среди программ будет и RuVoice
@@ -2393,6 +2400,8 @@ class ReaderActivity : AppCompatActivity() {
 
     companion object {
         /** Intent.ACTION_DEFINE и ACTION_TRANSLATE: константы есть с Android 10, программы с ними - раньше. */
+        /** Словари: действие придумал ColorDict, его понимает и GoldenDict, а выделенный текст оба не принимают. */
+        private const val DICTIONARY = "colordict.intent.action.SEARCH"
         private val WORD_ACTIONS = listOf("android.intent.action.DEFINE", "android.intent.action.TRANSLATE")
         @VisibleForTesting internal val io = Executors.newSingleThreadExecutor { Thread(it, "reader-disk") }
         private val LATE = setOf("paperDay", "paperNight", "typeface")

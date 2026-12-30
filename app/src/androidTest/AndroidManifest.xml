@@ -10,6 +10,10 @@
         <service android:name="ru.kost.ruvoice.MuteTts" android:exported="true" android:label="Mute test engine">
             <intent-filter><action android:name="android.intent.action.TTS_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </service>
+        <!-- Словарь вроде GoldenDict для SkipAndSendTest: окно не открывается, нужна только запись, класса нет. -->
+        <activity android:name="ru.kost.ruvoice.Dictionary" android:exported="true" android:label="Test dictionary">
+            <intent-filter><action android:name="colordict.intent.action.SEARCH" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
         <provider android:name="ru.kost.ruvoice.library.TestDocsControl" android:authorities="ru.kost.ruvoice.test.control" android:exported="true" />
     </application>
 </manifest>

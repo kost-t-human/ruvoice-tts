@@ -48,7 +48,7 @@ internal class EngineSearch(private val ctx: Context) {
         for ((head, all) in FOREIGN) for (t in all) named(t, s(R.string.fe_title) + ", " + s(head)) { Where(foreign = true, title = it) }
         harvest(R.layout.item_fg_sliders, s(R.string.fe_title) + ", " + s(R.string.fe_section_sound)) { id, t -> Where(foreign = true, id = id, title = t) }
         for ((id, t) in MENU) named(t, s(R.string.es_menu)) { Where(menu = id) }
-        rows.last { it.where.menu == R.id.ui_settings }.words += listOf(R.string.ui_language, R.string.ui_theme, R.string.ui_theme_light, R.string.ui_theme_dark).joinToString(" ", " ") { s(it) }
+        rows.last { it.where.menu == R.id.ui_settings }.words += listOf(R.string.ui_language, R.string.ui_theme, R.string.ui_theme_light, R.string.ui_theme_dark, R.string.ui_accent, R.string.ps_font, R.string.ui_size, R.string.ui_words).joinToString(" ", " ") { s(it) }
         return rows.map { r -> SettingsSearch.Item(r.title, r.place, r.words + " " + synonyms(r.where.id), null, false) { go(r.where) } }
     }
 

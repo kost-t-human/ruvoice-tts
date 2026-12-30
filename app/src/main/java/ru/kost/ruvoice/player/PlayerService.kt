@@ -79,6 +79,7 @@ import ru.kost.ruvoice.library.LibRules
 import ru.kost.ruvoice.library.Library
 import ru.kost.ruvoice.reader.BookRules
 import ru.kost.ruvoice.reader.Help
+import ru.kost.ruvoice.reader.OpenActivity
 import ru.kost.ruvoice.reader.ReaderActivity
 import ru.kost.ruvoice.reader.ReaderRules
 import ru.kost.ruvoice.reader.ReaderSheets
@@ -141,6 +142,7 @@ class PlayerService : MediaLibraryService() {
     internal lateinit var prefs: PlayerPrefs; private set
     private val main = Handler(Looper.getMainLooper())
     private lateinit var player: BookPlayer
+    @VisibleForTesting internal val noteForTest get() = session.sessionActivity!!
     private lateinit var session: MediaLibrarySession
 
     // --- книга ---
@@ -314,7 +316,7 @@ class PlayerService : MediaLibraryService() {
         player = BookPlayer(main.looper, this)
         val b = MediaLibrarySession.Builder(this, BookControls(player, prefs), Commands()).setBitmapLoader(CacheBitmapLoader(ArtLoader))
             .setPeriodicPositionUpdateEnabled(false)   // ход полосы система рисует сама, раз в три секунды напоминать незачем
-        b.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, ReaderActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        b.setSessionActivity(PendingIntent.getActivity(this, 0, OpenActivity.note(this), PendingIntent.FLAG_IMMUTABLE))
         session = b.build()
         showButtons()
         addSession(session)
@@ -1596,7 +1598,7 @@ class PlayerService : MediaLibraryService() {
     /** false: на передний план не пустили, без него система чтение оборвет. */
     private fun showTemporary(): Boolean {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(metadata.title ?: getString(R.string.player_opening)).setSilent(true).build()
+            .setContentTitle(metadata.title ?: getString(R.string.player_opening)).setContentIntent(session.sessionActivity).setSilent(true).build()
         return try {
             testForeground?.invoke()
             ServiceCompat.startForeground(this, NOTIFICATION_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)

@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.player.PlayerRules
+import ru.kost.ruvoice.SettingsActivity
+import ru.kost.ruvoice.player.PlayerPrefs
 import ru.kost.ruvoice.player.PlayerService
 import java.io.File
 
@@ -56,6 +58,20 @@ class ContinueDeviceTest : BookScreen() {
         assertTrue("оборвалось", states.drop(n).all { it.playing }); assertNull(top<ListenActivity>())
         main { PlayerService.selfForTest!!.userPause() }; waitFor("пауза") { !now.playing }
         listen(); waitFor("с паузы") { now.playing }; waitFor("окно ушло") { top<ListenActivity>() == null }; assertNull(top<ReaderActivity>())
+    }
+
+    /** Касание уведомления и "открыть программу" от прошивки (островок Xiaomi): книга, пока она в плеере, или что выбрано; без книги - движок. */
+    @Test fun noteOpensWhatChosen() {
+        val app = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!; assertEquals(OpenActivity::class.java.name, app.component!!.className)
+        ctx.startActivity(app); waitFor("без книги движок") { top<SettingsActivity>() != null }; close()
+        PlayerService.open(ctx, file("a.fb2", fb2("Старый мост", listOf(paras(12)))), null, false); waitFor("открыта") { PlayerService.doc?.title == "Старый мост" }
+        fun note() = main { PlayerService.selfForTest!!.noteForTest }.send()
+        for (tap in listOf({ ctx.startActivity(app) }, ::note)) {
+            PlayerPrefs(ctx).noteOpens = 0; tap(); waitFor("книга") { top<ReaderActivity>() != null }; close()
+            PlayerPrefs(ctx).noteOpens = 1; tap(); waitFor("библиотека") { top<BooksActivity>() != null }; close()
+            PlayerPrefs(ctx).noteOpens = 2; tap(); waitFor("движок") { top<SettingsActivity>() != null }; close()
+        }
+        PlayerPrefs(ctx).noteOpens = 0
     }
 
     /** Файла нет: экран книги говорит, почему тихо. Книг нет вовсе: список. */

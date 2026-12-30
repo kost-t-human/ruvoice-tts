@@ -39,6 +39,9 @@
         <intent>
             <action android:name="android.intent.action.TRANSLATE" />
         </intent>
+        <intent>
+            <action android:name="colordict.intent.action.SEARCH" />
+        </intent>
         <!-- Эквалайзер телефона: есть ли он (EffectSession.has) -->
         <intent>
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
@@ -112,6 +115,8 @@
         <service android:name=".AccentService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Обход большой библиотеки -->
         <service android:name=".library.LibraryService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- Книги из архива в папку -->
+        <service android:name=".library.UnpackService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Звук книги впрок, пока телефон на зарядке -->
         <service android:name=".player.AheadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Текст из PDF: чужой файл разбирает нативный код системы, в процессе без прав и без наших данных -->
@@ -251,6 +256,14 @@
         <!-- "Открыть" и "Поделиться" после записи книги; своя пустая задача: из уведомления не поднимать за собой книгу -->
         <activity android:name=".reader.RecordedActivity" android:exported="false" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
             android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
+        <!-- Касание уведомления плеера и "открыть программу" от прошивки (INFO система смотрит раньше LAUNCHER, значка не дает) -->
+        <activity android:name=".reader.OpenActivity" android:exported="true" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+            </intent-filter>
+        </activity>
         <!-- Ярлык "Слушать в фоне": окна не видно, своя пустая задача по той же причине -->
         <activity android:name=".reader.ListenActivity" android:exported="false" android:label="@string/books_listen" android:theme="@style/Theme.RuVoice.Unseen" android:taskAffinity=""
             android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
