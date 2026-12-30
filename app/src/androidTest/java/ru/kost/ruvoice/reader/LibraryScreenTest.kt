@@ -114,7 +114,7 @@ class LibraryScreenTest : BookScreen() {
             val name = ctx.getString(R.string.book_about)
             assertTrue("у чтеца", main { ViewCompat.getAccessibilityDelegate(row("Солярис")); row("Солярис").createAccessibilityNodeInfo().actionList.any { it.label?.toString() == name } })
             main { (row("Солярис").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
-            seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring("Лем\nМир, книга 2\n\nПланета и океан.\n\nВторой абзац.\n\n" + ctx.getString(R.string.about_format, "FB2")), isDialog()); tapOn(withText(R.string.close), isDialog())
+            seen(androidx.test.espresso.matcher.ViewMatchers.withText("Планета и океан.\nВторой абзац."), isDialog()); tapOn(withText(R.string.close), isDialog())
             // заметка к книге, которую не открывали: в "Последних" она от этого не появляется
             main { (row("Солярис").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup()); tapOn(withText(R.string.about_note_add), isDialog())
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.field)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("Мыслящий океан")); tapOn(withText(R.string.save), isDialog())
@@ -122,6 +122,20 @@ class LibraryScreenTest : BookScreen() {
             store.all().single().run { assertEquals("Мыслящий океан", note); assertEquals(0, openedAt) }
             back(); waitFor("все") { titles().size == 2 }; main { (row("Мост").parent as View).findViewById<View>(R.id.more).performClick() }; tapOn(withText(name), isPlatformPopup())
             seen(androidx.test.espresso.matcher.ViewMatchers.withSubstring(ctx.getString(R.string.book_about_none)), isDialog()); tapOn(withText(R.string.close), isDialog())
+        }
+    }
+
+    /** Описание в строке книги: само - только по настройке, у найденной словом из него - вокруг слова и жирным. */
+    @Test fun aboutLines() {
+        docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем", about = "<p>" + "Долгое вступление к книге. ".repeat(9) + "Планета и Океан.</p>")); docs.write("Books/b.fb2", Docs.fb2("Мост"))
+        val p = ru.kost.ruvoice.player.PlayerPrefs(ctx)
+        screen { sc ->
+            fun about(t: String) = main { (row(t).findViewById<TextView>(R.id.about)).run { if (visibility == View.VISIBLE) text else "" } }
+            pick("mem:Books"); waitFor("книги") { titles().toSet() == setOf("Мост", "Солярис") && Library.index.books.all { it.read } }; assertEquals("", about("Солярис").toString())
+            main { v<EditText>(R.id.shelfQuery).setText("океан") }; waitFor("вокруг слова") { titles() == listOf("Солярис") && "Планета и Океан" in about("Солярис") }
+            val t = about("Солярис"); assertTrue("$t", t.startsWith("…"))
+            (t as android.text.Spanned).run { getSpans(0, length, android.text.style.StyleSpan::class.java).single().let { assertEquals("Океан", substring(getSpanStart(it), getSpanEnd(it))) } }
+            p.aboutLines = 2; back(); away(sc); waitFor("начало") { titles().size == 2 && about("Солярис").startsWith("Долгое вступление") }; assertEquals(2, main { row("Солярис").findViewById<TextView>(R.id.about).maxLines }); assertEquals("", about("Мост").toString())
         }
     }
 
@@ -271,7 +285,7 @@ class LibraryScreenTest : BookScreen() {
             assertFalse("без книг выбирать нечего", main { v<View>(R.id.shelfTools).isShown })
             pick("mem:Books"); waitFor("папки") { rows().contains("Сон" to ctx.getString(R.string.library_in_series, "Дронго", "12")) }
             val (bys, sorts) = listOf(R.array.library_bys, R.array.library_sorts).map { ctx.resources.getStringArray(it) }
-            assertEquals(listOf(true, false, false), choose(R.id.libraryBy, bys[1]).map { it.second })
+            assertEquals(listOf(true, false, false, false), choose(R.id.libraryBy, bys[1]).map { it.second })
             waitFor("серии") { titles() == listOf("Дронго", "Одна", "Солярис") }
             assertEquals(listOf(ctx.getString(R.string.library_series), books(3)).joinToString(" · "), rows()[0].second)
             waitFor("сказано") { ctx.getString(R.string.library_shown, bys[1], books(5)) in said }
@@ -280,7 +294,7 @@ class LibraryScreenTest : BookScreen() {
             assertEquals("Дронго", main { v<TextView>(R.id.libraryWhere).run { assertTrue(isShown); text.toString() } })
             main { a.recreate() }; again(); waitFor("та же серия") { titles() == listOf("Холод", "Ночь", "Сон") }
             back(); waitFor("все серии") { titles() == listOf("Дронго", "Одна", "Солярис") }
-            assertEquals(listOf(false, true, false), choose(R.id.libraryBy, bys[2]).map { it.second })
+            assertEquals(listOf(false, true, false, false), choose(R.id.libraryBy, bys[2]).map { it.second })
             waitFor("авторы") { titles() == listOf("Абдуллаев", "Верн", "Лем") }
             choose(R.id.shelfSort, sorts[2]); waitFor("порядок") { ctx.getString(R.string.library_shown, sorts[2], books(5)) in said }
             main { v<EditText>(R.id.shelfQuery).setText("дронго") }; waitFor("поиск по серии") { titles().sorted() == listOf("Ночь", "Сон", "Холод") }

@@ -465,7 +465,7 @@ class BooksFileTest {
         assertEquals("0.75;1.5", take("tempos", "1,5 0,75")); assertNull(take("tempos", "9")); assertNull(take("tempos", 1.5))
         assertEquals("из json шаг приходит Double", 0.1f, take("tempoStep", 0.1)); assertNull(take("tempoStep", 0.3)); assertNull(take("tempoStep", "0.1"))
         assertNull(take("tempoShared", 1))
-        assertEquals(2, take("noteWords", 2.0)); for (k in listOf("noteWords", "imageWords")) { assertNull(take(k, 3)); assertNull(take(k, "1")) }
+        assertEquals(2, take("noteWords", 2.0)); assertNull(take("noteWords", 3)); assertEquals(3, take("imageWords", 3)); assertNull(take("imageWords", 4)); for (k in listOf("noteWords", "imageWords")) assertNull(take(k, "1"))
         assertEquals(3, take("skipBrackets", 3)); assertNull(take("skipBrackets", -1))
         assertEquals(4, take("signPairs", 4)); assertNull(take("signPairs", 5)); assertEquals(3, take("signMath", 3)); assertNull(take("signMath", 4)); assertEquals(2, take("signChess", 2)); assertNull(take("signChess", 3))
         assertEquals(0, take("breakPauses", 0)); assertNull(take("breakPauses", 7)); assertEquals(-1, take("leadIn", -1)); assertNull(take("leadIn", 60_000))

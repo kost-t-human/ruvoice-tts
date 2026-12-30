@@ -1511,6 +1511,31 @@ class ReaderActivityTest : BookScreen() {
         tapOn(withText(R.string.close), isDialog()); open(); assertEquals(listOf(c[0], c[2], c[1]), rows())
     }
 
+    /** Сборник: стрелка сворачивает главу, кнопка все сразу и запоминается, ветка с текущей главой видна и тогда. */
+    @Test fun contentsFold() = reader {
+        val ps = doc.chapters.flatMap { it.paras }.take(6)
+        val nested = doc.copy(chapters = listOf(0, 1, 1, 0, 1, 0).mapIndexed { i, l -> ru.kost.ruvoice.book.Chapter("Глава $i", listOf(ps[i]), l) })
+        fun open(d: ru.kost.ruvoice.book.BookDoc, at: Int) = main { TocDialog(a, d, {}, null, { "" }, {}, {}, {}, {}, {}, {}, true, {}).also { it.update({ "" }, at) } }
+        fun TocDialog.list() = dialog.findViewById<RecyclerView>(R.id.lines)!!
+        fun TocDialog.rows() = main { list().run { (0 until childCount).map { getChildAt(it).findViewById<TextView>(R.id.line).text.toString().last() }.joinToString("") } }
+        fun TocDialog.arrow(i: Int) = main { list().findViewHolderForAdapterPosition(i)!!.itemView.findViewById<View>(R.id.fold) }
+        fun TocDialog.state(i: Int) = main { androidx.core.view.ViewCompat.getStateDescription(list().findViewHolderForAdapterPosition(i)!!.itemView.findViewById(R.id.line)).toString() }
+        fun TocDialog.wants(rows: String) { waitFor("строки $rows") { rows() == rows }; ins.waitForIdleSync() }
+        val here = str(R.string.reader_now_here); val shut = str(R.string.state_collapsed); val opened = str(R.string.state_expanded)
+        var t = open(nested, 4); t.wants("012345")
+        assertEquals(listOf(true, false, false, true, false, false), (0..5).map { i -> t.arrow(i).let { main { it.isShown } } })
+        t.arrow(0).let { v -> main { assertTrue("${v.width}x${v.height}", minOf(v.width, v.height) >= 48 * v.resources.displayMetrics.density - 1); v.performClick() } }
+        t.wants("0345"); assertEquals(shut, t.state(0)); assertEquals(opened, t.state(1)); assertEquals(here, t.state(2))
+        t.arrow(1).let { main { it.performClick() } }; t.wants("035"); assertEquals("ветка с текущей", "$here, $shut", t.state(1))
+        main { t.update({ "" }, 1) }; t.wants("01235"); assertEquals("чтение перешло в свернутую", here, t.state(1))
+        main { t.dialog.findViewById<View>(R.id.foldAll)!!.performClick() }; t.wants("01235"); assertTrue(ReadingPrefs(ctx).tocFolded)
+        main { t.dialog.dismiss() }
+        t = open(nested, 5); t.wants("035")
+        main { t.dialog.findViewById<View>(R.id.foldAll)!!.performClick() }; t.wants("012345"); assertFalse(ReadingPrefs(ctx).tocFolded); main { t.dialog.dismiss() }
+        t = open(doc, 0); waitFor("главы") { t.rows().isNotEmpty() }
+        assertFalse("без вложенных", main { t.dialog.findViewById<View>(R.id.foldAll)!!.isShown }); assertFalse(t.arrow(0).let { main { it.isShown } }); main { t.dialog.dismiss() }
+    }
+
     /** Лист "Голос": высота и громкость пишутся туда, что сейчас действует, и строки названы. */
     @Test fun voiceSheet() {
         val engine = ru.kost.ruvoice.Prefs(ctx); val pitch = engine.pitch; val player = PlayerPrefs(ctx)

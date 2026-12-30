@@ -61,6 +61,9 @@ data class BookDoc(
     /** Книга с партиями: ходы читаются словами ([Chess]). Считается один раз, при открытии ([ru.kost.ruvoice.player.BookFiles.load]). */
     val chess: Boolean by lazy { chessKnown ?: (Layers.of(lang) === Layers.RU && Chess.isBook(chapters.asSequence().flatMap { it.paras }.map { it.text })) }
 
+    /** Места картинок по порядку в тексте, без украшений: по ним картинки считают и листают. */
+    val pictures: List<Int> by lazy { images.filterValues { it.key.isNotEmpty() && !it.decorative }.keys.sorted() }
+
     private val index: List<Pair<Int, Int>> by lazy { chapters.flatMapIndexed { ci, c -> c.paras.indices.map { ci to it } } }
 
     /** Главы для человека: без кусков длинных глав. Продолжение читается сразу за своей главой, переход между ними не виден. */

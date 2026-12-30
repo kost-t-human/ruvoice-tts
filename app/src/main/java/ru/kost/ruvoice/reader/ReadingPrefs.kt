@@ -243,6 +243,8 @@ class ReadingPrefs internal constructor(private val appCtx: Context?, private va
         set(v) { sp.edit().putString("head", HeadPart.join(v)).apply() }
     var markingDay: Marking get() = enumOf("markingDay"); set(v) { sp.edit().putString("markingDay", v.name).apply() }
     var markingNight: Marking get() = enumOf("markingNight"); set(v) { sp.edit().putString("markingNight", v.name).apply() }
+    /** Вложенные главы оглавления свернуты: последний выбор кнопки "Свернуть все". */
+    var tocFolded: Boolean get() = getB("tocFolded"); set(v) = putB("tocFolded", v)
     var markOrder: MarkOrder get() = enumOf("markOrder"); set(v) { sp.edit().putString("markOrder", v.name).apply() }
     fun marking(dark: Boolean) = if (dark) markingNight else markingDay
 

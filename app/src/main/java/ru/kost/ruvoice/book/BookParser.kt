@@ -54,6 +54,32 @@ object BookParser {
         return epubCover(itemTagRe.findAll(opf).map { it.value }.toList(), opf, dirOf(e.name), zip)?.let { zipBytes(zip, it) }
     }
 
+    /** Мельче - украшение, вместо обложки не годится. */
+    internal fun large(head: ByteArray) = ImageHead.size(head).let { it != null && minOf(it.first, it.second) >= 100 }
+    private val picRefRe = Regex("(?:href|src)\\s*=\\s*[\"']([^\"']+)")
+
+    /** Первая крупная картинка текста fb2. */
+    internal fun fb2First(src: BookBytes): ByteArray? {
+        val keys = cuts(src.stream(), null, "<image", '>', "<") { false }.mapNotNull { picRefRe.find(it.head)?.groupValues?.get(1)?.removePrefix("#") }.distinct().take(FIRST); if (keys.isEmpty()) return null
+        val bins = HashMap<String, Cut>(); for ((id, c) in fb2Binaries(src.stream(), null)) bins.putIfAbsent(id.lowercase(), c)
+        fun bytes(c: Cut, n: Long) = src.part(c.first, minOf(c.last - c.first, n).toInt()).let { base64(it, 0, it.size) }
+        return keys.asSequence().mapNotNull { k -> bins[(if (k.all { it < '\u0080' }) k else Book.decode(k.toByteArray(Charsets.ISO_8859_1))).lowercase()] }.filter { it.last - it.first < MAX_COVER / 3 * 4 }
+            .firstOrNull { c -> bytes(c, ImageHead.LIMIT.toLong())?.let(::large) == true }?.let { bytes(it, Long.MAX_VALUE) }
+    }
+    /** То же у epub: страницы по порядку чтения, пока картинка не найдется. */
+    internal fun epubFirst(zip: BookZip): ByteArray? {
+        val e = zip.entries.firstOrNull { it.name.lowercase().endsWith(".opf") } ?: return null; val opf = zip.head(e, 2 shl 20)?.let(Book::decode) ?: return null
+        val items = itemTagRe.findAll(opf).associate { Book.attr(it.value, "id") to Book.attr(it.value, "href") }
+        fun path(dir: String, href: String) = Book.normalize(dir + urlDecode(entities(href.substringBefore('#'))))
+        return itemRefRe.findAll(opf).mapNotNull { items[Book.attr(it.value, "idref")] }.map { path(dirOf(e.name), it) }.distinct().flatMap { page ->
+            checkStop(); val html = zip.find(page)?.let { zip.head(it, 1 shl 20) }?.let(Book::decode).orEmpty()
+            imgTagRe.findAll(html).mapNotNull { picRefRe.find(it.value)?.groupValues?.get(1) }.map { path(dirOf(page), it) }
+        }.take(FIRST).firstOrNull { p -> zip.find(p)?.let { zip.head(it, ImageHead.LIMIT) }?.let(::large) == true }?.let { zipBytes(zip, it) }
+    }
+    private val itemRefRe = Regex("<(?:\\w+:)?itemref\\b[^>]*>"); private val imgTagRe = Regex("<(?:\\w+:)?(?:img|image)\\b[^>]*>", RegexOption.IGNORE_CASE)
+    /** Сколько первых картинок смотреть: дальше обложку уже не ищут. */
+    internal const val FIRST = 50
+
     private fun pictures(zip: BookZip?): List<String> = zip?.entries?.map { it.name }?.filter(::beside)?.map(Book::normalize) ?: emptyList()
     private fun beside(name: String) = name.lowercase().substringAfterLast('.') !in Book.bookExts
     private fun zipSize(zip: BookZip?, path: String) = zip?.find(path)?.let { zip.head(it, ImageHead.LIMIT) }?.let(ImageHead::size)

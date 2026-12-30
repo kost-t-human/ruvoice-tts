@@ -91,6 +91,7 @@ object Help {
             volume.ifEmpty { null }?.let { R.string.help_volume to it }, if (spoken) null else row(R.string.auto_title, R.string.auto_help))
         val buttons = part(R.string.help_buttons,
             R.string.help_steps to ctx.getString(R.string.help_steps_text, step(p.sideShort), step(p.sideLong)),
+            if (spoken) null else row(R.string.help_tips, R.string.help_tips_text),
             row(R.string.help_number, R.string.help_number_text),
             R.string.reader_timer to ctx.getString(R.string.help_timer_text, p.timerMoreMin.let { ctx.resources.getQuantityString(R.plurals.ps_minutes_back, it, it) }),
             if (p.motion) row(R.string.ps_shake, R.string.ps_shake_hint) else null,

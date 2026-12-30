@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.reader
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -120,18 +121,14 @@ class Covers(private val a: Activity) {
     private fun look(b: Book, n: Int, w: Int, h: Int): Got? = try {
         val uri = b.uri(); val stamp = b.stamp ?: stamp(uri); val old = seen[b.id]
         if (old != null && old.stamp == stamp) Got(stamp, old.pic, n)
-        else cache.get("${b.id} $stamp $w") { make(uri, w, h) }.let { j ->
+        else cache.get("${b.id} $stamp $w 2") { make(uri, w, h) }.let { j ->
             if (Thread.interrupted()) null
             else Got(stamp, j?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }) }, n)
         }
     } catch (e: InterruptedException) { null }
         catch (e: Exception) { Got(null, null, n) } catch (e: OutOfMemoryError) { Got(null, null, n) }   // не прочелся: в другой раз
 
-    private fun make(uri: Uri, w: Int, h: Int): ByteArray? =
-        (a.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException()).use { fd ->
-            // длины нет у потока: с места на место по нему не перейти
-            if (fd.statSize < 0) null else BookCover.read(Fd(fd), a.cacheDir)?.let { BookImages.thumb(it, w, h) }
-        }
+    private fun make(uri: Uri, w: Int, h: Int): ByteArray? = find(a, uri)?.let { BookImages.thumb(it.bytes, w, h) }
 
     /** То же, что знает о файле библиотека ([of]). */
     private fun stamp(uri: Uri): String = if (uri.scheme == "file") File(uri.path!!).run { "${length()} ${lastModified()}" }
@@ -153,6 +150,12 @@ class Covers(private val a: Activity) {
 
     companion object {
         val SIZES = listOf(100, 150, 200)
+
+        /** Обложка книги [uri] или первая ее картинка. Не на главном потоке; файл не прочелся - [IOException]. */
+        internal fun find(ctx: Context, uri: Uri): BookCover.Found? = (ctx.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException()).use { fd ->
+            // длины нет у потока: с места на место по нему не перейти
+            if (fd.statSize < 0) null else BookCover.look(Fd(fd), ctx.cacheDir)
+        }
         private val io = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "covers") }
 
         fun of(b: LibBook) = Book(b.file, "${b.size} ${b.time}") { Library.uri(b) }

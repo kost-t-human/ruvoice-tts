@@ -29,6 +29,17 @@ class LibAboutTest {
         assertTrue("описания пропали", about.lost())
     }
 
+    /** Кусок вокруг слова как в книге; описания прежней версии собираются заново. */
+    @Test fun partsAsWritten() {
+        about.put(mapOf("a" to "Начало.\n\nПотом " + "слово ".repeat(20) + "ЁЛКА в доме", "b" to "Без нее"))
+        fun parts(q: String, all: Boolean) = about.parts(LibRules.words(q), 60, all)
+        parts("елка", false).run { assertEquals(setOf("a"), keys); val (s, mid) = getValue("a"); assertTrue(s, mid && s.endsWith("слово ЁЛКА в доме")) }
+        assertEquals(mapOf("b" to ("Без нее" to false)), parts("без", false)); assertEquals("Начало. Потом", parts("", true).getValue("a").first.take(13)); assertEquals(setOf("a", "b"), parts("елка", true).keys)
+        about.close(); android.database.sqlite.SQLiteDatabase.deleteDatabase(file)
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).run { execSQL("CREATE TABLE about(file TEXT PRIMARY KEY, text TEXT NOT NULL)"); execSQL("INSERT INTO about VALUES('a', 'елка')"); version = 1; close() }
+        assertTrue(about.lost()); about.put(mapOf("a" to "Ёлка")); about.again(); about.close(); assertFalse(about.lost()); assertEquals("Ёлка", parts("", true).getValue("a").first)
+    }
+
     /** Начало файла цело, а страницы дальше испорчены: видно это только посреди записи. */
     @Test fun survivesBrokenPages() {
         val all = (0 until 3000).associate { "k$it" to "Старый дом стоит у самой реки $it. ".repeat(10) }
@@ -42,6 +53,8 @@ class LibAboutTest {
         val word = "Старый дом стоит у самой реки, и никто не помнит, кто его построил. "; val text = word.repeat(15).take(1000)
         for (part in (0 until LibRules.MAX).chunked(2000)) about.put(part.associate { "content://x\nprimary:Books/$it.fb2" to if (it == 777) "$text жемчужина" else text })
         val t = List(5) { val s = SystemClock.elapsedRealtime(); assertEquals(1, about.with("жемчужина").size); SystemClock.elapsedRealtime() - s }.sorted()[2]
+        val all = List(3) { val s = SystemClock.elapsedRealtime(); assertEquals(LibRules.MAX, about.parts(emptyList(), 240, all = true).size); SystemClock.elapsedRealtime() - s }.sorted()[1]
+        android.util.Log.i("RuVoiceTest", "начала описаний: $all мс"); assertTrue("начала $all мс", all < 3000)
         android.util.Log.i("RuVoiceTest", "описания: $t мс, файл ${file.length() shr 20} МБ"); assertTrue("$t мс", t < 500)
     }
 }

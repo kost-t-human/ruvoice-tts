@@ -85,8 +85,10 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
     /** Текст абзаца [p] с [from] для синтеза. */
     internal fun text(p: Para, from: Int, afterNote: Boolean = false): TtsText {
         val note = player.noteWords; val pic = player.imageWords
-        return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic < 2) image else "", afterNote, skips(), tidy, caption = pic == 0)
+        return TtsTexts.build(p, from, doc, footnotes(), edits(), if (note < 2) noteStart else "", if (note == 0) noteEnd else "", if (pic == 2) "" else if (pic == 3) numbered(p) else image, afterNote, skips(), tidy, caption = pic != 1)
     }
+    /** "Иллюстрация 7." */
+    private fun numbered(p: Para) = doc.pictures.binarySearch(p.start).let { if (it < 0) image else "${image.dropLast(1)} ${it + 1}${image.last()}" }
     /** Движок, который читает вместо голоса RuVoice. */
     private val other get() = if (ours) null else EnglishProxy.reader(app, engine, aloud)
     /** От чего, кроме текста, зависит звук. Темпа нет: он - дело вывода. Английский движок еще раз: выбранный могли удалить и вернуть. */

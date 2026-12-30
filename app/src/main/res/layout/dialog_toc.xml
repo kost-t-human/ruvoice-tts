@@ -66,6 +66,14 @@
         app:icon="@drawable/ic_swap_vert"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/foldAll"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_marginHorizontal="12dp"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/lines"
         android:layout_width="match_parent"

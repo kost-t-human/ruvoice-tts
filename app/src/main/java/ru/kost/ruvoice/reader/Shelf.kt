@@ -21,6 +21,7 @@ import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.clickLabel
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.library.LibCounts
 import ru.kost.ruvoice.library.LibFilter
 import ru.kost.ruvoice.library.LibOrder
@@ -30,9 +31,9 @@ import ru.kost.ruvoice.player.PlayerPrefs
 import kotlin.reflect.KMutableProperty0
 
 /** Поиск, фильтр и порядок над списком книг, одни и те же у вкладок "Последние" и "Библиотека". [root] - вкладка, [list] - ее
- * строки, [status] - строка под кнопками, [keptFilter] и [keptOrder] - ее настройки, [changed] - показать строки заново. */
+ * строки, [status] - строка под кнопками, [keptFilter] и [keptOrder] - ее настройки, [folders] - книги знают свою папку, [changed] - показать строки заново. */
 class Shelf(private val a: Activity, private val root: ViewGroup, private val list: RecyclerView, private val status: TextView,
-            private val keptFilter: KMutableProperty0<LibFilter>, private val keptOrder: KMutableProperty0<LibOrder>, private val changed: () -> Unit) {
+            private val keptFilter: KMutableProperty0<LibFilter>, private val keptOrder: KMutableProperty0<LibOrder>, private val folders: Boolean, private val changed: () -> Unit) {
     /** Пункт меню; из одной [group] отмечен один. */
     class Item(val text: String, val on: Boolean, val group: Int = 0, val set: () -> Unit)
 
@@ -65,7 +66,7 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
         input.doAfterTextChanged { root.removeCallbacks(type); root.postDelayed(type, 300) }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEARCH) { root.removeCallbacks(type); changed(); hideKeys() }; false }
         tool(R.id.shelfFilter, R.string.library_show, ::words, ::filters)
-        tool(R.id.shelfSort, R.string.library_sort, { sorts[order.by.ordinal] }) { SORTS.map { s -> Item(sorts[s.ordinal], s == order.by) { order = order.copy(by = s) } } }
+        tool(R.id.shelfSort, R.string.library_sort, { sorts[order.by.ordinal] }) { SORTS.filter { folders || it != LibSort.FOLDER }.map { s -> Item(sorts[s.ordinal], s == order.by) { order = order.copy(by = s) } } }
         tools += { back.isChecked = order.back }; back.isChecked = order.back
         TooltipCompat.setTooltipText(back, a.getString(R.string.shelf_back))
         back.setOnClickListener { choose(::sorted) { order = order.copy(back = back.isChecked) } }
@@ -78,7 +79,7 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
 
     /** Кнопка над списком: на ней [now], по касанию меню из [items]. [label] - что она меняет, для чтеца. */
     fun tool(id: Int, label: Int, now: () -> String, items: () -> List<Item>) = root.findViewById<MaterialButton>(id).run {
-        fun name() { text = now(); contentDescription = a.getString(label, text) }
+        fun name() { text = now(); contentDescription = a.getString(label, text); tip() }
         tools += ::name; name(); visibility = View.VISIBLE
         clickLabel(a.getString(R.string.library_choose))
         setOnClickListener {
@@ -168,6 +169,6 @@ class Shelf(private val a: Activity, private val root: ViewGroup, private val li
 
     private companion object {
         /** Порядок пунктов в меню: в [LibSort] он другой, по номерам в настройках. */
-        val SORTS = listOf(LibSort.OPENED, LibSort.ADDED, LibSort.NAME, LibSort.AUTHOR, LibSort.SERIES, LibSort.READ, LibSort.LEFT, LibSort.SIZE)
+        val SORTS = listOf(LibSort.OPENED, LibSort.ADDED, LibSort.NAME, LibSort.AUTHOR, LibSort.SERIES, LibSort.READ, LibSort.LEFT, LibSort.SIZE, LibSort.FOLDER)
     }
 }

@@ -19,13 +19,16 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import ru.kost.ruvoice.R
+import ru.kost.ruvoice.action
 import ru.kost.ruvoice.book.BookDoc
+import ru.kost.ruvoice.clearActions
 import ru.kost.ruvoice.clickLabel
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Place
 import ru.kost.ruvoice.player.PlayerRules
 import ru.kost.ruvoice.player.Skipped
 import ru.kost.ruvoice.say
+import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.uiLocale
 import java.util.Date
 
@@ -37,8 +40,8 @@ import java.util.Date
 class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
                 private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, private val own: () -> Unit, private val splits: Boolean, onClose: () -> Unit) {
-    /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить. */
-    private class Line(val text: String, val offset: Int?, val mark: Place? = null)
+    /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить; [chapter] - номер главы. */
+    private class Line(val text: String, val offset: Int?, val mark: Place? = null, val chapter: Int = -1)
 
     private val chapters = ReaderRules.toc(doc)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_toc, null)
@@ -46,7 +49,11 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private val list: RecyclerView = view.findViewById(R.id.lines)
     private val tabs: TabLayout = view.findViewById(R.id.tabs)
     private val order: MaterialButton = view.findViewById(R.id.marksOrder)
+    private val foldAll: MaterialButton = view.findViewById(R.id.foldAll)
     private val prefs = ReadingPrefs(ctx)
+    /** Главы, внутри которых есть вложенные, и свернутые из них. */
+    private val holders = chapters.indices.filterTo(HashSet()) { ReaderRules.tocHolds(chapters, it) }
+    private val shut = HashSet(if (prefs.tocFolded) holders else emptySet())
     private var lines = emptyList<Line>()
     private var current = -1
     /** Телефон лежит или шрифт крупный: заголовок и "Где я" уступают место списку, иначе ему не хватит и строки. */
@@ -75,6 +82,11 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         view.findViewById<View>(R.id.nextChapter).setOnClickListener { step(1) }
         view.findViewById<View>(R.id.toPage).setOnClickListener { toPage() }
         order.setOnClickListener { askOrder() }
+        foldAll.setOnClickListener {
+            prefs.tocFolded = !prefs.tocFolded
+            shut.clear(); if (prefs.tocFolded) shut += holders - ReaderRules.tocPath(chapters, current)
+            fill(); (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(top(), 0)
+        }
         if (low) where.visibility = View.GONE   // то же говорит номер страницы в шапке
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) { fill(); offerSend(); list.scrollToPosition(if (t.position == 0) top() else 0) }
@@ -102,9 +114,13 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         dialog.keepButtons()
     }
 
-    private fun top() = (current - if (low) 0 else 2).coerceAtLeast(0)
+    /** Строка текущей главы, а если ветку с ней свернули - строка этой ветки. */
+    private fun here() = lines.indexOfLast { it.chapter in 0..current }
+    private fun top() = (here() - if (low) 0 else 2).coerceAtLeast(0)
 
-    private fun fill() {
+    private fun fill() { build(); list.adapter!!.notifyDataSetChanged() }
+
+    private fun build() {
         stay()   // номер строки был из прежнего списка
         val e = entry
         lines = when (tabs.selectedTabPosition) {
@@ -115,11 +131,20 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
                 e?.places.orEmpty().asReversed().distinctBy { it.offset }
                     .filter { p -> listOfNotNull(e?.sessionStart?.offset, timerAt?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) } }
-            else -> chapters.mapIndexed { i, c -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, c.start) } + if (chapters.size > 1 || !splits) emptyList() else listOf(Line(ctx.getString(R.string.reader_heads_hint), null))
+            else -> ReaderRules.tocRows(chapters, shut).map { i -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, chapters[i].start, chapter = i) } + if (chapters.size > 1 || !splits) emptyList() else listOf(Line(ctx.getString(R.string.reader_heads_hint), null))
         }
         order.visibility = if (tabs.selectedTabPosition == 1 && e?.bookmarks.orEmpty().size > 1) View.VISIBLE else View.GONE
         order.text = ctx.getString(R.string.marks_order, ctx.getString(prefs.markOrder.label).replaceFirstChar { it.lowercase(ctx.uiLocale) })
-        list.adapter!!.notifyDataSetChanged()
+        foldAll.visibility = if (tabs.selectedTabPosition == 0 && holders.isNotEmpty()) View.VISIBLE else View.GONE
+        foldAll.setText(if (prefs.tocFolded) R.string.reader_unfold_all else R.string.reader_fold_all)
+    }
+
+    /** Свернуть или развернуть главу в строке [i]. Меняются только строки под ней: фокус чтеца остается на месте. */
+    private fun fold(i: Int) {
+        val c = lines.getOrNull(i)?.chapter ?: return; val was = lines.size
+        if (!shut.remove(c)) shut += c
+        build()
+        list.adapter!!.run { (lines.size - was).let { if (it > 0) notifyItemRangeInserted(i + 1, it) else notifyItemRangeRemoved(i + 1, -it) }; notifyItemChanged(i) }
     }
 
     private fun askOrder() = PopupMenu(ctx, order).run {
@@ -139,14 +164,15 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     fun update(text: () -> String?, chapter: Int) {
         if (chapter == current) return
         where.text = text()
-        val old = current
+        val first = current < 0; val old = here()
         current = chapter
+        val opened = shut.removeAll(ReaderRules.tocPath(chapters, chapter))   // текущая глава видна и в свернутом списке
         if (tabs.selectedTabPosition != 0) return
-        list.adapter!!.notifyItemChanged(chapter)
-        if (old >= 0) { list.adapter!!.notifyItemChanged(old); return }
+        if (opened) fill() else { list.adapter!!.notifyItemChanged(here()); if (old >= 0) list.adapter!!.notifyItemChanged(old) }
+        if (!first) return
         // открыли: текущая глава видна (вместе с парой прежних, если есть место), фокус чтеца на ней
         (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(top(), 0)
-        focus(chapter)
+        focus(here())
     }
 
     /** Заметку закладки [p] поправили: фокус чтеца на ее строку. */
@@ -164,18 +190,28 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val ink = line.textColors; val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove) }
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val ink = line.textColors; val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove); val fold: View = v.findViewById(R.id.fold) }
         override fun getItemCount() = lines.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_place, parent, false))
         override fun onBindViewHolder(h: VH, i: Int) {
             val l = lines[i]
-            val here = tabs.selectedTabPosition == 0 && i == current
+            val here = tabs.selectedTabPosition == 0 && i == here()
             h.line.run {
                 text = l.text
                 setTypeface(null, if (here) Typeface.BOLD else Typeface.NORMAL)
                 setBackgroundResource(if (here) R.drawable.bg_here else R.drawable.bg_line)
                 if (here) setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSecondaryContainer)) else setTextColor(h.ink)   // пара к bg_here: при высоком контрасте он темный
-                say(if (here) ctx.getString(R.string.reader_now_here) else null)
+                val holds = l.chapter in holders; val closed = l.chapter in shut
+                say(listOfNotNull(if (here) ctx.getString(R.string.reader_now_here) else null, if (holds) ctx.getString(if (closed) R.string.state_collapsed else R.string.state_expanded) else null).joinToString(", ").ifEmpty { null })
+                val level = if (l.chapter < 0) 0 else chapters[l.chapter].level.coerceIn(0, 4)   // глубже отступ съел бы название
+                val dp = resources.displayMetrics.density; setPaddingRelative(((24 + 16 * level) * dp).toInt(), paddingTop, ((if (holds) 8 else 24) * dp).toInt(), paddingBottom)
+                clearActions()
+                h.fold.visibility = if (holds) View.VISIBLE else View.GONE
+                if (holds) ctx.getString(if (closed) R.string.reader_unfold else R.string.reader_fold).let { name ->
+                    val turn = { h.bindingAdapterPosition.let { if (it >= 0) fold(it) } }
+                    action(name, turn); h.fold.contentDescription = name; h.fold.tip(); h.fold.rotation = if (closed) 0f else 180f
+                    h.fold.setOnClickListener { turn() }
+                }
                 clickLabel(if (l.offset == null) null else ctx.getString(if (tabs.selectedTabPosition == 0) R.string.reader_go_chapter else R.string.reader_go_place))
                 setOnClickListener { l.offset?.let { go(it); dialog.dismiss() } }
                 isClickable = l.offset != null

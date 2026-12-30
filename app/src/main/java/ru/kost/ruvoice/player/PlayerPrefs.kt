@@ -89,7 +89,7 @@ class PlayerPrefs(ctx: Context) {
     /** Громкость книг поверх громкости RuVoice, 1-3. */
     var loudness: Float
         get() = float("loudness")
-        set(v) { p.edit().putFloat("loudness", v.coerceIn(1f, Pcm.MAX_GAIN)).apply() }
+        set(v) { p.edit().putFloat("loudness", v.coerceIn(LOUD_MIN, Pcm.MAX_GAIN)).apply() }
     /** "Разборчивее в шуме": меньше гула, больше согласных ([BookSound.clear]). */
     var clearVoice: Boolean
         get() = bool("clearVoice")
@@ -227,7 +227,7 @@ class PlayerPrefs(ctx: Context) {
     val noteSound: List<Any>? get() = listOf(noteVoice, noteTempo, notePitch).takeIf { it != listOf("", 1f, 1f) }
     /** От чего зависит еще не посчитанный звук, кроме голоса и темпа: сменилось - считать заново. */
     val heard: Any get() = tone to noteSound
-    /** Картинка вслух: 0 слово и подпись, 1 только слово, 2 молчит. */
+    /** Картинка вслух: 0 слово и подпись, 1 только слово, 2 молчит, 3 слово, номер и подпись. */
     var imageWords: Int
         get() = int("imageWords")
         set(v) { p.edit().putInt("imageWords", v).apply() }
@@ -368,6 +368,9 @@ class PlayerPrefs(ctx: Context) {
         get() = int("coverSize")
         set(v) { p.edit().putInt("coverSize", v).apply() }
     /** Названия в списках целиком, сколько бы строк ни вышло. */
+    var aboutLines: Int
+        get() = int("aboutLines")
+        set(v) { p.edit().putInt("aboutLines", v).apply() }
     var fullTitles: Boolean
         get() = bool("fullTitles")
         set(v) { p.edit().putBoolean("fullTitles", v).apply() }
@@ -452,5 +455,5 @@ class PlayerPrefs(ctx: Context) {
         set(v) { p.edit().putString("recentFilter", v.text()).apply() }
 
     /** [MAX_PAUSE] - запятая и тире, [LONG_PAUSE] - предложение и абзац, мс. */
-    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000; const val LONG_PAUSE = 20_000 }
+    companion object { const val STIR = 0.4f; const val MAX_PAUSE = 3000; const val LOUD_MIN = 0.1f; const val LONG_PAUSE = 20_000 }
 }

@@ -34,17 +34,22 @@ internal fun BookBytes.stream(): InputStream = object : InputStream() {
 }
 
 /** Обложка книги для списка: читаются описание книги и сама картинка, книга не разбирается. Правила те же, что у [BookOpen]: где
- * обложка, говорят его разборщики. Обложки, которую книга не назвала, а разбор узнал бы по первой картинке в тексте, здесь нет. */
+ * обложка, говорят его разборщики. Книга обложки не назвала - годится первая крупная картинка текста ([Found.named] false). */
 internal object BookCover {
-    /** Байты картинки; null - книга обложки не назвала, или это не книга. [src] закрывает тот, кто просил. Прерывается через
+    /** [named] - обложку назвала сама книга, иначе это первая ее картинка. */
+    class Found(val bytes: ByteArray, val named: Boolean)
+    /** Обложка, а нет ее - первая картинка; null - нет и картинок. Остальное как у [read]. */
+    fun look(src: BookBytes, tmp: File? = null): Found? = read(src, tmp)?.let { Found(it, true) } ?: read(src, tmp, first = true)?.let { Found(it, false) }
+
+    /** Байты картинки; null - книга обложки не назвала, или это не книга. [first] - нужна первая картинка текста. [src] закрывает тот, кто просил. Прерывается через
      * Thread.interrupt ([InterruptedException]). [IOException] или [BookError] - файл не прочелся, это не ответ об обложке. */
-    fun read(src: BookBytes, tmp: File? = null): ByteArray? {
+    fun read(src: BookBytes, tmp: File? = null, first: Boolean = false): ByteArray? {
         var shut: IOException? = null
         val s = object : BookBytes by src {
             override fun read(pos: Long, b: ByteArray, off: Int, len: Int): Int = try { src.read(pos, b, off, len) } catch (e: IOException) { shut = e; throw e }
             override fun close() {}
         }
-        val r = try { find(s, tmp, 3) } catch (e: BookError) { if (e.reason == BookError.Reason.NO_SPACE) throw e; null }
+        val r = try { find(s, tmp, 3, first) } catch (e: BookError) { if (e.reason == BookError.Reason.NO_SPACE) throw e; null }
             catch (e: BookChoice) { null } catch (e: IOException) { null } catch (e: RuntimeException) { null } catch (e: StackOverflowError) { null }
         shut?.let { throw it }
         checkStop()
@@ -52,20 +57,23 @@ internal object BookCover {
     }
 
     /** [depth] - сколько оберток еще можно снять. */
-    private fun find(s: BookBytes, tmp: File?, depth: Int): ByteArray? {
+    private fun find(s: BookBytes, tmp: File?, depth: Int, first: Boolean): ByteArray? {
         checkStop()
         val head = s.part(0, 1 shl 16)
-        fun inside(f: File): ByteArray? = try { FileBytes(f).use { find(it, tmp, depth - 1) } } finally { f.delete() }
+        fun inside(f: File): ByteArray? = try { FileBytes(f).use { find(it, tmp, depth - 1, first) } } finally { f.delete() }
         if (!BookFormats.isZip(head)) return when (BookFormats.detect(head, "").format) {
-            BookFormat.FB2 -> BookParser.fb2Cover(s)
-            BookFormat.MOBI -> Pdb(s).use { p -> MobiPart(p, 0).cover()?.removePrefix("rec")?.toInt()?.takeIf { p.len(it) <= BookParser.MAX_COVER }?.let { p.read(it) } }
+            BookFormat.FB2 -> if (first) BookParser.fb2First(s) else BookParser.fb2Cover(s)
+            BookFormat.MOBI -> Pdb(s).use { p -> MobiPart(p, 0).run { if (first) first() else cover() }?.removePrefix("rec")?.toInt()?.takeIf { p.len(it) <= BookParser.MAX_COVER }?.let { p.read(it) } }
             BookFormat.GZ -> if (depth == 0) null else inside(BookZip.toTemp(tmp) { o -> BookZip.gunzip(s.stream(), o) })
             else -> null
         }
         return BookZip(s, null, BookZip.LIMIT, tmp).use { z -> when (BookFormats.detect(z).format) {
-            BookFormat.EPUB -> BookParser.epubCover(z)
+            BookFormat.EPUB -> if (first) BookParser.epubFirst(z) else BookParser.epubCover(z)
             // ponytail: разборщику fb3 нужен файл, поэтому копия целиком; станет их много - научить OfficeZip читать из BookBytes
-            BookFormat.FB3 -> BookZip.toTemp(tmp) { o -> s.stream().use { it.copyTo(o) } }.let { f -> try { Fb3(f).use { it.cover() } } finally { f.delete() } }
+            BookFormat.FB3 -> BookZip.toTemp(tmp) { o -> s.stream().use { it.copyTo(o) } }.let { f -> try { Fb3(f).use { if (first) it.first() else it.cover() } } finally { f.delete() } }
+            // у Word картинки названы по порядку: image1, image2
+            BookFormat.DOCX -> if (!first) null else z.entries.filter { it.name.startsWith("word/media/") }.sortedWith(compareBy({ it.name.length }, { it.name })).take(BookParser.FIRST)
+                .firstOrNull { e -> z.head(e, ImageHead.LIMIT)?.let(BookParser::large) == true }?.let { e -> z.head(e, BookParser.MAX_COVER + 1)?.takeIf { it.size <= BookParser.MAX_COVER } }
             BookFormat.ZIP -> if (depth == 0) null else BookFormats.list(z).items.singleOrNull()?.let { b ->
                 val (zips, e) = BookFormats.find(z, b.path)
                 try { inside(zips.last().temp(e)) } finally { zips.drop(1).forEach { it.close() } }

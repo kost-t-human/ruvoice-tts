@@ -34,6 +34,10 @@ internal class Fb3(private val file: File) : HtmlConverter {
     /** Обложка без разбора текста. */
     fun cover(): ByteArray? { val root = rels(""); return cover(root, root.firstOrNull { it.type == "book" }?.to?.let(::rels)?.firstOrNull { it.type == "body" }?.to ?: "fb3/body.xml")?.let { image(it, BookParser.MAX_COVER) } }
 
+    /** Первая крупная картинка из связей текста. */
+    fun first(): ByteArray? = rels(rels("").firstOrNull { it.type == "book" }?.to?.let(::rels)?.firstOrNull { it.type == "body" }?.to ?: "fb3/body.xml").asSequence().filter { it.type == "image" }.take(BookParser.FIRST)
+        .mapNotNull { r -> r.to.takeIf(::picture)?.let { image(srcKey(it), BookParser.MAX_COVER) } }.firstOrNull(BookParser::large)
+
     /** Связь с миниатюрой; у файлов без нее - картинка текста с именем cover. */
     private fun cover(root: List<Rel>, body: String) = root.firstOrNull { it.type == "thumbnail" }?.to?.takeIf(::picture)?.let(::srcKey)
         ?: rels(body).firstOrNull { it.type == "image" && it.to.substringAfterLast('/').startsWith("cover") }?.to?.takeIf(::picture)?.let(::srcKey)

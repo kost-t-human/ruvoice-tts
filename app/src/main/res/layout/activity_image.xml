@@ -20,6 +20,20 @@
             android:layout_gravity="top|end"
             android:contentDescription="@string/close"
             app:icon="@drawable/ic_close" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/previous"
+            style="@style/ReaderOnImage"
+            android:visibility="invisible"
+            android:layout_gravity="start|center_vertical"
+            android:contentDescription="@string/picture_previous"
+            app:icon="@drawable/ic_chapter_prev" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/next"
+            style="@style/ReaderOnImage"
+            android:visibility="invisible"
+            android:layout_gravity="end|center_vertical"
+            android:contentDescription="@string/picture_next"
+            app:icon="@drawable/ic_chapter_next" />
         <LinearLayout
             android:orientation="horizontal"
             android:gravity="bottom"

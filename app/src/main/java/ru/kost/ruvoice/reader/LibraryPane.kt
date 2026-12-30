@@ -1,9 +1,12 @@
 package ru.kost.ruvoice.reader
 
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -48,7 +51,7 @@ import java.util.concurrent.Executor
 class LibraryPane(private val a: AppCompatActivity, private val io: Executor, private val covers: Covers, private val pick: () -> Unit,
                   private val acts: (LibBook, BookEntry?) -> List<Pair<Int, () -> Unit>>, private val count: (Int) -> Unit) : Library.Watcher {
     /** Одно и то же место, поиск, фильтр и порядок. */
-    private data class Shown(val place: LibPlace, val query: String, val filter: LibFilter, val sort: LibOrder)
+    private data class Shown(val place: LibPlace, val query: String, val filter: LibFilter, val sort: LibOrder, val lines: Int)
     private val root: ViewGroup = a.findViewById(R.id.library)
     private val where: TextView = root.findViewById(R.id.libraryWhere)
     private val list: RecyclerView = root.findViewById(R.id.libraryRows)
@@ -57,7 +60,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private val back = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = up() }
 
     private val prefs = PlayerPrefs(a)
-    private val shelf = Shelf(a, root, list, root.findViewById(R.id.libraryStatus), prefs::libraryFilter, prefs::librarySort) { fill() }
+    private val shelf = Shelf(a, root, list, root.findViewById(R.id.libraryStatus), prefs::libraryFilter, prefs::librarySort, folders = true) { fill() }
     private var place = LibPlace("", by = prefs.libraryBy)
     private var rows = emptyList<LibRow>()
     /** Что показывают [rows]: тот же вид обновляется на месте, другой рисуется заново. */
@@ -154,16 +157,19 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
     private fun fill() {
         if (!Library.loaded) return   // иначе сохраненное место ушло бы наверх пустой библиотеки
         val me = ++turn; val order = sort; val i = Library.index; val q = shelf.query; val old = rows; val shown = view; val done = progress; val at = place
-        val only = shelf.filter; val by = shelf.order; val speed = prefs.bookPerMin; val tempo = prefs.tempo; val shared = prefs.sharedTempo
+        val only = shelf.filter; val by = shelf.order; val speed = prefs.bookPerMin; val tempo = prefs.tempo; val shared = prefs.sharedTempo; val lines = prefs.aboutLines
         io.execute {
             if (me != turn) return@execute
             val seen = done.mapValues { BookRules.seen(BookRules.paced(it.value, shared), speed, tempo) }; val unseen = LibSeen()
             val read = { b: LibBook -> seen[b.file] ?: unseen }
             // где стоят, решает вся библиотека: фильтр ничего не нашел - из папки не выносит
-            val p = i.settle(at); val to = Shown(p, q, only, by); val name = i.name(p)
+            val p = i.settle(at); val to = Shown(p, q, only, by, lines); val name = i.name(p)
             val some = i.only(only, read)
             val words = HashMap<String, Set<String>>(); val about = { w: String -> words.getOrPut(w) { Library.about(a).with(w) } }
-            val want = if (q.isEmpty()) some.rows(p, read, by) else some.search(q, read, by, about)
+            val found = LibRules.words(q); val parts = if (lines == 0 && found.isEmpty()) emptyMap() else Library.about(a).parts(found, 80 * (if (lines == 0) FOUND else lines), all = lines > 0)
+            val want = (if (q.isEmpty()) some.rows(p, read, by) else some.search(q, read, by, about)).let { l -> if (parts.isEmpty()) l else l.map { r ->
+                r.book?.let { parts[it.file] }?.let { (s, mid) -> LibRules.excerpt(s, mid, found) }?.let { (s, m) -> r.copy(about = s, marks = m) } ?: r
+            } }
             val same = shown == to
             val new = if (same && !order) LibRules.calm(old, want) { it.key } else want
             // DiffUtil квадратичен по числу перемен: тысячи строк, которые переставились или появились разом, рисуются заново
@@ -288,8 +294,9 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             val pic = covers.Slot(cover, title, 4)   // имена файлов длинные, а отличаются концом
             val author: TextView = v.findViewById(R.id.author)
             val meta: TextView = v.findViewById(R.id.meta)
+            val about: TextView = v.findViewById(R.id.about)
             val more: View = v.findViewById(R.id.more)
-            fun remeasure() { for (t in listOf(title, author, meta)) t.requestLayout() }   // см. BooksActivity
+            fun remeasure() { for (t in listOf(title, author, meta, about)) t.requestLayout() }   // см. BooksActivity
         }
         override fun getItemCount() = rows.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false))
@@ -300,11 +307,13 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
             h.pic.put(b?.let(Covers::of))
             h.title.text = r.title
             h.author.text = r.author; h.author.visibility = if (r.author.isBlank()) View.GONE else View.VISIBLE
-            val meta = if (dir != null) listOfNotNull(a.getString(when (dir.by) { LibBy.FOLDERS -> R.string.library_folder; LibBy.SERIES -> R.string.library_series; LibBy.AUTHORS -> R.string.library_author }),
+            val meta = if (dir != null) listOfNotNull(a.getString(when (dir.by) { LibBy.FOLDERS -> R.string.library_folder; LibBy.SERIES -> R.string.library_series; else -> R.string.library_author }),
                 books(r.count), if (r.lost) a.getString(R.string.library_lost_row) else null)
                 else listOfNotNull(b?.series?.ifEmpty { null }?.let { s -> b.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s }, if (r.byAbout) a.getString(R.string.library_by_about) else null,
                     live?.takeIf { it.first == b?.file }?.let { BooksActivity.sound(a, it.second) }, BooksActivity.state(a, r.state), r.where.ifEmpty { null })
             h.meta.text = meta.joinToString(" · "); h.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
+            h.about.visibility = if (r.about.isEmpty()) View.GONE else View.VISIBLE; h.about.maxLines = view?.lines?.takeIf { it > 0 } ?: FOUND
+            h.about.text = if (r.marks.isEmpty()) r.about else SpannableString(r.about).apply { for (m in r.marks) setSpan(StyleSpan(Typeface.BOLD), m.first, m.last + 1, 0) }
             h.row.setOnClickListener { if (dir != null) go(dir) else if (b != null) ReaderActivity.open(a, Library.uri(b)) }
             h.row.clickLabel(a.getString(if (dir == null) R.string.books_open_this else if (dir.by == LibBy.FOLDERS) R.string.library_open_folder else R.string.library_open_stack))
             h.row.clearActions(); for ((name, run) in acts(r)) h.row.action(a.getString(name), run)
@@ -316,5 +325,7 @@ class LibraryPane(private val a: AppCompatActivity, private val io: Executor, pr
         }
     }
 
-    private companion object { const val TREE = "libraryTree"; const val DIR = "libraryDir"; const val BY = "libraryBy"; const val TAB = "library" }
+    private companion object { const val TREE = "libraryTree"; const val DIR = "libraryDir"; const val BY = "libraryBy"; const val TAB = "library"
+        /** Строк описания вокруг найденного слова, когда в списке описаний не просили. */
+        const val FOUND = 3 }
 }

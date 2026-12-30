@@ -80,6 +80,19 @@ object ReaderRules {
     /** Номер главы из [toc] с местом [offset]. */
     fun tocIndex(toc: List<Chapter>, offset: Int): Int = toc.indexOfLast { it.start <= offset }.coerceAtLeast(0)
 
+    /** Внутри главы [i] есть вложенные. */
+    fun tocHolds(toc: List<Chapter>, i: Int): Boolean = i + 1 < toc.size && toc[i + 1].level > toc[i].level
+    /** Главы, внутри которых лежит [i]. */
+    fun tocPath(toc: List<Chapter>, i: Int): Set<Int> {
+        var l = toc.getOrNull(i)?.level ?: return emptySet()
+        return (i - 1 downTo 0).filterTo(HashSet()) { j -> (toc[j].level < l).also { if (it) l = toc[j].level } }
+    }
+    /** Номера глав, видных в списке, когда главы [shut] свернуты. */
+    fun tocRows(toc: List<Chapter>, shut: Set<Int>): List<Int> {
+        var under = Int.MAX_VALUE
+        return toc.indices.filter { i -> (toc[i].level <= under).also { if (it) under = if (i in shut) toc[i].level else Int.MAX_VALUE } }
+    }
+
     /** Название главы [i]; без названия - [numbered] от ее номера. */
     fun chapterName(toc: List<Chapter>, i: Int, numbered: (Int) -> String): String = toc[i].title.replace(SPACES, " ").trim().ifEmpty { numbered(i + 1) }
 

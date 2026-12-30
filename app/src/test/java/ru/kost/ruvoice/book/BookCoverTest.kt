@@ -46,6 +46,19 @@ class BookCoverTest {
         assertArrayEquals("оборван на обложке", pic, cover(fb2().let { it.copyOf(it.size - "</binary></FictionBook>".length) }))
     }
 
+    /** Обложка не названа: первая крупная картинка по порядку в тексте, мелкие пропускаются. */
+    @Test fun firstPicture() {
+        fun look(b: ByteArray) = BookCover.look(Tape(b))
+        val small = pic.copyOf().also { for (i in 16..23) it[i] = 0; it[19] = 20; it[23] = 20 }; val other = pic + ByteArray(5)
+        val b = fb2(cover = null, text = "Т</p><image l:href=\"#s.png\"/><image l:href=\"#C.png\"/><image l:href=\"#o.png\"/><p>.", bins = listOf("o.png" to other, "s.png" to small, "c.png" to pic))
+        look(b)!!.run { assertArrayEquals(pic, bytes); assertFalse(named) }; look(fb2())!!.run { assertArrayEquals(pic, bytes); assertTrue(named) }; assertArrayEquals(pic, look(zip("a.fb2" to b))!!.bytes)
+        assertNull("картинок нет", look(fb2(cover = null))); assertNull("одни мелкие", look(fb2(cover = null, text = "Т</p><image l:href=\"#s.png\"/><p>.", bins = listOf("s.png" to small))))
+        val page = "<html><body><img src=\"i/s.png\"/><p>Т</p><img alt=\"a\" src=\"i/%D0%BE.png\"/></body></html>".toByteArray()
+        fun book(vararg more: Pair<String, ByteArray>) = zip("mimetype" to "application/epub+zip".toByteArray(), "META-INF/container.xml" to "<container/>".toByteArray(), "O/b.opf" to "<package><manifest><item id=\"t\" href=\"t.xhtml\"/></manifest><spine><itemref idref=\"t\"/></spine></package>".toByteArray(), *more)
+        look(book("O/t.xhtml" to page, "O/i/s.png" to small, "O/i/о.png" to pic))!!.run { assertArrayEquals(pic, bytes); assertFalse(named) }; assertNull(look(book("O/t.xhtml" to page)))
+        look(MobiMake.mobi(MobiMake.Part("<html><body><p>Текст.</p></body></html>".toByteArray(), images = listOf(small, pic))))!!.run { assertArrayEquals(pic, bytes); assertFalse(named) }
+    }
+
     /** Картинки после обложки не читаются. */
     @Test fun fb2StopsAtCover() {
         val t = Tape(fb2(bins = listOf("c.png" to pic, "a.png" to noise(4_000_000))))

@@ -957,6 +957,7 @@
         <item>Folders</item>
         <item>Series</item>
         <item>Authors</item>
+        <item>Books</item>
     </string-array>
     <string-array name="library_sorts">
         <item>By title</item>
@@ -967,6 +968,7 @@
         <item>Most read first</item>
         <item>Least left first</item>
         <item>Longest first</item>
+        <item>By folder</item>
     </string-array>
     <string name="now_reading">Now reading: %s</string>
     <string name="now_paused">Paused: %s</string>
@@ -1101,6 +1103,10 @@
     <string name="reader_mark_many">Too many bookmarks, the new one was not added</string>
     <string name="player_unsaved">Your place in the book is not being saved</string>
     <string name="player_unsaved_full">The phone storage is full, your place in the book is not being saved</string>
+    <string name="reader_fold">Collapse</string>
+    <string name="reader_unfold">Expand</string>
+    <string name="reader_fold_all">Collapse all</string>
+    <string name="reader_unfold_all">Expand all</string>
     <string name="reader_tab_chapters">Chapters</string>
     <string name="reader_tab_marks">Bookmarks</string>
     <string name="reader_tab_places">Recent</string>
@@ -1677,7 +1683,7 @@
         <item quantity="other">%1$d seconds</item>
     </plurals>
     <string name="ps_loud">Book volume</string>
-    <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Does not affect recording to a file.</string>
+    <string name="ps_loud_hint">Added on top of the phone volume and the RuVoice settings, no more than ×3 together with RuVoice. Below ×1 is quieter than the phone allows. Does not affect recording to a file.</string>
     <string name="ps_clear">Clearer in noise</string>
     <string name="ps_clear_hint">Words are easier to hear on the metro and in the street: less rumble, sharper consonants. In a quiet place the voice sounds flatter, so turn it off there. Does not affect recording to a file.</string>
     <string name="ps_room">Reverb</string>
@@ -1858,7 +1864,7 @@
     <string name="ps_bar_book">Whole book</string>
     <string name="ps_bar_chapter">Current chapter</string>
     <string name="ps_covers">Covers in the list</string>
-    <string name="ps_covers_hint">Shows the book cover next to its title. When off, or when a book has no cover, the first letter of the title is shown.</string>
+    <string name="ps_covers_hint">Shows the book cover next to its title, or the first picture in the book if there is no cover. When off, or when a book has no pictures, the first letter of the title is shown.</string>
     <string name="ps_words_covers">pictures, thumbnails, letter</string>
     <string name="ps_keep_books">Keep the book list in memory</string>
     <string name="ps_keep_books_hint">With hundreds of books, the list and bookmarks open faster, but the app takes more memory. With only a few books there is no difference.</string>
@@ -2569,4 +2575,18 @@
     <string name="ui_size">Text size</string>
     <string name="ui_size_hint">Relative to the size in the phone settings. Does not change the book page</string>
     <string name="ui_words">background, color, font, theme, large, small, paper, sepia, black, contrast, appearance, settings, library, menu</string>
+    <string name="about_cover">Cover</string>
+    <string name="about_picture">Picture from the book</string>
+    <string name="about_cover_open">open full screen</string>
+    <string name="about_more">Show all</string>
+    <string name="picture_place">%1$d of %2$d</string>
+    <string name="picture_previous">Previous picture</string>
+    <string name="picture_next">Next picture</string>
+    <string name="ps_image_number">The word, the number and the caption</string>
+    <string name="ps_about_lines">Description in the library</string>
+    <string name="ps_about_lines_hint">The first lines of the description under the book title. When you search for a word and the description has it, the lines around it are always shown.</string>
+    <string name="ps_about_none">Do not show</string>
+    <string name="ps_words_about">annotation, summary, lines</string>
+    <string name="help_tips">What a button does</string>
+    <string name="help_tips_text">Hold your finger on a button and a hint appears next to it. This works throughout the app, including the library</string>
 </resources>

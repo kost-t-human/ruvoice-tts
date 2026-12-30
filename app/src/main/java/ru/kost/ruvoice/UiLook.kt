@@ -1,11 +1,13 @@
 package ru.kost.ruvoice
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Build
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -13,6 +15,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.theme.MaterialComponentsViewInflater
@@ -158,7 +161,17 @@ object UiLook {
 /** Создает надписи и кнопки из разметки (viewInflaterClass в Theme.RuVoice, AppCompat зовет его по имени). */
 class UiInflater : MaterialComponentsViewInflater() {
     override fun createTextView(c: Context, a: AttributeSet?) = super.createTextView(c, a).also(UiLook::dressed)
-    override fun createButton(c: Context, a: AttributeSet) = super.createButton(c, a).also(UiLook::dressed)
+    override fun createButton(c: Context, a: AttributeSet) = super.createButton(c, a).also(UiLook::dressed).also(::tips)
+    /** Кнопки Material в разметке названы полным именем, их AppCompat отдает сюда. */
+    override fun createView(c: Context, name: String, a: AttributeSet): View? = if (name == MaterialButton::class.java.name) MaterialButton(c, a).also(UiLook::dressed).also(::tips) else super.createView(c, name, a)
+    override fun createImageButton(c: Context?, a: AttributeSet?) = super.createImageButton(c, a).also(::tips)
+    /** Подсказка по долгому нажатию каждой кнопке без слов. Название берется в миг касания: у многих кнопок оно меняется. До Android 8
+     * подсказка заняла бы долгое нажатие кнопки, там она только у кнопок с [tip]. */
+    @SuppressLint("ClickableViewAccessibility")   // касание идет дальше, кнопке
+    private fun tips(v: View) { if (Build.VERSION.SDK_INT >= 26) v.setOnTouchListener { b, e ->
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && (b.tooltipText == null || b.getTag(R.id.auto_tip) != null) && (b as? TextView)?.text.isNullOrEmpty()) { b.tooltipText = b.contentDescription; b.setTag(R.id.auto_tip, true) }
+        false
+    } }
     override fun createCheckBox(c: Context?, a: AttributeSet?) = super.createCheckBox(c, a).also(UiLook::dressed)
     override fun createRadioButton(c: Context?, a: AttributeSet?) = super.createRadioButton(c, a).also(UiLook::dressed)
     override fun createCheckedTextView(c: Context?, a: AttributeSet?) = super.createCheckedTextView(c, a).also(UiLook::dressed)

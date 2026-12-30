@@ -380,7 +380,7 @@ class MenuFitTest : BookScreen() {
             docs.write("Books/a.fb2", Docs.fb2("Солярис", "Лем"))
             main { Library.add(ctx, docs.pick("mem:Books")) {} }; waitFor("книга") { main { Library.index.books.isNotEmpty() } }
             everyLook(Intent(ctx, BooksActivity::class.java), { main { a.findViewById<TabLayout>(R.id.tabs).run { selectTab(getTabAt(1)) }; a.findViewById<View>(R.id.library).findViewById<View>(R.id.shelfFilter).isShown } }) {
-                seen += tools(!look.land, R.id.shelfFilter to 6, R.id.libraryBy to 3, R.id.shelfSort to 8, R.id.shelfBack to 0)
+                seen += tools(!look.land, R.id.shelfFilter to 6, R.id.libraryBy to 4, R.id.shelfSort to 9, R.id.shelfBack to 0)
             }
             assertTrue("$seen", seen >= 16)
         } finally { docs.finish() }

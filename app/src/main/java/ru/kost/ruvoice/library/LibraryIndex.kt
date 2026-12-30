@@ -23,11 +23,11 @@ data class LibBook(val tree: String, val id: String, val dir: String, val name: 
     val format get() = BookRules.format(name)
 }
 
-/** Как разложены книги. */
-enum class LibBy { FOLDERS, SERIES, AUTHORS }
+/** Как разложены книги; BOOKS - никак, одним списком. Номер хранится в настройках: новые - в конец. */
+enum class LibBy { FOLDERS, SERIES, AUTHORS, BOOKS }
 /** Порядок книг: по названию, автору, когда добавлена и открыта, по серии и номеру, больше прочитано, меньше осталось слушать,
- * длиннее. Номер хранится в настройках: новые - в конец. */
-enum class LibSort { NAME, AUTHOR, ADDED, OPENED, SERIES, READ, LEFT, SIZE }
+ * длиннее, по папкам. Номер хранится в настройках: новые - в конец. */
+enum class LibSort { NAME, AUTHOR, ADDED, OPENED, SERIES, READ, LEFT, SIZE, FOLDER }
 /** [back] - в обратном порядке. [code] - одним числом для настроек, обратный порядок отрицательный. */
 data class LibOrder(val by: LibSort = LibSort.NAME, val back: Boolean = false) {
     val code get() = if (back) -1 - by.ordinal else by.ordinal
@@ -68,9 +68,11 @@ class LibCounts(val shows: Map<LibShow?, Int>, val formats: Map<String, Int>)
 data class LibPlace(val tree: String, val dir: String = "", val by: LibBy = LibBy.FOLDERS)
 
 /** Строка на экране: папка или стопка ([folder]) или книга ([book]) и что с ней ([state]).
- * [where] - чем отличить от соседних: имя файла у одноименных, путь в поиске. [byAbout] - нашлось словом из описания. */
+ * [where] - чем отличить от соседних: имя файла у одноименных, путь в поиске. [byAbout] - нашлось словом из описания. [about] - кусок
+ * описания, [marks] - где в нем слова поиска. */
 data class LibRow(val key: String, val title: String, val author: String = "", val folder: LibPlace? = null, val count: Int = 0,
-                  val lost: Boolean = false, val book: LibBook? = null, val state: LibState = LibState(), val where: String = "", val byAbout: Boolean = false)
+                  val lost: Boolean = false, val book: LibBook? = null, val state: LibState = LibState(), val where: String = "", val byAbout: Boolean = false,
+                  val about: String = "", val marks: List<IntRange> = emptyList())
 
 /** Что нашел обход папки. [failed] - подпапки, которые не прочлись, [lost] - не прочлась и сама папка. */
 class LibFound(val books: List<LibBook>, val failed: List<String> = emptyList(), val lost: Boolean = false)
@@ -143,6 +145,7 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
 
     /** Строки папки или стопки [p]: папки по названиям, потом книги. [read] - что с книгой. */
     fun rows(p: LibPlace, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder()): List<LibRow> {
+        if (p.by == LibBy.BOOKS) return flat(books, read, sort, path = sort.by == LibSort.FOLDER)
         if (p.by != LibBy.FOLDERS) return stacks(p, read, sort)
         if (p.tree.isEmpty()) {
             val n = books.groupBy { it.tree }
@@ -170,15 +173,22 @@ class LibIndex(val folders: List<LibFolder> = emptyList(), val books: List<LibBo
         l.natural { name(it.first) }.let { s -> when (sort.by) {
             LibSort.ADDED -> s.by(!sort.back, naturalOrder()) { (_, b) -> b.maxOfOrNull { it.added }?.takeIf { it > 0 } }
             LibSort.OPENED -> s.by(!sort.back, naturalOrder()) { (_, b) -> b.maxOfOrNull { read(it).opened }?.takeIf { it > 0 } }
-            LibSort.NAME, LibSort.AUTHOR, LibSort.SERIES -> if (sort.back) s.asReversed() else s
+            LibSort.NAME, LibSort.AUTHOR, LibSort.SERIES, LibSort.FOLDER -> if (sort.back) s.asReversed() else s
             else -> s
         } }.map { it.first }
 
     /** Книги всей библиотеки, где в названии, авторе, серии, имени файла или описании ([LibAbout.with]) есть все слова [query]. */
     fun search(query: String, read: (LibBook) -> LibSeen, sort: LibOrder = LibOrder(), about: (String) -> Set<String> = NO_ABOUT): List<LibRow> {
         val all = LibRules.found(books, query, about); val named = LibRules.found(all, query).mapTo(HashSet()) { it.file }
+        return flat(all, read, sort, path = true).map { if (it.book!!.file in named) it else it.copy(byAbout = true) }
+    }
+
+    /** Книги [list] из разных папок подряд, [path] - с путем. */
+    private fun flat(list: List<LibBook>, read: (LibBook) -> LibSeen, sort: LibOrder, path: Boolean): List<LibRow> {
         val names = folders.associate { it.tree to it.name }
-        return lines(LibRules.sorted(all, sort, read), read) { listOf(names[it.tree].orEmpty(), it.dir).filter { s -> s.isNotEmpty() }.joinToString("/") }.map { if (it.book!!.file in named) it else it.copy(byAbout = true) }
+        fun path(b: LibBook) = listOf(names[b.tree].orEmpty(), b.dir).filter { it.isNotEmpty() }.joinToString("/")
+        val l = LibRules.sorted(list, if (sort.by == LibSort.FOLDER) LibOrder() else sort, read)
+        return lines(if (sort.by == LibSort.FOLDER) l.groupBy(::path).toList().natural { it.first }.let { if (sort.back) it.asReversed() else it }.flatMap { it.second } else l, read) { if (path) path(it) else "" }
     }
 
     private fun lines(list: List<LibBook>, read: (LibBook) -> LibSeen, where: (LibBook) -> String = { "" }): List<LibRow> {
@@ -252,7 +262,8 @@ object LibRules {
 
     /** Книги по порядку [o]; о которых для него ничего не известно - последними, по названию. */
     fun sorted(books: List<LibBook>, o: LibOrder, read: (LibBook) -> LibSeen): List<LibBook> = books.sortedBy { it.name }.natural { it.label }.run { when (o.by) {
-        LibSort.NAME -> if (o.back) asReversed() else this
+        // папку знает только библиотека ([LibIndex.flat]), внутри одной папки - по названию
+        LibSort.NAME, LibSort.FOLDER -> if (o.back) asReversed() else this
         LibSort.AUTHOR -> by(o.back, PlayerRules::compare) { b -> if (b.author.isBlank()) null else PlayerRules.pieces(surname(b.author)) }
         LibSort.ADDED -> by(!o.back, naturalOrder()) { it.added.takeIf { t -> t > 0 } }
         LibSort.OPENED -> by(!o.back, naturalOrder()) { read(it).opened.takeIf { t -> t > 0 } }
@@ -315,6 +326,17 @@ object LibRules {
     fun surname(author: String) = if (',' in author) author else "${author.trim().substringAfterLast(' ')} $author"
     /** Номер в серии, как его пишут: "12", "2,5". */
     fun number(n: Double, locale: Locale): String = NumberFormat.getInstance(locale).apply { isGroupingUsed = false }.format(n)
+
+    /** Описание одной строкой. */
+    fun line(s: String) = s.replace(SPACES, " ").trim()
+    /** Слова запроса, которые ищутся и в описаниях. */
+    fun words(query: String) = plain(query).split(' ').filter { it.length >= 3 }
+    /** Кусок описания с целого слова и места слов [words] в нем; [mid] - перед куском есть еще текст. */
+    fun excerpt(part: String, mid: Boolean, words: List<String>): Pair<String, List<IntRange>> {
+        val s = if (mid) "…" + part.substringAfter(' ') else part; val low = plain(s)
+        if (low.length != s.length) return s to emptyList()   // у редких букв строчная длиннее
+        return s to words.flatMap { w -> generateSequence(low.indexOf(w).takeIf { it >= 0 }) { i -> low.indexOf(w, i + w.length).takeIf { it >= 0 } }.map { it until it + w.length } }
+    }
 
     /** Регулярное выражение - только где есть что сжимать: зовется на каждую книгу при каждом показе серий и авторов. */
     fun plain(s: String) = s.lowercase().replace('ё', 'е').let { if ("  " in it || it.any { c -> c != ' ' && c.isWhitespace() }) it.replace(SPACES, " ") else it }

@@ -80,6 +80,9 @@ object BookRules {
         return when { at >= now || days(at) == days(now) -> Day.TODAY; days(at) == days(yesterday) -> Day.YESTERDAY; else -> Day.EARLIER }
     }
 
+    /** Описание без пустых строк: иные сайты отбивают ими каждый абзац по нескольку раз. */
+    fun tight(about: String): String = about.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
     /** Файл [path] (канонический) из внутренней папки приложения [pkg], кроме копий книг [books]: присланная извне ссылка
      * на него прочлась бы с нашими правами. */
     fun inside(path: String, pkg: String, books: String): Boolean = path.startsWith("/data/") && "/$pkg/" in path && !path.startsWith("$books/")

@@ -603,7 +603,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             syncs += { text = ReaderSheets.total(context, p.tempo); visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
         })
         section(R.string.ps_group_sound)
-        slider(R.string.ps_loud, { 1f }, 3f, 0.25f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = it }
+        slider(R.string.ps_loud, { PlayerPrefs.LOUD_MIN }, 3f, 0.1f, { "×${number(it)}" }, p::loudness, R.string.ps_loud_hint) { p.loudness = Math.round(it * 10) / 10f }
         toggle(R.string.ps_clear, R.string.ps_clear_hint, p::clearVoice) { p.clearVoice = it }
         fun level(names: List<Int>, all: List<Int>, unit: Int) = { n: Int -> if (n == 0) getString(R.string.ps_warn_none) else getString(unit, n).let { s -> names.getOrNull(all.indexOf(n) - 1)?.let { "${getString(it)}, $s" } ?: s } }
         PlayerRules.ROOMS.let { all -> amount(R.string.ps_room, "room", R.string.ps_num_percent, all, level(listOf(R.string.ps_room_light, R.string.ps_room_medium, R.string.ps_room_strong), all, R.string.books_percent), p::room, note = { getString(R.string.ps_room_hint) }) { p.room = it } }
@@ -647,7 +647,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
                 setText(R.string.ps_note_play); tag = R.string.ps_note_play; setOnClickListener { hearNote() }
                 syncs += { visibility = if (p.footnotes) View.VISIBLE else View.GONE }
             })
-            words(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent), p::imageWords) { p.imageWords = it }
+            oneOf(R.string.ps_image_words, R.string.ps_image_words_hint, listOf(0, 3, 1, 2), { getString(listOf(R.string.ps_image_all, R.string.ps_image_word, R.string.ps_image_silent, R.string.ps_image_number)[it]) }, p::imageWords) { p.imageWords = it }
             words(R.string.ps_brackets, R.string.ps_brackets_hint, listOf(R.string.ps_brackets_none, R.string.ps_brackets_round, R.string.ps_brackets_square, R.string.ps_brackets_both), p::skipBrackets) { p.skipBrackets = it }
             section(R.string.signs_title)
             fun signs(title: Int, hint: Int, kinds: List<Pair<Int, Int>>, zero: () -> String, get: KProperty0<Int>, set: (Int) -> Unit) =
@@ -1082,6 +1082,7 @@ class PlayerSettingsActivity : AppCompatActivity() {
             section(R.string.ps_group_list)
             choice(R.string.ps_cover_size, listOf(R.string.ps_cover_usual, R.string.ps_cover_large, R.string.ps_cover_huge).map { getString(it) }, { Covers.SIZES.indexOf(p.coverSize) }, back = keys("coverSize")) { p.coverSize = Covers.SIZES[it] }
             toggle(R.string.ps_full_titles, R.string.ps_full_titles_hint, p::fullTitles) { p.fullTitles = it }
+            choice(R.string.ps_about_lines, (0..5).map { if (it == 0) getString(R.string.ps_about_none) else resources.getQuantityString(R.plurals.fixes_lines, it, it) }, p::aboutLines, back = keys("aboutLines"), hint = R.string.ps_about_lines_hint) { p.aboutLines = it }
             section(R.string.ps_group_words)
             choice(R.string.ps_marks_order, MarkOrder.entries.map { it.label }, look::markOrder) { look.markOrder = it }
             section(R.string.pron_title)

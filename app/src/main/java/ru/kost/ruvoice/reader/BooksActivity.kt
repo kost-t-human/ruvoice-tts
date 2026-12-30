@@ -101,7 +101,7 @@ class BooksActivity : AppCompatActivity() {
     /** Что показывают [rows]: поиск, фильтр и порядок. */
     private var view: Any? = null
     private val prefs by lazy { PlayerPrefs(this) }
-    private val shelf by lazy { Shelf(this, findViewById(R.id.recent), findViewById(R.id.books), findViewById(R.id.recentStatus), prefs::recentFilter, prefs::recentSort) { fill() } }
+    private val shelf by lazy { Shelf(this, findViewById(R.id.recent), findViewById(R.id.books), findViewById(R.id.recentStatus), prefs::recentFilter, prefs::recentSort, folders = false) { fill() } }
     private val adapter = Adapter()
     /** Книга, открытая в плеере, и звучит ли она. */
     private var live: Pair<String, Boolean>? = null
@@ -457,7 +457,7 @@ class BooksActivity : AppCompatActivity() {
 
     private fun about(uri: String, title: String, author: String) {
         disk({ AboutDialog.read(this, uri) }) { h ->
-            AboutDialog.show(this, h, title, author, { t -> disk({ AboutDialog.keep(applicationContext, uri, title, author, t) }) { about(uri, title, author) } }) { ReaderActivity.open(this, Uri.parse(uri)) }
+            AboutDialog.show(this, h, title, author, { t -> disk({ AboutDialog.keep(applicationContext, uri, title, author, t) }) { about(uri, title, author) } }, open = { ReaderActivity.open(this, Uri.parse(uri)) })
         }
     }
 

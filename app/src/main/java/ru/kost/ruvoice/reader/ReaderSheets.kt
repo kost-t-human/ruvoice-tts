@@ -62,7 +62,7 @@ object ReaderSheets {
         // высота - та, что сейчас действует: общая с RuVoice или своя у книг
         if (player.engineTone) slider(R.string.ps_pitch, 0.5f, 2f, 0.05f, engine.pitch) { engine.pitch = it; PlayerService.recheck() }
         else slider(R.string.ps_pitch, 0.5f, 2f, 0.05f, player.pitch) { player.pitch = it; PlayerService.prefsChanged() }
-        slider(R.string.ps_loud, 1f, 3f, 0.25f, player.loudness) { player.loudness = it; PlayerService.prefsChanged() }
+        slider(R.string.ps_loud, PlayerPrefs.LOUD_MIN, 3f, 0.1f, player.loudness) { player.loudness = it; PlayerService.prefsChanged() }
         fun row(title: Int, value: String, go: () -> Unit) = d.layoutInflater.inflate(R.layout.item_picker, into, false).let { v ->
             into.addView(v); v.findViewById<TextView>(R.id.title).setText(title); v.findViewById<TextView>(R.id.hint).text = value
             v.asButton(); v.setOnClickListener { d.dismiss(); go() }

@@ -103,7 +103,7 @@ class PlayerSettingsTest : BookScreen() {
         pick(R.string.ps_voice, 1); assertTrue(p.voice.isNotEmpty()); pick(R.string.ps_voice, 0); assertEquals("", p.voice)
         slide(R.string.reader_tempo, 1.45f); waitFor("темп") { p.tempo == 1.45f }
         step(R.string.reader_tempo, R.id.less); waitFor("темп на шаг") { p.tempo == 1.4f }
-        slide(R.string.ps_loud, 2.25f); assertEquals(2.25f, p.loudness); assertEquals("×${ReaderRules.tempo(2.25f, a.uiLocale)}", main { row(R.string.ps_loud).findViewById<TextView>(R.id.value).text.toString() })
+        slide(R.string.ps_loud, 0.1f); assertEquals("тише обычного", 0.1f, p.sound.gain); slide(R.string.ps_loud, 2.3f); assertEquals(2.3f, p.loudness); assertEquals("×${ReaderRules.tempo(2.3f, a.uiLocale)}", main { row(R.string.ps_loud).findViewById<TextView>(R.id.value).text.toString() })
         flip(R.string.ps_clear); assertTrue(p.clearVoice)
         flip(R.string.reader_read_notes); assertFalse(p.footnotes)
         flip(R.string.ps_tidy); assertTrue(r.tidySpaces)

@@ -153,6 +153,17 @@ class ReaderRulesTest {
         assertEquals(0, ReaderRules.tocIndex(toc, 0)); assertEquals(0, ReaderRules.tocIndex(toc, toc[1].start - 1)); assertEquals(1, ReaderRules.tocIndex(toc, toc[1].start))
     }
 
+    /** Сборник: книги, в них части и главы. */
+    @Test fun tocFolds() {
+        val toc = listOf(0, 1, 2, 2, 1, 0, 2, 0).map { Chapter("", emptyList(), it) }
+        assertEquals(listOf(0, 1, 5), toc.indices.filter { ReaderRules.tocHolds(toc, it) })
+        assertEquals(setOf(0, 1), ReaderRules.tocPath(toc, 3)); assertEquals(setOf(5), ReaderRules.tocPath(toc, 6))
+        assertEquals(emptySet<Int>(), ReaderRules.tocPath(toc, 0)); assertEquals(emptySet<Int>(), ReaderRules.tocPath(toc, -1))
+        assertEquals(toc.indices.toList(), ReaderRules.tocRows(toc, emptySet()))
+        assertEquals(listOf(0, 5, 7), ReaderRules.tocRows(toc, setOf(0, 1, 5)))
+        assertEquals("внутренняя", listOf(0, 1, 4, 5, 6, 7), ReaderRules.tocRows(toc, setOf(1)))
+    }
+
     /** Последняя пройденная в этой главе: продолжение длинной главы - та же глава, метка без текста сноски не в счет. */
     @Test fun lastNotePassed() {
         var off = 0

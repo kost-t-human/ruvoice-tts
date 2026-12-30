@@ -56,6 +56,15 @@
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
+            <TextView
+                android:id="@+id/about"
+                android:visibility="gone"
+                android:ellipsize="end"
+                android:paddingTop="4dp"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
         </LinearLayout>
         <!-- вместо "⋮", пока выбирают несколько; касание и речь - у всей строки -->
         <com.google.android.material.checkbox.MaterialCheckBox

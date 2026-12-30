@@ -281,6 +281,9 @@ internal class MobiPart(private val pdb: Pdb, private val base: Int, images: Int
     fun cover(): String? = (exth[201]?.first()?.takeIf { it.size >= 4 }?.idx(0)?.takeIf { it >= 0 }?.plus(1) ?: exth[129]?.first()?.let { embedRe.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)?.toIntOrNull(32))
         ?.takeIf { pdb.len(firstImage + it - 1) > 0 }?.let(::picture)?.takeIf { it.isNotEmpty() }
 
+    /** Первая крупная картинка: записи с ними стоят подряд, как в книге. */
+    fun first(): String? = (firstImage until minOf(pdb.size, firstImage + BookParser.FIRST)).firstOrNull { i -> pdb.len(i) > 0 && pdb.read(i, ImageHead.LIMIT).let { isImage(it, 0) && BookParser.large(it) } }?.let { "rec$it" }
+
     private fun huff(): Huff {
         val at = field(112); val n = field(116)
         if (at <= 0 || n < 2 || n > 1024) throw BookError(BookError.Reason.DAMAGED, "HUFF")

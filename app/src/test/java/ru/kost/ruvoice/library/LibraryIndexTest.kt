@@ -158,6 +158,21 @@ class LibraryIndexTest {
         assertEquals("папка с недавно открытой книгой выше", listOf("/п2", "/п1", "В", "А", "Б"), names(i.rows(i.top, { LibSeen(opened = mapOf("Д" to 3L, "В" to 9L)[it.title] ?: 0) }, by(LibSort.OPENED))))
     }
 
+    /** Все книги одним списком; по папкам - с путем, внутри папки по названию. */
+    @Test fun flatList() {
+        val i = LibIndex(listOf(books), listOf(book("п10", "1.fb2", "А"), book("п2", "2.fb2", "Я"), book("", "3.fb2", "Б"), book("п2", "4.fb2", "В"))); val p = LibPlace("", by = LibBy.BOOKS)
+        assertEquals(listOf("А", "Б", "В", "Я"), names(i.rows(p, none))); assertTrue(i.rows(p, none).all { it.where.isEmpty() }); assertNull(i.up(p)); assertEquals(p, i.settle(p)); assertEquals(4, i.within(p, "").size)
+        i.rows(p, none, by(LibSort.FOLDER)).let { r -> assertEquals(listOf("Б", "В", "Я", "А"), names(r)); assertTrue(r.last().where, r.last().where.endsWith("/п10")) }
+        assertEquals("папки обратно, книги в них - нет", listOf("А", "В", "Я", "Б"), names(i.rows(p, none, by(LibSort.FOLDER, back = true)))); assertEquals(listOf("Б", "В", "Я", "А"), names(i.search("fb2", none, by(LibSort.FOLDER))))
+        assertEquals("в папках - как по названию", names(i.rows(i.top, none)), names(i.rows(i.top, none, by(LibSort.FOLDER))))
+    }
+
+    @Test fun aboutExcerpt() {
+        fun marked(p: String, mid: Boolean, q: String) = LibRules.excerpt(p, mid, LibRules.words(q)).let { (s, m) -> s to m.map { s.substring(it) } }
+        assertEquals("Ёлка и ёлки у елки" to listOf("Ёлк", "ёлк", "елк"), marked("Ёлка и ёлки у елки", false, "елк")); assertEquals("начато с целого слова", "…большой дом" to listOf("дом"), marked("ень большой дом", true, "Дом на"))
+        assertEquals("Дом" to emptyList<String>(), marked("Дом", false, "")); assertEquals("Раз два три", LibRules.line(" Раз\n\n два \tтри "))
+    }
+
     /** Чего о книге не знаем, то в конце, и в обратном порядке тоже; сами неизвестные - по названию. */
     @Test fun unknownIsLast() {
         val all = listOf(book("", "1.fb2", "Б", "Яна Белова", size = 9).copy(series = "Дронго", number = 10.0, added = 5), book("", "2.fb2", "А", size = 7), book("", "3.fb2", "В", "Анна Горина", size = 8).copy(series = "дронго", number = 2.0, added = 9),
@@ -166,7 +181,7 @@ class LibraryIndexTest {
         fun order(s: LibSort, back: Boolean = false) = LibRules.sorted(all, by(s, back)) { seen[it.title] ?: LibSeen() }.joinToString("") { it.title }
         for ((s, want) in listOf(LibSort.NAME to ("АБВГД" to "ДГВБА"), LibSort.AUTHOR to ("БВДАГ" to "ВДБАГ"), LibSort.ADDED to ("ВБАГД" to "БВАГД"), LibSort.OPENED to ("ВБАГД" to "БВАГД"),
             LibSort.SERIES to ("ВБДАГ" to "БВДАГ"), LibSort.READ to ("АБВГД" to "ВБАГД"), LibSort.LEFT to ("БВАГД" to "ВБАГД"),
-            LibSort.SIZE to ("ВБДАГ" to "БВАДГ"))) {
+            LibSort.SIZE to ("ВБДАГ" to "БВАДГ"), LibSort.FOLDER to ("АБВГД" to "ДГВБА"))) {
             assertEquals("$s", want.first, order(s)); assertEquals("$s обратно", want.second, order(s, back = true))
         }
         for (s in LibSort.entries) { assertEquals("список из одной", listOf(all[3]), LibRules.sorted(all.subList(3, 4), by(s), none)); assertTrue(LibRules.sorted(emptyList(), by(s, true), none).isEmpty()) }
