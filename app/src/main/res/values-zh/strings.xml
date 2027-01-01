@@ -1021,10 +1021,11 @@
     <string name="reader_timer_every">每次开始朗读时启用</string>
     <string name="reader_asleep">从入睡处开始</string>
     <string name="reader_asleep_title">从哪里开始朗读？</string>
-    <string name="reader_asleep_quiet">安静下来时：%s</string>
-    <string name="reader_asleep_touch">最后一次触摸之后：%s</string>
-    <string name="reader_asleep_timer">设置定时的位置：%s</string>
-    <string name="reader_asleep_stop">停止处：%s</string>
+    <string name="reader_asleep_quiet">安静下来时</string>
+    <string name="reader_asleep_touch">最后一次触摸之后</string>
+    <string name="reader_asleep_timer">设置定时的位置</string>
+    <string name="reader_asleep_stop">停止处</string>
+    <string name="reader_toc_page">第 %s 页</string>
     <string name="reader_asleep_gone">“从入睡处开始”按钮已消失</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
     <string name="reader_last_start">上次从这里开始听：%s</string>

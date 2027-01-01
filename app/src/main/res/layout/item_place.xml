@@ -6,17 +6,32 @@
     android:gravity="center_vertical"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-    <TextView
-        android:id="@+id/line"
-        android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:minHeight="48dp"
-        android:paddingHorizontal="24dp"
-        android:paddingVertical="8dp"
-        android:textAppearance="?attr/textAppearanceBodyLarge"
+    <FrameLayout
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/line"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="8dp"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <!-- страница главы: лежит на строке, фон и нажатие у них общие; место под нее оставляет TocDialog -->
+        <TextView
+            android:id="@+id/linePage"
+            android:importantForAccessibility="no"
+            android:layout_gravity="end|center_vertical"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </FrameLayout>
     <LinearLayout
         android:orientation="vertical"
         android:layout_width="wrap_content"

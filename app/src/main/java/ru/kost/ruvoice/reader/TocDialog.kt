@@ -1,8 +1,15 @@
 package ru.kost.ruvoice.reader
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextUtils
 import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.TextAppearanceSpan
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -12,6 +19,7 @@ import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.children
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
@@ -33,16 +41,32 @@ import ru.kost.ruvoice.tip
 import ru.kost.ruvoice.uiLocale
 import java.util.Date
 
+/** Строка о событии: что случилось - цветом, [words] - слова книги, [place] - страница, мельче. Без цвета не видно, где кончается одно и
+ * начинается другое. */
+internal fun eventText(ctx: Context, event: String?, words: String?, place: String): CharSequence = SpannableStringBuilder().apply {
+    fun add(s: String, look: Int, color: Int?, bold: Boolean = false) {
+        if (isNotEmpty()) append("\n")
+        val at = length; append(s)
+        setSpan(TextAppearanceSpan(ctx, look), at, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (color != null) setSpan(ForegroundColorSpan(MaterialColors.getColor(ctx, color, Color.GRAY)), at, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (bold) setSpan(StyleSpan(Typeface.BOLD), at, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    if (event != null) add(event, com.google.android.material.R.style.TextAppearance_Material3_LabelLarge, androidx.appcompat.R.attr.colorPrimary, bold = true)
+    if (!words.isNullOrEmpty()) append(if (isEmpty()) words else "\n$words")
+    add(place, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium, com.google.android.material.R.attr.colorOnSurfaceVariant)
+}
+
 /** Оглавление книги: "Где я", соседние главы, переход к странице и три списка: главы (открыт на текущей), закладки в выбранном
  * порядке, недавние места, новые сверху. [toPage] - окно "Перейти", [name] - глава и страница места, [skipped] -
  * непрочитанное из-за ошибок. [go] - перейти к месту, [step] - к соседней главе (окно остается открытым, строка "Где я"
  * обновляется), [note] - открыть заметку закладки (null - заметок в списке нет), [remove] - удалить закладку, [send] - отправить
- * закладки текстом, [own] - вернуть главы, как в файле, [splits] - книгу без глав можно разбить. */
+ * закладки текстом, [own] - вернуть главы, как в файле, [splits] - книгу без глав можно разбить, [page] - номер страницы места. */
 class TocDialog(private val ctx: Context, private val doc: BookDoc, private val toPage: () -> Unit,
                 private val skipped: Skipped?, private val name: (Int) -> String, private val go: (Int) -> Unit, step: (Int) -> Unit,
-                private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, private val own: () -> Unit, private val splits: Boolean, onClose: () -> Unit) {
+                private val note: ((Place) -> Unit)?, private val remove: (Place) -> Unit, send: (List<Place>) -> Unit, private val own: () -> Unit, private val splits: Boolean, onClose: () -> Unit,
+                private val page: (Int) -> String? = { null }) {
     /** [offset] null - просто надпись; [mark] - закладка, ее можно удалить; [chapter] - номер главы. */
-    private class Line(val text: String, val offset: Int?, val mark: Place? = null, val chapter: Int = -1)
+    private class Line(val text: CharSequence, val offset: Int?, val mark: Place? = null, val chapter: Int = -1)
 
     private val chapters = ReaderRules.toc(doc)
     private val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_toc, null)
@@ -125,11 +149,11 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         stay()   // номер строки был из прежнего списка
         val e = entry
         lines = when (tabs.selectedTabPosition) {
-            1 -> prefs.markOrder.sort(e?.bookmarks.orEmpty()).map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(it.text + "\n" + ctx.getString(R.string.reader_mark_line, p.note), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
-            2 -> { val timerAt = e?.timerAt?.takeUnless { t -> e.sessionStart?.let { ReaderRules.sameSentence(doc, it.offset, t.offset) } == true }; (listOfNotNull(skipped?.let { Line(ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count) + "\n" + name(it.first), it.first) },
-                e?.sessionStart?.let { Line(ctx.getString(R.string.reader_session_start, time(it.at)) + "\n" + words(it), it.offset) },
-                timerAt?.let { Line(ctx.getString(R.string.reader_timer_start, time(it.at)) + "\n" + words(it), it.offset) },
-                e?.slept?.let { Line(ctx.getString(R.string.reader_asleep_stop, ReaderRules.firstWords(doc, it.last)) + "\n" + name(it.last), it.last) }) +
+            1 -> prefs.markOrder.sort(e?.bookmarks.orEmpty()).map { p -> line(p, p).let { if (note == null || p.note.isEmpty()) it else Line(TextUtils.concat(it.text, "\n", ctx.getString(R.string.reader_mark_line, p.note)), p.offset, p) } }.ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_marks), null)) }
+            2 -> { val timerAt = e?.timerAt?.takeUnless { t -> e.sessionStart?.let { ReaderRules.sameSentence(doc, it.offset, t.offset) } == true }; (listOfNotNull(skipped?.let { Line(eventText(ctx, ctx.resources.getQuantityString(R.plurals.reader_skipped, it.count, it.count), null, name(it.first)), it.first) },
+                e?.sessionStart?.let { Line(eventText(ctx, ctx.getString(R.string.reader_session_start, time(it.at)), words(it), name(it.offset)), it.offset) },
+                timerAt?.let { Line(eventText(ctx, ctx.getString(R.string.reader_timer_start, time(it.at)), words(it), name(it.offset)), it.offset) },
+                e?.slept?.let { Line(eventText(ctx, ctx.getString(R.string.reader_asleep_stop), ReaderRules.firstWords(doc, it.last), name(it.last)), it.last) }) +
                 e?.places.orEmpty().asReversed().distinctBy { it.offset }
                     .filter { p -> listOfNotNull(e?.sessionStart?.offset, timerAt?.offset, e?.slept?.last).none { ReaderRules.sameSentence(doc, it, p.offset) } }.map { line(it) }).ifEmpty { listOf(Line(ctx.getString(R.string.reader_no_places), null)) } }
             else -> ReaderRules.tocRows(chapters, shut).map { i -> Line(ReaderRules.chapterName(chapters, i) { ctx.getString(R.string.reader_chapter_n, it) }, chapters[i].start, chapter = i) } + if (chapters.size > 1 || !splits) emptyList() else listOf(Line(ctx.getString(R.string.reader_heads_hint), null))
@@ -148,6 +172,12 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
         list.adapter!!.run { (lines.size - was).let { if (it > 0) notifyItemRangeInserted(i + 1, it) else notifyItemRangeRemoved(i + 1, -it) }; notifyItemChanged(i) }
     }
 
+    /** Номера страниц уточнились. Меняются на месте: перерисованная строка увела бы фокус чтеца. */
+    fun pages() {
+        if (tabs.selectedTabPosition != 0) return
+        for (v in list.children) (list.getChildViewHolder(v) as Adapter.VH).let { h -> h.bindingAdapterPosition.let { i -> lines.getOrNull(i)?.let { (list.adapter as Adapter).number(h, it, i == here()) } } }
+    }
+
     private fun askOrder() = PopupMenu(UiLook.menu(ctx), order).run {
         for (o in MarkOrder.entries) menu.add(1, 0, 0, ctx.getString(o.label)).setChecked(o == prefs.markOrder).setOnMenuItemClickListener { prefs.markOrder = o; fill(); list.scrollToPosition(0); true }
         menu.setGroupCheckable(1, true, true)
@@ -157,7 +187,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     /** Слов нет в записи о своем тексте (OwnText): они берутся из него самого. */
     private fun words(p: Place) = p.words.ifEmpty { ReaderRules.para(doc, p.offset).let { PlayerRules.words(it.text, p.offset - it.start) } }
         .ifEmpty { ctx.getString(R.string.book_illustration) }
-    private fun line(p: Place, mark: Place? = null) = Line(words(p) + "\n" + name(p.offset) + " · " + BooksActivity.day(ctx, p.at) + ", " + time(p.at), p.offset, mark)
+    private fun line(p: Place, mark: Place? = null) = Line(eventText(ctx, null, words(p), name(p.offset) + " · " + BooksActivity.day(ctx, p.at) + ", " + time(p.at)), p.offset, mark)
     private fun time(at: Long) = DateFormat.getTimeFormat(ctx).format(Date(at))
 
     /** Чтение перешло в другую главу ([chapter] - номер), [text] - "Где я" на этот момент. Внутри главы строка не меняется:
@@ -191,9 +221,18 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
     private fun stay() { focusing?.let(list::removeCallbacks); focusing = null }
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val ink = line.textColors; val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove); val fold: View = v.findViewById(R.id.fold) }
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) { val line: TextView = v.findViewById(R.id.line); val page: TextView = v.findViewById(R.id.linePage); val dim = page.textColors; val ink = line.textColors; val note: View = v.findViewById(R.id.note); val remove: View = v.findViewById(R.id.remove); val fold: View = v.findViewById(R.id.fold) }
         override fun getItemCount() = lines.size
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) = VH(LayoutInflater.from(ctx).inflate(R.layout.item_place, parent, false))
+        /** Страница главы справа и место под нее в строке. */
+        fun number(h: VH, l: Line, here: Boolean) = h.page.run {
+            val n = if (l.chapter < 0) null else page(chapters[l.chapter].start); val dp = resources.displayMetrics.density
+            val end = ((if (l.chapter in holders) 8 else 24) * dp).toInt()
+            text = n; visibility = if (n == null) View.GONE else View.VISIBLE
+            setPaddingRelative(0, 0, end, 0); setTextColor(if (here) h.line.textColors else h.dim)
+            h.line.setPaddingRelative(h.line.paddingStart, h.line.paddingTop, end + if (n == null) 0 else (paint.measureText(n) + 12 * dp).toInt(), h.line.paddingBottom)
+            h.line.contentDescription = n?.let { "${l.text}, " + ctx.getString(R.string.reader_toc_page, it.removePrefix("≈")) }
+        }
         override fun onBindViewHolder(h: VH, i: Int) {
             val l = lines[i]
             val here = tabs.selectedTabPosition == 0 && i == here()
@@ -205,7 +244,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 val holds = l.chapter in holders; val closed = l.chapter in shut
                 say(listOfNotNull(if (here) ctx.getString(R.string.reader_now_here) else null, if (holds) ctx.getString(if (closed) R.string.state_collapsed else R.string.state_expanded) else null).joinToString(", ").ifEmpty { null })
                 val level = if (l.chapter < 0) 0 else chapters[l.chapter].level.coerceIn(0, 4)   // глубже отступ съел бы название
-                val dp = resources.displayMetrics.density; setPaddingRelative(((24 + 16 * level) * dp).toInt(), paddingTop, ((if (holds) 8 else 24) * dp).toInt(), paddingBottom)
+                val dp = resources.displayMetrics.density; setPaddingRelative(((24 + 16 * level) * dp).toInt(), paddingTop, paddingEnd, paddingBottom)
                 clearActions()
                 h.fold.visibility = if (holds) View.VISIBLE else View.GONE
                 if (holds) ctx.getString(if (closed) R.string.reader_unfold else R.string.reader_fold).let { name ->
@@ -217,6 +256,7 @@ class TocDialog(private val ctx: Context, private val doc: BookDoc, private val 
                 setOnClickListener { l.offset?.let { go(it); dialog.dismiss() } }
                 isClickable = l.offset != null
             }
+            number(h, l, here)
             h.remove.visibility = if (l.mark == null) View.GONE else View.VISIBLE
             h.remove.contentDescription = ctx.getString(R.string.reader_mark_remove, l.mark?.let(::words))
             h.remove.setOnClickListener { l.mark?.let { m ->

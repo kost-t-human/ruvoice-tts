@@ -1053,10 +1053,12 @@
     <string name="reader_timer_every">Заводить каждый раз при запуске</string>
     <string name="reader_asleep">С места, где уснул</string>
     <string name="reader_asleep_title">Откуда читать?</string>
-    <string name="reader_asleep_quiet">Когда затихли: %s</string>
-    <string name="reader_asleep_touch">После последнего касания: %s</string>
-    <string name="reader_asleep_timer">Когда завели таймер: %s</string>
-    <string name="reader_asleep_stop">У остановки: %s</string>
+    <string name="reader_asleep_quiet">Когда затихли</string>
+    <string name="reader_asleep_touch">После последнего касания</string>
+    <string name="reader_asleep_timer">Когда завели таймер</string>
+    <string name="reader_asleep_stop">Где чтение остановилось</string>
+    <!-- Номер страницы у главы в оглавлении, для экранного чтеца. -->
+    <string name="reader_toc_page">страница %s</string>
     <string name="reader_asleep_gone">Кнопка \"С места, где уснул\" убрана</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
     <string name="reader_last_start">Прошлый раз слушали отсюда: %s</string>

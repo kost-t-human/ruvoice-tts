@@ -728,9 +728,11 @@ class ReaderActivityTest : BookScreen() {
                 val names = listOf(R.string.reader_asleep_quiet, R.string.reader_asleep_touch, R.string.reader_asleep_stop)
                 lateinit var list: android.widget.ListView
                 onView(isAssignableFrom(android.widget.ListView::class.java)).inRoot(isDialog()).check { v, _ -> list = v as android.widget.ListView }
-                val said = main { List(list.count) { list.getItemAtPosition(it).toString() } }
+                fun rows() = main { List(list.count) { list.getItemAtPosition(it).toString() } }
+                waitFor("страницы в окне") { rows().all { Regex("%.*\\d").containsMatchIn(it.substringAfterLast("\n")) } }
+                val said = rows()
                 assertEquals("$said", 3, said.size)
-                names.forEachIndexed { k, id -> assertTrue("$said", said[k].startsWith(str(id, "").trim())) }
+                names.forEachIndexed { k, id -> assertTrue("$said", said[k].startsWith(str(id) + "\n")) }
                 tapOn(withText(said[i]), isDialog())
                 playing()
                 assertTrue("место $i: ${now.offset}, ждали $place", now.offset in place - 500..place + 200)
@@ -781,8 +783,8 @@ class ReaderActivityTest : BookScreen() {
                 waitFor("кнопка") { shown(R.id.asleep) }
                 press(R.id.asleep)
                 if (back > 0) {
-                    onView(withText(startsWith(str(R.string.reader_asleep_stop, "Наконец")))).inRoot(isDialog()).check(matches(isDisplayed()))
-                    tapOn(withText(startsWith(str(R.string.reader_asleep_touch, "Первым"))), isDialog())
+                    onView(withText(startsWith(str(R.string.reader_asleep_stop) + "\nНаконец"))).inRoot(isDialog()).check(matches(isDisplayed()))
+                    tapOn(withText(startsWith(str(R.string.reader_asleep_touch) + "\nПервым")), isDialog())
                 }
                 playing()
                 assertEquals(if (back > 0) p.start else third, states.drop(n).first { it.playing && it.wordEnd > it.offset }.offset)
@@ -1713,7 +1715,12 @@ class ReaderActivityTest : BookScreen() {
         PlayerPrefs(ctx).backOver = 0   // книга молчит, а тест про кнопку
         waitFor("сверстано") { !main { pv.book!!.estimated() } }
         assertNull(now.back)
-        press(R.id.contents); tapOn(withText("Глава 3"), isDialog())
+        press(R.id.contents)
+        // у глав справа страница, чтецу она же словами
+        val third = main { "${pv.book!!.number(doc.chapters[2].start)!!.first}" }
+        onView(org.hamcrest.Matchers.allOf(withText("Глава 3"), androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Глава 3, " + str(R.string.reader_toc_page, third)))).inRoot(isDialog()).check(matches(isDisplayed()))
+        onView(org.hamcrest.Matchers.allOf(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.linePage), withText(third), androidx.test.espresso.matcher.ViewMatchers.hasSibling(withText("Глава 3")))).inRoot(isDialog()).check(matches(isDisplayed()))
+        tapOn(withText("Глава 3"), isDialog())
         waitFor("глава 3") { now.offset == doc.chapters[2].start && now.back != null }
         waitFor("кнопка возврата") { shown(R.id.pill) }
         val n = main { pv.book!!.number(now.back!!.offset)!!.first }

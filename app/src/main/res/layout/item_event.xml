@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строка окна "Откуда читать?": событие, слова книги и страница (eventText). Фон при нажатии рисует сам список. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="center_vertical"
+    android:minHeight="48dp"
+    android:paddingHorizontal="24dp"
+    android:paddingVertical="12dp"
+    android:textAppearance="?attr/textAppearanceBodyLarge"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

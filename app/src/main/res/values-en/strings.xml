@@ -1028,10 +1028,11 @@
     <string name="reader_timer_every">Set it every time reading starts</string>
     <string name="reader_asleep">From where I fell asleep</string>
     <string name="reader_asleep_title">Where to read from?</string>
-    <string name="reader_asleep_quiet">When you went still: %s</string>
-    <string name="reader_asleep_touch">After the last touch: %s</string>
-    <string name="reader_asleep_timer">Where the timer was set: %s</string>
-    <string name="reader_asleep_stop">Where it stopped: %s</string>
+    <string name="reader_asleep_quiet">When you went still</string>
+    <string name="reader_asleep_touch">After the last touch</string>
+    <string name="reader_asleep_timer">Where the timer was set</string>
+    <string name="reader_asleep_stop">Where it stopped</string>
+    <string name="reader_toc_page">page %s</string>
     <string name="reader_asleep_gone">The \"From where I fell asleep\" button is gone</string>
     <!-- Плашка, когда книгу открыли через сутки и больше; в ней первые слова места. -->
     <string name="reader_last_start">Last time you listened from here: %s</string>

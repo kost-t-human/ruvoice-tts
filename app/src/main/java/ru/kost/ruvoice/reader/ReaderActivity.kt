@@ -44,6 +44,7 @@ import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHO
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ArrayAdapter
 import android.widget.CompoundButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -1218,7 +1219,7 @@ class ReaderActivity : AppCompatActivity() {
         pv.grown()
         if (v != null) { show(b.anchor, v); land(); pill() }
         else if (!b.estimated() || pv.contentDescription == getString(R.string.reader_page)) if (pv.scroll) pv.describe() else pv.turn(pv.page, byVoice = true)   // в подписи страницы появился номер или стал точным
-        number(); controls()
+        number(); controls(); toc?.pages(); asleepPages?.invoke()
     }
 
     /** Листнули туда, где голоса нет. */
@@ -1549,6 +1550,8 @@ class ReaderActivity : AppCompatActivity() {
         if (focused) focusPlay()
     }
 
+    private var asleepPages: (() -> Unit)? = null
+
     /** После сна честных мест до четырех: где телефон шевельнулся последний раз (поворачиваются и во сне), где его трогали, где
      * завели таймер (больше не трогали - это и есть последнее касание) и где чтение встало. Слова - откуда и правда пойдет чтение, от отметки это чуть раньше. Везде одно предложение - спрашивать не о чем. */
     private fun askAsleep() {
@@ -1559,8 +1562,14 @@ class ReaderActivity : AppCompatActivity() {
         val places = listOfNotNull(quiet, touch, timer, R.string.reader_asleep_stop to PlayerService.readFrom(s.offset, asleep = false)).distinctBy { it.second }
         fun read(i: Int) = jump(places[i].second, play = true)
         if (places.size == 1) { read(0); return }
-        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title)
-            .setItems(places.map { (name, at) -> getString(name, ReaderRules.firstWords(doc, at)) }.toTypedArray()) { _, i -> read(i) }.setNegativeButton(R.string.cancel, null).show().own()
+        fun rows() = places.map { (name, at) -> eventText(this, getString(name), ReaderRules.firstWords(doc, at), hitPlace(at)) }
+        val list = ArrayAdapter(this, R.layout.item_event, ArrayList(rows())).apply { setNotifyOnChange(false) }
+        // книгу только открыли: страницы еще считаются, номера встанут в открытое окно
+        asleepPages = { val new = rows(); if (new.indices.any { "${new[it]}" != "${list.getItem(it)}" }) { list.clear(); list.addAll(new); list.notifyDataSetChanged(); list.setNotifyOnChange(false) } }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reader_asleep_title).setAdapter(list) { _, i -> read(i) }
+            .setNegativeButton(R.string.cancel, null).setOnDismissListener { asleepPages = null }.show().own().listView.run {
+                divider = ColorDrawable(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant)); dividerHeight = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+            }
     }
 
     // --- где я, окна и меню ---
@@ -1577,10 +1586,13 @@ class ReaderActivity : AppCompatActivity() {
         return listOfNotNull(chapterName(offset), page).joinToString(". ")
     }
 
+    /** "112", пока номера неточны - "≈112". */
+    private fun pageShort(offset: Int): String? { val b = kept.pages; return b?.number(offset)?.let { (n) -> if (b.estimated()) "≈$n" else "$n" } }
+
     /** "43 %, стр. 112"; пока номера неточны - "стр. ≈112". */
     private fun hitPlace(offset: Int): String {
-        val b = kept.pages; val percent = getString(R.string.books_percent, ReaderRules.percent(offset, kept.doc?.length ?: 0))
-        return b?.number(offset)?.let { (n) -> getString(R.string.reader_hit_place, percent, if (b.estimated()) "≈$n" else "$n") } ?: percent
+        val percent = getString(R.string.books_percent, ReaderRules.percent(offset, kept.doc?.length ?: 0))
+        return pageShort(offset)?.let { getString(R.string.reader_hit_place, percent, it) } ?: percent
     }
 
     /** "12 мин", "5 ч 20 мин"; пусто, если считать нечего. */
@@ -1611,7 +1623,7 @@ class ReaderActivity : AppCompatActivity() {
         val show = { e: BookEntry? -> if (toc === t) t.entry = e }
         t = TocDialog(this, doc, ::goTo, now.skipped, ::placeText, { jump(it) }, ::chapter,
             if (prefs.markNotes) { p -> editNote(p, p.note) {} } else null,
-            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { heads("") }, !OwnText.mine(uri), { if (toc === t) toc = null })
+            { m -> disk({ store.update(uri) { e -> PlayerRules.unmark(e, m, System.currentTimeMillis()) }; PlayerService.marksChanged(); PlacesFolder.push(this); store.get(uri) }, then = show) }, { sendMarks(doc, it) }, { heads("") }, !OwnText.mine(uri), { if (toc === t) toc = null }, ::pageShort)
         toc = t; t.dialog.own(); t.update(::where, chapterNow())
         disk({ store.get(uri) }, then = show)
     }
