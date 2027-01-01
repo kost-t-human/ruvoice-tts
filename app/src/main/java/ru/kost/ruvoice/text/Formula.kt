@@ -55,6 +55,8 @@ internal object Formula {
     private val nounRe = Regex("""(?<!\p{L})(?:(?:под)?множеств|матриц|вектор|точ(?:к|ек)|букв|функци|фигур|(?:под)?пространств|оператор|событи|плоскост|отрез|переменн|величин|чис(?:л|ел)|коэффициент|параметр|дискриминант|уравнени|сил|масс|скорост|пусть|столб(?:е)?ц|колонк|ячейк|ос[ьи])\p{L}{0,4}\s$""", RegexOption.IGNORE_CASE)
     /** "том i" - римская цифра. */
     private val romanRe = Regex("""(?<!\p{L})(?:том|част|глав|раздел|книг|век|акт|сцен|тип|групп|класс|верси|пункт|уров)\p{L}{0,3}\s$""", RegexOption.IGNORE_CASE)
+    /** Слова, при которых цифру читает Normalizer.romanNumerals. */
+    private val romanPartRe = Regex("""(?<!\p{L})(?:том|част|глав|раздел|книг|акт)\p{L}{0,3}\s$""", RegexOption.IGNORE_CASE)
     private val romanSlashRe = Regex("""\s?/\s?\d""")
     private val nameRe = Regex("""[А-ЯЁ][а-яё]+\s$"""); private val quantityRe = Regex("""^(?:\s?[—–,.;:)(=]|$|\s[а-яё]+(?:ов|ев|ей|ек|ок)(?!\p{L}))""")
     /** Латинская "c" вместо предлога: "игрока c небольшой погрешностью". */
@@ -121,7 +123,7 @@ internal object Formula {
             val c = s[i]; val p = s.getOrNull(i - 1)
             if (c.isWhitespace() || p != null && (p.isLetterOrDigit() || p in "_'’@#\\" || p == '.' && s.getOrNull(i - 2)?.isLetterOrDigit() == true)) { i++; continue }
             // "Часть I / 003": римская цифра и номер, не деление
-            if (c in "IVXivx" && romanSlashRe.matchesAt(s, i + 1) && romanRe.containsMatchIn(s.substring(maxOf(0, i - 20), i))) { i++; continue }
+            if (c in "IVX" && romanSlashRe.matchesAt(s, i + 1) && romanPartRe.containsMatchIn(s.substring(maxOf(0, i - 20), i))) { i++; continue }
             val toks = trim(scan(s, i), s, i)
             if (toks.isEmpty()) { i++; continue }
             val end = toks.last().end

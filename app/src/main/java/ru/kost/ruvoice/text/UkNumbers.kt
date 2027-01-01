@@ -261,7 +261,7 @@ object UkNumbers {
             val b = m.groupValues[2].toLongOrNull() ?: return@replace digits(m.groupValues[1]) + " на " + digits(m.groupValues[2]) + m.groupValues[3]
             val u = unitOf(m.groupValues[4])
             // падеж по предлогу, как у десятичной: «близько 2/5» → «близько двох п'ятих»; не дробь — «на» («24/7», «1990/91»)
-            if (a >= 1 && (b in 2..20 && a < b || b in ROUND_DENOMS && (b != 2L || a < 10)))   // «345/2» — номер
+            if (a >= 1 && (b in 2..20 && a < b || b in ROUND_DENOMS && (b != 2L || a < 10 || u != null || Normalizer.inFormula(s, m.range))))   // «345/2» — номер
                 fraction(a, b, decimalCase(s, m.range.first) ?: Case.NOM) + (u?.let { " " + unitGen(it) } ?: m.groupValues[3])
             else cardinal(a) + " на " + cardinal(b) + m.groupValues[3]
         }

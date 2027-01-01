@@ -35,6 +35,31 @@ class MorphRulesTest {
         assertEquals("сила тока и разделить на два", p("сила тока I / 2"))
     }
 
+    /** Ревью 01.01.2027: рядом единица, мера или формула — доля, а не номер. */
+    @Test fun slashSharesStayShares() {
+        val a = TestData.data().allowed
+        fun p(s: String) = Normalizer.prepare(s, a)
+        assertEquals("пятнадцать вторых километра", p("15/2 км"))
+        assertEquals("одиннадцать вторых килограмма муки", p("11/2 кг муки"))
+        assertEquals("дом три четвёртых километра от моря", p("дом 3/4 км от моря"))
+        assertEquals("икс равно пятнадцать вторых", p("x = 15/2"))
+        assertEquals("сумма равна пятнадцати вторым", p("сумма равна 15/2"))
+        assertEquals("просидел дома три четвёртых дня", p("просидел дома 3/4 дня"))
+        assertEquals("в доме девять дробь тринадцать", p("в доме 9/13"))
+        assertEquals("дома три дробь пять улицы ленина", p("дома 3/5 улицы Ленина"))
+        assertEquals("в д+оме один дробь два", p("в до́ме 1/2"))
+        assertEquals("под номером пять дробь семь", p("под № 5/7"))
+        assertEquals("номера пять дробь семь, шесть дробь семь", p("№№ 5/7, 6/7"))
+        assertEquals("и так далее одна вторая часа", p("и т. д. 1/2 часа"))
+        assertEquals("вэ ч+э двенадцать тысяч триста сорок пять", p("В/Ч12345"))
+        assertEquals("группа и разделить на три", p("Группа I / 3"))
+        assertEquals("в тысяча девятьсот двадцать четвёртом, двадцать пятом году", p("в 1924/25 году"))
+        val be = BelNormalizer.prepare("345/2, 7/2, x = 15/2", TestData.cisAllowed); val uk = UkNormalizer.prepare("345/2, 7/2, x = 15/2", TestData.cisAllowed)
+        assertEquals(be, listOf(true, true, true), listOf("дроб два" in be, "сем другіх" in be, "пятнаццаць другіх" in be))
+        assertEquals(uk, listOf(true, true, true), listOf("на два" in uk, "сім других" in uk, Regex("п.ятнадцять других").containsMatchIn(uk)))
+        assertEquals("трыста сорак пяць дроб два.", BelNormalizer.prepare("345дроб2.", TestData.cisAllowed))
+    }
+
     @Test fun trillionsBeforeNounNoCrash() {
         // final-rereview-6: число от триллиона перед существительным шло в cardinal/Declension.cardinal, где старшим
         // разрядом был миллиард, и below1000 падал на hundreds[10] (ArrayIndexOutOfBounds в TTS-пути)

@@ -2168,13 +2168,22 @@ object Normalizer {
     // цепочка «10 / 20 / 30», «12 / 05 / 2020» и «6204 / 2RS» (буква сразу за знаменателем) — не дробь
     private val spacedSlashNotFracBehind = Regex("""(?:№\s*|\d[.,]|\d\s*/\s*|(?:[*×÷]|умножить на|разделить на|плюс|минус)\s*)$""")
     private val spacedSlashNotFracAhead = Regex("""^(?:\s*/\s*\d|[\p{L}\d]|\s*г(?:\.|од)|-[а-яё]|[.,]\d|\s*(?:[=*×÷]|равно|умножить|разделить|плюс|минус)(?![а-яё]))""")
-    // «в/ч 345/2», «дом 3/5», «№ 7/12», «Том 2 / 002» — номер, не доля: «a дробь b» (жалоба 01.01.2027)
-    private val slashNumberBehind = Regex("""(?:№|(?<![\p{L}+])(?:вэ ч\+э|в/ч|войсков\p{L}+ част\p{L}+|номер\p{L}{0,3}|дом(?:а|у|ом|е)?|д\.|квартир\p{L}{1,2}|корпус\p{L}{0,2}|том(?:а|у|ом|е)?|глав(?:а|ы|е|у|ой)|выпуск\p{L}{0,2}))\s*$""", RegexOption.IGNORE_CASE)
+    // «в/ч 345/2», «№ 7/12», «кв. 3/5» — номер, не доля: «a дробь b» (жалоба 01.01.2027); и следующий в ряду: «№№ 5/7, 6/7»
+    private val slashNumberBehind = Regex("""(?<!\p{L})(?:вэ чэ|войсков\p{L}+ част\p{L}+|номер\p{L}{0,3}(?:\s+\d+/\d+\s*(?:,|и|или))*|(?<!т\.\s?)д\.|кв\.|гл\.|вып\.|квартир\p{L}{1,2}|выпуск\p{L}{0,2})\s*$""", RegexOption.IGNORE_CASE)
+    // «дом 3/5», но «дом 3/4 км от моря»; у формы на «-а/-ы» ещё и «просидел дома 3/4 дня», «главы 2/3 книги»
+    private val slashPlaceBehind = Regex("""(?<!\p{L})(?:дом(?:(а)|у|ом|е)?|корпус(?:(а)|\p{L}{0,2})|том(?:(а)|у|ом|е)?|глав(?:а|(ы)|е|у|ой))\s*$""", RegexOption.IGNORE_CASE)
+    private val slashUnitAhead by lazy { Regex("""^\s*(?=\p{L}{2}|[мч](?!\p{L}))(?:$unitAltPattern)(?![\p{L}\d/])""") }
+    private val streetAheadRe = Regex("""^\s+(?:улиц|переулк|проспект|площад|бульвар|шоссе|квартал)""", RegexOption.IGNORE_CASE)
+    private val formulaBehindRe = Regex("""(?:[=+×÷*]|(?:равн|роўн)\p{L}{1,3}|дорівнює|плюс|минус|мінус|умножить на|разделить на)\s*$""", RegexOption.IGNORE_CASE)
+    private val formulaAheadRe = Regex("""^\s*(?:[=+×÷*]|(?:равно|роўна|дорівнює|плюс|минус|мінус|умножить|разделить)(?!\p{L}))""", RegexOption.IGNORE_CASE)
+    /** Число в [r] — часть выражения: «x = 15/2», «11/2 = 5,5»; общее с белорусским и украинским. */
+    internal fun inFormula(s: String, r: IntRange) = formulaBehindRe.containsMatchIn(s.substring(maxOf(0, r.first - 20), r.first)) ||
+        formulaAheadRe.containsMatchIn(s.substring(r.last + 1).take(20))
     // «Том 2-й / 002» (было «Том II / 002»): слэш без паузы пропадал, и числа сливались в «второй два»
-    private val ordinalSlashRe = Regex("""(?<=\d-[а-яё]{1,3})\s?/\s?(?=\d)""")
+    private val ordinalSlashRe = Regex("""(?<=\d-(?:[йяеюмх]|[а-яё]{2,3}))\s?/\s?(?=\d)""")
     // знак «№» читает numberRe вместе с цифрами, а их здесь уже заберёт «дробь»
-    private val numberSlashRe = Regex("""№\s*(?=\d+/\d+(?![\d/]))""")
-    private fun fractionsSlash(text: String) = ordinalSlashRe.replace(numberSlashRe.replace(text, "номер "), ", ").let { t -> fractionSlashRe.replace(t) { m ->
+    private val numberSlashRe by lazy { Regex(numberSignRe.pattern + """(?=\d+/\d+(?![\d/]))""", RegexOption.IGNORE_CASE) }
+    private fun fractionsSlash(text: String) = ordinalSlashRe.replace(if ('/' in text) numberSigns(text, numberSlashRe) else text, ", ").let { t -> fractionSlashRe.replace(t) { m ->
         val (a, b) = m.destructured
         if (' ' in m.value && (spacedSlashNotFracBehind.containsMatchIn(t.substring(0, m.range.first)) ||
                 spacedSlashNotFracAhead.containsMatchIn(t.substring(m.range.last + 1)))) return@replace m.value
@@ -2182,8 +2191,13 @@ object Normalizer {
         // «5/3 стакана», «7/3 часа» — неправильная дробь перед мерой в род. п. тоже словами («пять третьих»)
         val measure = bn in 3..4 && an != null && an in 1..30 && measureAheadRe.containsMatchIn(t.substring(m.range.last + 1))
         // «14/2», «345/2» — номер; «7/2» — «семь вторых». Ведущий ноль («1 / 007») бывает только у номера
-        val number = a.length > 1 && a[0] == '0' || b[0] == '0' || slashNumberBehind.containsMatchIn(t.substring(0, m.range.first))
-        if (!number && an != null && bn != null && an >= 1 && (bn in 2..20 && an < bn || measure || bn == 2 && an < 10 || bn == 10 || bn == 100 || bn == 1000 || bn == 10000)) {
+        val left = t.substring(maxOf(0, m.range.first - 80), m.range.first).replace("+", ""); val right = t.substring(m.range.last + 1)
+        val unit = slashUnitAhead.containsMatchIn(right)
+        fun gen(plural: Boolean) = tailNoun(right)?.let { it != 0 && Case.GEN in Morph.nounCases(it, plural) } == true && !streetAheadRe.containsMatchIn(right)
+        val place = slashPlaceBehind.find(left)
+        val share = place != null && an != null && bn != null && an < bn && (unit || place.groupValues.drop(1).any { it.isNotEmpty() } && (gen(false) || gen(true)))
+        val number = a.length > 1 && a[0] == '0' || b[0] == '0' || slashNumberBehind.containsMatchIn(left) || place != null && !share
+        if (!number && an != null && bn != null && an >= 1 && (bn in 2..20 && an < bn || measure || bn == 2 && (an < 10 || unit || inFormula(t, m.range) || gen(false)) || bn == 10 || bn == 100 || bn == 1000 || bn == 10000)) {
             val before = t.substring(0, m.range.first)
             fracCaseBehind.firstOrNull { it.first.containsMatchIn(before) }?.let { (_, case) ->
                 return@replace Declension.cardinal(an.toLong(), case, feminine = true) + " " +
@@ -2635,8 +2649,6 @@ object Normalizer {
         Regex("""(?<![\p{L}\d])кол-в(о|а|у|ом|е)(?![\p{L}])""", RegexOption.IGNORE_CASE) to "количеств$1",
         Regex("""(?<![\p{L}\d])ж/д(?![\p{L}])""", RegexOption.IGNORE_CASE) to "железнодорожный",
         Regex("""(?<![\p{L}\d])б/у(?![\p{L}])""", RegexOption.IGNORE_CASE) to "бывший в употреблении",
-        // буквами, как говорят: падеж «войсковой части» взять неоткуда
-        Regex("""(?<![\p{L}\d/])в/ч(?![\p{L}/])""", RegexOption.IGNORE_CASE) to "вэ ч+э",
         // «ок.»/«кв.» только перед числом, пробел — часть замены (как у «п.» выше)
         Regex("""(?<![\p{L}\d])ок\.\s*(?=\d)""", RegexOption.IGNORE_CASE) to "около ",
         Regex("""(?<![\p{L}\d])кв\.\s*(?=\d)""", RegexOption.IGNORE_CASE) to "квартира ",
@@ -2736,9 +2748,10 @@ object Normalizer {
         """(?:(?<![\p{L}\d])(${signPrepCase.keys.joinToString("|")})\s+)?(№№|§§|№|§)\s*(?=\d)""", RegexOption.IGNORE_CASE)
     // «в § 4.2 и § 4.3» — второй знак через «и»/запятую в падеже первого
     private val signAfterAndRe = Regex("""(?:\s+(?:и|или)|,)\s*$""")
-    private fun numberSigns(text: String): String {
+    private fun numberSigns(text: String) = numberSigns(text, numberSignRe)
+    private fun numberSigns(text: String, re: Regex): String {
         var lastCase: Case? = null; var lastEnd = -100
-        return numberSignRe.replace(text) { m ->
+        return re.replace(text) { m ->
         val (prep, sign) = m.destructured
         val forms = signForms.getValue(sign.take(1))
         val chained = prep.isEmpty() && m.range.first - lastEnd < 30 && signAfterAndRe.containsMatchIn(text.substring(0, m.range.first))
@@ -4433,6 +4446,8 @@ object Normalizer {
     // «штраф –5», «[–6]»: в книгах минус у числа набирают коротким тире
     private val bookMinusRe = Regex("""(?:(?<=^|[\[(])|(?<=[а-яё,] ))–(?=\d)""")
     private val otherDigitRe = Regex("""(?![0-9])\p{Nd}""")
+    // буквами, как говорят: падеж «войсковой части» взять неоткуда
+    private val armyUnitRe = Regex("""(?<![\p{L}\d/])в/ч(?:(?![\p{L}\d/])|(?=\d))""", RegexOption.IGNORE_CASE)
     private fun numbersInner(text: String, rules: Rules): String {
         // Каждый проход — под своим ключом Rules (вкладка «Правила»); выключенный просто пропускаем.
         fun step(key: String, f: (String) -> String): (String) -> String = if (rules.on(key)) f else { t -> t }
@@ -4490,6 +4505,8 @@ object Normalizer {
         s = step("roman", ::arabicCentury)(s)
         s = step("roman", ::romanNumerals)(s)
         // до дат и единиц: «Р-7А» иначе «семь ампер», «УР-100Н» — «сто ньютонов»
+        // и «в/ч»: «Ч12345» он прочёл бы кодом
+        s = step("abbrev") { t -> armyUnitRe.replace(t) { if (t.getOrNull(it.range.last + 1)?.isDigit() == true) "вэ ч+э " else "вэ ч+э" } }(s)
         s = step("letter_digit", ::cyrCodes)(s)
         s = step("abbrev", ::bio)(s)
         if (rules.on("times") || rules.on("pair_time")) s = timeDotRanges(s)
