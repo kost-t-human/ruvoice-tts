@@ -289,7 +289,7 @@ object BelNormalizer {
     private fun footnotes(t: String, glued: Boolean) =
         FOOTNOTE_RE.replace(t, "").let { if (glued) GLUED_FOOTNOTE_RE.replace(it, "") else it }.replace(DOUBLE_SPACE_RE, " ")
     private val FOOTNOTE_RE = Regex("""\[\d+\]|\{\d+\}""")
-    private val GLUED_FOOTNOTE_RE = Regex("""(?<=(?<![#@\p{L}])\p{L}?[а-яёіў]{3,40})(?:(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еіюя])(\d{1,2})(?=\s)|""" +
+    private val GLUED_FOOTNOTE_RE = Regex("""(?<=(?<![#@\p{L}\d])\p{L}?[а-яёіў]{3,40})(?:(?<!дроб)(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еіюя])(\d{1,2})(?=\s)|""" +
         """[¹²³⁴⁵⁶⁷⁸⁹⁰]{1,3}(?=[\s.,;:!?)»…—–]|$)|\(\d{1,3}\)(?=[\s.,;:!?)»…—–]|$))""")
     private val DOUBLE_SPACE_RE = Regex(" {2,}")
 

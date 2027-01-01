@@ -195,7 +195,7 @@ object UkNormalizer {
     private fun footnotes(t: String, glued: Boolean) =
         FOOTNOTE_RE.replace(t, "").let { if (glued) GLUED_FOOTNOTE_RE.replace(it, "") else it }.replace(DOUBLE_SPACE_RE, " ")
     private val FOOTNOTE_RE = Regex("""\[\d+\]|\{\d+\}""")
-    private val GLUED_FOOTNOTE_RE = Regex("""(?-i:(?<=(?<![#@\p{L}])\p{L}?[а-яєіїґ'’ʼ]{3,40})(?:(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еєіїюя])(\d{1,2})(?=\s)|""" +
+    private val GLUED_FOOTNOTE_RE = Regex("""(?-i:(?<=(?<![#@\p{L}\d])\p{L}?[а-яєіїґ'’ʼ]{3,40})(?:(?<!дріб)(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еєіїюя])(\d{1,2})(?=\s)|""" +
         """[¹²³⁴⁵⁶⁷⁸⁹⁰]{1,3}(?=[\s.,;:!?)»…—–]|$)|\(\d{1,3}\)(?=[\s.,;:!?)»…—–]|$)))""", RegexOption.IGNORE_CASE)
     private val DOUBLE_SPACE_RE = Regex(" {2,}")
 

@@ -14,6 +14,27 @@ class MorphRulesTest {
     @Before fun load() { Normalizer.morph = Morph.open(File(TestData.root(), "app/src/main/assets/morph.bin")) }
     @After fun unload() { Normalizer.morph = null }
 
+    /** Номер через слэш — не доля, и хвост не пропадает (жалоба 01.01.2027). */
+    @Test fun slashNumbers() {
+        val a = TestData.data().allowed
+        fun p(s: String) = Normalizer.prepare(s, a)
+        assertEquals("вэ ч+э триста сорок пять дробь два.", p("в/ч 345/2."))
+        assertEquals("вэ ч+э триста сорок пять дробь десять", p("В/Ч 345/10"))
+        // замена «/» → «дробь» из словаря пользователя: двойка — не номер сноски
+        assertEquals("вэ ч+э триста сорок пять дробь два.", p("в/ч 345дробь2."))
+        assertEquals("вэ ч+э триста сорок пять дробь два.", p("в/ч 345 дробь2."))
+        assertEquals("исследователи.", p("исследователи2."))
+        assertEquals("дом три дробь пять", p("дом 3/5"))
+        assertEquals("номер семь дробь двенадцать", p("№ 7/12"))
+        assertEquals("том второй, два : начало", p("Том II / 002 : начало"))
+        assertEquals("том два дробь два : начало", p("Том 2 / 002 : начало"))
+        assertEquals("часть первая, три", p("Часть I / 003"))
+        assertEquals("файл один дробь семь", p("Файл 1 / 007"))
+        // доли и деление — как были
+        assertEquals("нужно одна вторая стакана, семь вторых", p("Нужно 1/2 стакана, 7/2"))
+        assertEquals("сила тока и разделить на два", p("сила тока I / 2"))
+    }
+
     @Test fun trillionsBeforeNounNoCrash() {
         // final-rereview-6: число от триллиона перед существительным шло в cardinal/Declension.cardinal, где старшим
         // разрядом был миллиард, и below1000 падал на hundreds[10] (ArrayIndexOutOfBounds в TTS-пути)

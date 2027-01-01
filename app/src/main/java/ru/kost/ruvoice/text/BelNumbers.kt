@@ -359,7 +359,7 @@ object BelNumbers {
             val b = m.groupValues[2].toLongOrNull() ?: return@replace m.value
             val u = unitOf(m.groupValues[4])
             // падеж по предлогу, как у десятичной: «каля 2/5» → «каля дзвюх пятых»
-            if (a >= 1 && (b in 2..20 && a < b || b in ROUND_DENOMS))
+            if (a >= 1 && (b in 2..20 && a < b || b in ROUND_DENOMS && (b != 2L || a < 10)))   // «345/2» — номер, как у русского
                 fraction(a, b, decimalCase(s, m.range.first) ?: Case.NOM) + (u?.let { " " + unitGen(it) } ?: m.groupValues[3])
             else BelNormalizer.cardinal(a) + " дроб " + BelNormalizer.cardinal(b) + m.groupValues[3]
         }

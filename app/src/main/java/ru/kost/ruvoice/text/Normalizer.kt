@@ -395,10 +395,11 @@ object Normalizer {
     // и «{5}»; номер сноски вплотную к слову: «исследователи2.», «Печорою19,», «пинежане⁸», «Государство¹»,
     // «инструмента(12)» — не число в тексте (было «исследователи два»). Слово — от трёх строчных букв, следом знак
     // или пробел; степень у единицы («м²», «км³») короче и не трогается, «#Наука2025» — хештег.
+    // «345дробь2.» — так выходит из замены «/» → «дробь» в словаре пользователя (жалоба 01.01.2027): число, не сноска.
     private val footnoteRe = Regex("""\[\d+\]|\{\d+\}""")
     // Цифры вплотную перед пробелом — сноска только у слова на гласную мн. ч./твор. п. («пинежане8 и»): «часа3 или
     // четыре», «том3», «Аполлон11» — опечатка или название, число остаётся.
-    private val gluedFootnoteRe = Regex("""(?<=(?<![#@\p{L}])\p{L}?[а-яё]{3,40})(?:(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еиюя])(\d{1,2})(?=\s)|[¹²³⁴⁵⁶⁷⁸⁹⁰]{1,3}(?=[\s.,;:!?)»…—–]|$)|\(\d{1,3}\)(?=[\s.,;:!?)»…—–]|$))""")
+    private val gluedFootnoteRe = Regex("""(?<=(?<![#@\p{L}\d])\p{L}?[а-яё]{3,40})(?:(?<!дробь)(\d{1,3})(?=[.,;:!?)»…—–]|$)|(?<=[еиюя])(\d{1,2})(?=\s)|[¹²³⁴⁵⁶⁷⁸⁹⁰]{1,3}(?=[\s.,;:!?)»…—–]|$)|\(\d{1,3}\)(?=[\s.,;:!?)»…—–]|$))""")
     private val doubleSpaces = Regex(" {2,}")
     // У экранного чтеца номер вплотную к слову — часть имени: «Файл12», «подъезд2», «Документ(2)» — остаётся
     private fun removeFootnotes(text: String, glued: Boolean) =
@@ -2167,15 +2168,23 @@ object Normalizer {
     // цепочка «10 / 20 / 30», «12 / 05 / 2020» и «6204 / 2RS» (буква сразу за знаменателем) — не дробь
     private val spacedSlashNotFracBehind = Regex("""(?:№\s*|\d[.,]|\d\s*/\s*|(?:[*×÷]|умножить на|разделить на|плюс|минус)\s*)$""")
     private val spacedSlashNotFracAhead = Regex("""^(?:\s*/\s*\d|[\p{L}\d]|\s*г(?:\.|од)|-[а-яё]|[.,]\d|\s*(?:[=*×÷]|равно|умножить|разделить|плюс|минус)(?![а-яё]))""")
-    private fun fractionsSlash(text: String) = fractionSlashRe.replace(text) { m ->
+    // «в/ч 345/2», «дом 3/5», «№ 7/12», «Том 2 / 002» — номер, не доля: «a дробь b» (жалоба 01.01.2027)
+    private val slashNumberBehind = Regex("""(?:№|(?<![\p{L}+])(?:вэ ч\+э|в/ч|войсков\p{L}+ част\p{L}+|номер\p{L}{0,3}|дом(?:а|у|ом|е)?|д\.|квартир\p{L}{1,2}|корпус\p{L}{0,2}|том(?:а|у|ом|е)?|глав(?:а|ы|е|у|ой)|выпуск\p{L}{0,2}))\s*$""", RegexOption.IGNORE_CASE)
+    // «Том 2-й / 002» (было «Том II / 002»): слэш без паузы пропадал, и числа сливались в «второй два»
+    private val ordinalSlashRe = Regex("""(?<=\d-[а-яё]{1,3})\s?/\s?(?=\d)""")
+    // знак «№» читает numberRe вместе с цифрами, а их здесь уже заберёт «дробь»
+    private val numberSlashRe = Regex("""№\s*(?=\d+/\d+(?![\d/]))""")
+    private fun fractionsSlash(text: String) = ordinalSlashRe.replace(numberSlashRe.replace(text, "номер "), ", ").let { t -> fractionSlashRe.replace(t) { m ->
         val (a, b) = m.destructured
-        if (' ' in m.value && (spacedSlashNotFracBehind.containsMatchIn(text.substring(0, m.range.first)) ||
-                spacedSlashNotFracAhead.containsMatchIn(text.substring(m.range.last + 1)))) return@replace m.value
+        if (' ' in m.value && (spacedSlashNotFracBehind.containsMatchIn(t.substring(0, m.range.first)) ||
+                spacedSlashNotFracAhead.containsMatchIn(t.substring(m.range.last + 1)))) return@replace m.value
         val an = a.toIntOrNull(); val bn = b.toIntOrNull()
         // «5/3 стакана», «7/3 часа» — неправильная дробь перед мерой в род. п. тоже словами («пять третьих»)
-        val measure = bn in 3..4 && an != null && an in 1..30 && measureAheadRe.containsMatchIn(text.substring(m.range.last + 1))
-        if (an != null && bn != null && an >= 1 && (bn in 2..20 && an < bn || measure || bn == 2 || bn == 10 || bn == 100 || bn == 1000 || bn == 10000)) {
-            val before = text.substring(0, m.range.first)
+        val measure = bn in 3..4 && an != null && an in 1..30 && measureAheadRe.containsMatchIn(t.substring(m.range.last + 1))
+        // «14/2», «345/2» — номер; «7/2» — «семь вторых». Ведущий ноль («1 / 007») бывает только у номера
+        val number = a.length > 1 && a[0] == '0' || b[0] == '0' || slashNumberBehind.containsMatchIn(t.substring(0, m.range.first))
+        if (!number && an != null && bn != null && an >= 1 && (bn in 2..20 && an < bn || measure || bn == 2 && an < 10 || bn == 10 || bn == 100 || bn == 1000 || bn == 10000)) {
+            val before = t.substring(0, m.range.first)
             fracCaseBehind.firstOrNull { it.first.containsMatchIn(before) }?.let { (_, case) ->
                 return@replace Declension.cardinal(an.toLong(), case, feminine = true) + " " +
                     // «одной тысяче сотых»: круглая тысяча — существительное, знаменатель при ней остаётся в Р.п.
@@ -2187,7 +2196,7 @@ object Normalizer {
             // длиннее Long — как есть, без падения на toLong
             cardinal(a.toLongOrNull() ?: return@replace m.value) + " дробь " + cardinal(b.toLongOrNull() ?: return@replace m.value)
         }
-    }
+    } }
 
     // Правило slash_of (выключено): «Прочность: 100/100» — «сто из ста», «Мана: 13/8499». Только после «слово:» и до края строки,
     // скобки или знака: «Картофель — 1/2», «Соль: 1/2 ч. л.» — дроби. «Расход: 1/3» — тоже дробь, «Режим: 24/7» и давление
@@ -2626,6 +2635,8 @@ object Normalizer {
         Regex("""(?<![\p{L}\d])кол-в(о|а|у|ом|е)(?![\p{L}])""", RegexOption.IGNORE_CASE) to "количеств$1",
         Regex("""(?<![\p{L}\d])ж/д(?![\p{L}])""", RegexOption.IGNORE_CASE) to "железнодорожный",
         Regex("""(?<![\p{L}\d])б/у(?![\p{L}])""", RegexOption.IGNORE_CASE) to "бывший в употреблении",
+        // буквами, как говорят: падеж «войсковой части» взять неоткуда
+        Regex("""(?<![\p{L}\d/])в/ч(?![\p{L}/])""", RegexOption.IGNORE_CASE) to "вэ ч+э",
         // «ок.»/«кв.» только перед числом, пробел — часть замены (как у «п.» выше)
         Regex("""(?<![\p{L}\d])ок\.\s*(?=\d)""", RegexOption.IGNORE_CASE) to "около ",
         Regex("""(?<![\p{L}\d])кв\.\s*(?=\d)""", RegexOption.IGNORE_CASE) to "квартира ",
