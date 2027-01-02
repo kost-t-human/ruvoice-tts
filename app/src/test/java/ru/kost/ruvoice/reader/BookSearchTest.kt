@@ -71,4 +71,20 @@ class BookSearchTest {
         assertTrue(BookSearch(doc, "собака").before(doc.length, 5).isEmpty())
         assertTrue(BookSearch(doc, "елк") { true }.after(0, 5).isEmpty())
     }
+
+    private val noted = run {
+        fun p(t: String, at: Int, vararg n: NoteRef) = Para(ParaKind.TEXT, t, emptyList(), n.toList(), at)
+        BookDoc("", "", "ru", listOf(Chapter("", listOf(p("Слово феномен[1] тут.", 0, NoteRef(16, "a", "[1]")), p("Ещё раз[1] и два[2].", 22, NoteRef(10, "a", "[1]"), NoteRef(19, "b", "[2]"))))),
+            mapOf("a" to listOf(p("Феномен - явление.", 0)), "b" to listOf(p("[2] Ноумен, не феномен и не феноменология.", 0)), "c" to listOf(p("Феномен без метки.", 0))), null)
+    }
+
+    @Test fun notesAreSearched() {
+        val s = BookSearch(noted, "феномен"); val hits = s.after(0, 20)
+        assertEquals(listOf(6 to false, 13 to true, 38 to true), hits.map { it.offset to it.note }); assertEquals("Феномен", at(hits[1]))
+        assertEquals(listOf(38, 13, 6), s.before(100, 20).map { it.offset }); assertEquals(listOf(38), s.after(14, 20).map { it.offset })
+        assertEquals("метка и сноска с одним местом - одна запись", listOf(13), BookSearch(noted, "[1]").after(0, 20).map { it.offset }.take(1)); assertEquals(1, BookSearch(noted, "[2]").after(0, 20).size)
+        assertEquals("слово книги ищется только в тексте", listOf(6), BookSearch(noted, "", setOf("феномен")).after(0, 20).map { it.offset })
+    }
+
+    @Test fun notesAreListed() = assertEquals(listOf(13 to "[1] Феномен - явление.", 38 to "[2] Ноумен, не феномен и не феноменология."), ReaderRules.notes(noted, false).map { it.offset to it.text })
 }

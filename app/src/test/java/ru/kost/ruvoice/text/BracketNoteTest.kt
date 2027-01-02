@@ -53,4 +53,23 @@ class BracketNoteTest {
         val both = Rules(quoteOpen = "Q", quoteClose = "W", bracketOpen = "O", bracketClose = "C").with("bracket_note", true).with("quote_note", true)
         assertEquals("Книга, (O, «Q, Дом, W», C), лежит.", plan("Книга («Дом») лежит.", both))
     }
+
+    /** Решает сам текст, а не слова о кавычках внутри скобок. */
+    @Test fun letterInQuotes() {
+        val both = on.with("quote_note", true); val t = "Дом («А») тут."
+        assertFalse(plan(t, both), "O" in plan(t, both)); assertEquals(listOf(5, 7), both.spokenSigns(t).map { it.at })
+    }
+
+    @Test fun kinds() {
+        fun all(t: String) = BracketNote.apply(t, "O", "C", "([{<⟨〈")
+        assertEquals("Голос: O, Получен уровень, C.", all("Голос: <Получен уровень>."))
+        assertEquals("Голос: O, Получен уровень, C.", all("Голос: ⟨Получен уровень⟩."))
+        assertEquals("Он O, сам не свой, C, ушёл.", all("Он {сам не свой} ушёл.").replace("Он, ", "Он "))
+        for (t in listOf("Если a < b и слово > c, то да.", "Туда -> слово <- сюда.", "Текст <b>жирный</b> и <br/> тут.", "Почта <ivan@mail.ru> тут.", "Тут {pause:500} тихо.", "Номер {5} и {12}."))
+            assertEquals(t, all(t))
+        assertEquals("одни квадратные", "(мой брат) [O, твой брат, C]", BracketNote.apply("(мой брат) [твой брат]", "O", "C", "["))
+        assertEquals("([", Rules().brackets); assertEquals("(<⟨〈", Rules().with("bracket_square", false).with("bracket_angle", true).brackets)
+        // «меньше» рядом со словами не звучит
+        assertFalse("меньше" in plan("Вот <мысль вслух> тут.", on.with("bracket_angle", true).with("symbol_names", true)))
+    }
 }

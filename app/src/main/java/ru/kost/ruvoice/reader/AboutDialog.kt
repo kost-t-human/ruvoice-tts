@@ -65,8 +65,8 @@ object AboutDialog {
         drafts -= uri; PlacesFolder.push(app)
     }
 
-    /** [title] и [author] - что известно и без файла; [note] - человек написал заметку; [picture] - сейчас откроется просмотр картинок; [open] null - книга и так на экране. */
-    fun show(a: Activity, i: Info, title: String, author: String, note: (String) -> Unit, picture: () -> Unit = {}, open: (() -> Unit)? = null): Dialog {
+    /** [title] и [author] - что известно и без файла; [note] - человек написал заметку; [picture] - сейчас откроется просмотр картинок; [open] null - книга и так на экране; [notes] - список ее сносок, null - их нет или книга не открыта. */
+    fun show(a: Activity, i: Info, title: String, author: String, note: (String) -> Unit, picture: () -> Unit = {}, notes: (() -> Unit)? = null, open: (() -> Unit)? = null): Dialog {
         val h = i.head; val e = i.entry; val mine = e?.note.orEmpty()
         val series = h?.series?.ifBlank { null }?.let { s -> h.number?.let { a.getString(R.string.library_in_series, s, LibRules.number(it, a.uiLocale)) } ?: s }
         val head = listOfNotNull((h?.author ?: author).ifBlank { null }, series).joinToString("\n")
@@ -78,7 +78,7 @@ object AboutDialog {
             e?.heardMs?.takeIf { it >= 60_000 }?.let { a.getString(R.string.about_heard, a.hours((it / 60_000).toInt())) }).joinToString("\n")
         val b = MaterialAlertDialogBuilder(a); val view = LayoutInflater.from(b.context).inflate(R.layout.dialog_about, null)
         // выделяемый текст можно и нажать: ниже 48dp (AboutText) он слишком мал для пальца
-        fun put(id: Int, s: String) = view.findViewById<TextView>(id).apply { text = s; isVisible = s.isNotEmpty(); if (id != R.id.aboutText) selectable() }
+        fun put(id: Int, s: String) = view.findViewById<TextView>(id).apply { text = s; isVisible = s.isNotEmpty(); if (id != R.id.aboutText && s.isNotEmpty()) selectable() }
         put(R.id.aboutHead, head).isVisible = true   // держит обложку у края
         put(R.id.aboutNote, if (mine.isEmpty()) "" else a.getString(R.string.about_note, mine)); put(R.id.aboutFacts, facts)
         val about = put(R.id.aboutText, if (i.file.isEmpty()) "" else BookRules.tight(h?.about.orEmpty()).ifEmpty { a.getString(R.string.book_about_none) })
@@ -92,11 +92,12 @@ object AboutDialog {
         }
         view.findViewById<ImageView>(R.id.aboutCover).setImageBitmap(i.cover)
         view.findViewById<View>(R.id.aboutCoverName).isVisible = !i.named
+        val list = view.findViewById<View>(R.id.aboutNotes).apply { isVisible = notes != null }
         return b.setTitle(h?.title ?: title)
             .setView(view)
             .apply { if (open != null) setPositiveButton(R.string.book_about_open) { _, _ -> open() } }
             .setNeutralButton(if (mine.isEmpty()) R.string.about_note_add else R.string.about_note_edit) { _, _ -> write(a, i.book, h?.title ?: title, mine, note) }
-            .setNegativeButton(R.string.close, null).show()
+            .setNegativeButton(R.string.close, null).show().also { d -> list.setOnClickListener { d.dismiss(); notes?.invoke() } }
     }
 
     private fun write(a: Activity, book: String, title: String, old: String, note: (String) -> Unit) {

@@ -165,7 +165,7 @@ class SearchDialog(private val ctx: Context, private val doc: BookDoc, private v
         }
         private fun hit(v: View, r: Row) = v.run {
             val line: TextView = findViewById(R.id.hitText); val where: TextView = findViewById(R.id.hitPlace); val hit = r.hit
-            where.isVisible = hit != null; where.text = hit?.let { place(it.offset) }
+            where.isVisible = hit != null; where.text = hit?.let { h -> place(h.offset).let { if (h.note) ctx.getString(R.string.reader_hit_note, it) else it } }
             line.setTypeface(null, if (hit == null) Typeface.BOLD else Typeface.NORMAL)
             val lead = if (hit != null && hit === first) ctx.getString(R.string.reader_was_first) + " " else ""
             line.text = if (hit == null) ctx.getString(r.button) else SpannableString(lead + hit.snippet).apply {

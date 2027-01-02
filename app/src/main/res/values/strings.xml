@@ -437,10 +437,18 @@
     <string name="quote_close">Закрывающая кавычка</string>
     <string name="quote_note_empty">Пустое поле: об этой кавычке молчать.</string>
     <string name="rule_bracket_note">Говорить о скобках</string>
-    <string name="rule_bracket_note_hint">«Он (мой брат) пришёл» → «он, скобка открывается, мой брат, скобка закрывается, пришёл». Действует и в книгах, и в экранном чтеце. О номерах, формулах и сносках в скобках ничего не говорится.</string>
+    <string name="rule_bracket_note_hint">«Он (мой брат) пришёл» → «он, скобка открывается, мой брат, скобка закрывается, пришёл». Действует и в книгах, и в экранном чтеце. О номерах, формулах и сносках в скобках ничего не говорится. О каких скобках говорить, выбирают ниже.</string>
     <string name="bracket_open">Скобка открывается</string>
     <string name="bracket_close">Скобка закрывается</string>
     <string name="bracket_note_empty">Пустое поле: об этой скобке молчать.</string>
+    <string name="rule_bracket_round">Круглые скобки ( )</string>
+    <string name="rule_bracket_round_hint">Уточнения и ремарки автора. Действует, когда включено «Говорить о скобках».</string>
+    <string name="rule_bracket_square">Квадратные скобки [ ]</string>
+    <string name="rule_bracket_square_hint">Примечания переводчика, в ЛитРПГ сообщения системы. Номер сноски «[1]» пропускается. Действует, когда включено «Говорить о скобках».</string>
+    <string name="rule_bracket_curly">Фигурные скобки { }</string>
+    <string name="rule_bracket_curly_hint">Действует, когда включено «Говорить о скобках».</string>
+    <string name="rule_bracket_angle">Угловые скобки &lt; &gt; и ⟨ ⟩</string>
+    <string name="rule_bracket_angle_hint">Мысленная речь, сообщения системы. Знаки «больше» и «меньше», стрелки и теги скобками не считаются. Действует, когда включено «Говорить о скобках».</string>
     <string name="rule_letter_name">Одиночная буква или знак по имени</string>
     <string name="rule_lead_in">Тишина перед фразой</string>
     <string name="rule_lead_in_hint">300 мс тишины перед первым словом, если с прошлого звука прошло больше 2,5 с. Плеер Android в первые доли секунды после старта может съесть начало звука, а с тишиной теряется она, а не речь. Выключить, если задержка после паузы мешает. Книг в плеере правило не касается: у них своя настройка на вкладке \"Голос\".</string>
@@ -1245,6 +1253,16 @@
     <!-- Словарик, который напечатан в самой книге. -->
     <string name="reader_glossary">Словарик</string>
     <string name="reader_term">Найти в словарике</string>
+    <string name="notes_title">Сноски</string>
+    <string name="notes_find">Найти в сносках</string>
+    <string name="notes_none">Сносок с такими словами нет</string>
+    <string name="reader_hit_note">%s, в сноске</string>
+    <plurals name="notes_count">
+        <item quantity="one">%1$d сноска</item>
+        <item quantity="few">%1$d сноски</item>
+        <item quantity="many">%1$d сносок</item>
+        <item quantity="other">%1$d сноски</item>
+    </plurals>
     <string name="reader_terms_none">В словарике не найдено</string>
     <plurals name="reader_terms">
         <item quantity="one">%d слово</item>
@@ -2578,6 +2596,7 @@
     <string name="act_voice">Темп и голос</string>
     <string name="act_timer">Таймер сна</string>
     <string name="act_engine">Настройки движка</string>
+    <string name="act_settings">Настройки книг</string>
     <string name="ps_head_image">Картинка на странице</string>
     <string name="ps_head_image_hint">Значок появляется, когда на странице есть картинка. Без него картинку открывает касание, а с экранным чтецом строка в меню книги</string>
     <string name="reader_picture">Открыть картинку</string>

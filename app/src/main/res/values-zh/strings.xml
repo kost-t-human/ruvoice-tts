@@ -430,10 +430,18 @@
     <string name="quote_close">右引号</string>
     <string name="quote_note_empty">留空则不朗读该引号。</string>
     <string name="rule_bracket_note">朗读括号</string>
-    <string name="rule_bracket_note_hint">适用于俄语文本：«Он (мой брат) пришёл» 读作 «он, скобка открывается, мой брат, скобка закрывается, пришёл»。在图书和屏幕阅读器中均有效。括号内的编号、公式和脚注不作说明。</string>
+    <string name="rule_bracket_note_hint">适用于俄语文本：«Он (мой брат) пришёл» 读作 «он, скобка открывается, мой брат, скобка закрывается, пришёл»。在图书和屏幕阅读器中均有效。括号内的编号、公式和脚注不作说明。朗读哪些括号在下方选择。</string>
     <string name="bracket_open">左括号</string>
     <string name="bracket_close">右括号</string>
     <string name="bracket_note_empty">留空则不朗读该括号。</string>
+    <string name="rule_bracket_round">圆括号 ( )</string>
+    <string name="rule_bracket_round_hint">作者的补充说明。开启“朗读括号”后有效。</string>
+    <string name="rule_bracket_square">方括号 [ ]</string>
+    <string name="rule_bracket_square_hint">译者注，或 LitRPG 中的系统消息。“[1]”这样的脚注编号会跳过。开启“朗读括号”后有效。</string>
+    <string name="rule_bracket_curly">花括号 { }</string>
+    <string name="rule_bracket_curly_hint">开启“朗读括号”后有效。</string>
+    <string name="rule_bracket_angle">尖括号 &lt; &gt; 和 ⟨ ⟩</string>
+    <string name="rule_bracket_angle_hint">内心独白和系统消息。大于号、小于号、箭头和标签不算括号。开启“朗读括号”后有效。</string>
     <string name="rule_letter_name">按名称读单个字母或符号</string>
     <string name="rule_lead_in">句前静音</string>
     <string name="rule_lead_in_hint">如果距上一次发声已超过 2.5 秒，在第一个词前加 300 毫秒静音。Android 播放器在启动后的最初零点几秒可能吞掉声音的开头，加上静音后被吞掉的是静音而不是语音。如果停顿后的延迟让您不便，可以关闭。播放器中的图书不受此规则影响，它们在\"声音\"选项卡中有单独的设置。</string>
@@ -1188,6 +1196,13 @@
     <!-- Словарик, который напечатан в самой книге. -->
     <string name="reader_glossary">词汇表</string>
     <string name="reader_term">在词汇表中查找</string>
+    <string name="notes_title">脚注</string>
+    <string name="notes_find">在脚注中查找</string>
+    <string name="notes_none">没有包含这些词的脚注</string>
+    <string name="reader_hit_note">%s，在脚注中</string>
+    <plurals name="notes_count">
+        <item quantity="other">%1$d 条脚注</item>
+    </plurals>
     <string name="reader_terms_none">词汇表中没有找到</string>
     <plurals name="reader_terms">
         <item quantity="other">%d 个词条</item>
@@ -2445,6 +2460,7 @@
     <string name="act_voice">速度和语音</string>
     <string name="act_timer">睡眠定时器</string>
     <string name="act_engine">引擎设置</string>
+    <string name="act_settings">图书设置</string>
     <string name="ps_head_image">页面上的图片</string>
     <string name="ps_head_image_hint">页面上有图片时显示此图标。关闭后，点按图片即可打开；使用屏幕阅读器时，可在图书菜单中打开</string>
     <string name="reader_picture">打开图片</string>

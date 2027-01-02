@@ -193,7 +193,10 @@ class PlayerSink(private val queue: AudioQueue, private val toBook: (Int) -> Int
         if (sampleRate != queue.sampleRate) { failed = true; Log.e(SileroModels.TAG, "плеер: частота задачи $sampleRate, очереди ${queue.sampleRate}") }
         return !failed
     }
+    /** Чего в книге не отмечать: [BookSynth] узнаёт здесь знак сразу за меткой сноски. */
+    var skip: (Int, Int) -> Boolean = { _, _ -> false }
     override fun range(sample: Long, start: Int, end: Int) {
+        if (skip(start, end)) return
         words += Triple((sample - written).coerceAtLeast(0).toInt(), toBook(start), toBook(end))
     }
     override fun aloud(say: Aloud, samples: Int): Boolean = put(ShortArray(samples), say)

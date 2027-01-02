@@ -429,10 +429,18 @@
     <string name="quote_close">Closing mark</string>
     <string name="quote_note_empty">Leave a field empty to keep silent about that mark.</string>
     <string name="rule_bracket_note">Announce brackets</string>
-    <string name="rule_bracket_note_hint">For Russian text: «Он (мой брат) пришёл» is read as «он, скобка открывается, мой брат, скобка закрывается, пришёл». Works both in books and in the screen reader. Numbers, formulas and footnotes in brackets are not announced.</string>
+    <string name="rule_bracket_note_hint">For Russian text: «Он (мой брат) пришёл» is read as «он, скобка открывается, мой брат, скобка закрывается, пришёл». Works both in books and in the screen reader. Numbers, formulas and footnotes in brackets are not announced. Choose the kinds of brackets below.</string>
     <string name="bracket_open">Opening bracket</string>
     <string name="bracket_close">Closing bracket</string>
     <string name="bracket_note_empty">Leave a field empty to keep silent about that bracket.</string>
+    <string name="rule_bracket_round">Round brackets ( )</string>
+    <string name="rule_bracket_round_hint">The author\'s remarks. Works when \"Announce brackets\" is on.</string>
+    <string name="rule_bracket_square">Square brackets [ ]</string>
+    <string name="rule_bracket_square_hint">Translator\'s notes, or system messages in LitRPG. A footnote number like «[1]» is skipped. Works when \"Announce brackets\" is on.</string>
+    <string name="rule_bracket_curly">Curly brackets { }</string>
+    <string name="rule_bracket_curly_hint">Works when \"Announce brackets\" is on.</string>
+    <string name="rule_bracket_angle">Angle brackets &lt; &gt; and ⟨ ⟩</string>
+    <string name="rule_bracket_angle_hint">Thoughts and system messages. Less-than and greater-than signs, arrows and tags do not count as brackets. Works when \"Announce brackets\" is on.</string>
     <string name="rule_letter_name">Single letter or symbol by name</string>
     <string name="rule_lead_in">Silence before a phrase</string>
     <string name="rule_lead_in_hint">300 ms of silence before the first word, if more than 2.5 seconds have passed since the last sound. In the first fraction of a second after it starts, the Android audio player may swallow the beginning of the sound, and with silence in front, it is the silence that gets lost, not speech. Turn it off if the delay after a pause bothers you. Books in the player ignore this rule: they have their own setting on the \"Voice\" tab.</string>
@@ -1203,6 +1211,14 @@
     <!-- Словарик, который напечатан в самой книге. -->
     <string name="reader_glossary">Glossary</string>
     <string name="reader_term">Find in the glossary</string>
+    <string name="notes_title">Footnotes</string>
+    <string name="notes_find">Find in footnotes</string>
+    <string name="notes_none">No footnotes with these words</string>
+    <string name="reader_hit_note">%s, in a footnote</string>
+    <plurals name="notes_count">
+        <item quantity="one">%1$d footnote</item>
+        <item quantity="other">%1$d footnotes</item>
+    </plurals>
     <string name="reader_terms_none">Not found in the glossary</string>
     <plurals name="reader_terms">
         <item quantity="one">%d entry</item>
@@ -2483,6 +2499,7 @@
     <string name="act_voice">Tempo and voice</string>
     <string name="act_timer">Sleep timer</string>
     <string name="act_engine">Engine settings</string>
+    <string name="act_settings">Book settings</string>
     <string name="ps_head_image">Picture on the page</string>
     <string name="ps_head_image_hint">The icon appears when there is a picture on the page. Without it a tap opens the picture, and with a screen reader a line in the book menu does</string>
     <string name="reader_picture">Open the picture</string>

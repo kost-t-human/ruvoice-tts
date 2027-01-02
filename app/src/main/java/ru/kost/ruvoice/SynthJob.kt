@@ -368,8 +368,8 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             val ours = listOf("quote_note" to listOf(rules.quoteOpen, rules.quoteClose), "bracket_note" to listOf(rules.bracketOpen, rules.bracketClose), "caps_note" to listOf(rules.caps),
                 "caps_part" to listOf(rules.capsPart, "заглавной буквой"), "kaomoji" to Kaomoji.WORDS)   // второе CapsNote говорит об одной букве
                 .filter { rules.on(it.first) }.flatMap { it.second }.flatMap { it.split(' ').map(Marks::key) }.toSet()
-            val matcher = Marks.Matcher(srcWords.map { it.first }, ours = ours)
-            // начало сегмента для плеера: по словам самого сегмента, до чтения чисел словами (matcher идет по словам модели)
+            val heard = Marks.Follow(srcWords, rules.spokenSigns(srcText).map { Marks.Sign(spoken.orig(it.at), it.words) }, ours)
+            // начало сегмента для плеера: по словам самого сегмента, до чтения чисел словами (heard идет по словам модели)
             val places by lazy { Marks.Matcher(srcWords.map { it.first }, ours = ours) }
             fun segmentStart(seg: Segment): Int = nonSpace.findAll(Marks.blank(seg.text)).toList()
                 .map { places.next(Marks.key(it.value)) }.firstOrNull { it >= 0 }?.let { srcWords[it].second } ?: -1
@@ -622,7 +622,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                     val cum = DoubleArray(durs.size + 1); for (i in durs.indices) cum[i + 1] = cum[i] + durs[i]
                     val perFrame = total / cum.last() / segRate
                     words = tokens.mapNotNull { t ->
-                        matcher.next(t.key).takeIf { it >= 0 }?.let { j -> Triple(Math.round(cum[t.seqStart] * perFrame).toInt(), srcWords[j].second, srcWords[j].third) }
+                        heard.next(t.key)?.let { r -> Triple(Math.round(cum[t.seqStart] * perFrame).toInt(), r.first, r.last + 1) }
                     }
                 }
                 fun add(part: FloatArray): Boolean {
@@ -648,7 +648,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
             fun give(x: SegOut.Proxied, given: Int): Boolean {
                 if (x.pcm.isEmpty()) return true
                 val before = trail
-                val ok = emit(x.pcm, x.words.mapNotNull { (key, at) -> matcher.next(key).takeIf { it >= 0 }?.let { j -> Triple((at - given).coerceIn(0, x.pcm.size), srcWords[j].second, srcWords[j].third) } })
+                val ok = emit(x.pcm, x.words.mapNotNull { (key, at) -> heard.next(key)?.let { r -> Triple((at - given).coerceIn(0, x.pcm.size), r.first, r.last + 1) } })
                 if (given > 0 && pauseMin && Pcm.silentEdges(x.pcm).first == x.pcm.size) trail = before + x.pcm.size
                 return ok
             }
@@ -677,9 +677,9 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (!late) prepare(si + 1)
                 val voiced = Voiced(seg)
                 var given = 0   // сэмплов от другого движка
-                val word = matcher.pos; val place = if (fg != null && req.player) places.pos else 0
+                val word = heard.save(); val place = if (fg != null && req.player) places.pos else 0
                 // другой движок оборвался на середине, и предложение с начала читает голос RuVoice: слова ищем снова
-                fun again() { if (given > 0) { matcher.pos = word; if (req.player) places.pos = place; given = 0 } }
+                fun again() { if (given > 0) { word(); if (req.player) places.pos = place; given = 0 } }
                 while (live != null) {
                     val x = live.take()
                     if (x === END) break
@@ -701,7 +701,7 @@ class SynthJob(private val context: Context, val queue: ReaderQueue?, val pool: 
                 if (res is SegOut.Proxied && !give(res, 0)) return null
                 if (res is SegOut.Said) {
                     if (owed > 0) { if (!sink.silence(owed)) return null; written += owed; owed = 0 }
-                    for ((key, at) in res.words) matcher.next(key).takeIf { it >= 0 }?.let { j -> sink.range(written + at, srcWords[j].second, srcWords[j].third) }
+                    for ((key, at) in res.words) heard.next(key)?.let { r -> sink.range(written + at, r.first, r.last + 1) }
                     if (!sink.aloud(res.say, res.samples)) return null
                     written += res.samples; audioMs += res.samples * 1000L / sr; trail = 0; cutNext = false; firstAudio = false
                 }

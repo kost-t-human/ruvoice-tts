@@ -8,6 +8,8 @@ package ru.kost.ruvoice.text
  */
 object QuoteNote {
     private const val STOP = ".!?…"
+    /** Эти скобки слово заменяет совсем: иначе «<» прозвучит еще и как «меньше». */
+    private const val DROPPED = "{}<>⟨⟩〈〉"
     internal enum class Side { OPEN, CLOSE }
 
     /** Пустое [open] или [close] - об этой кавычке молчать. */
@@ -21,12 +23,14 @@ object QuoteNote {
         val out = StringBuilder()
         for ((i, c) in text.withIndex()) when (sides[i]?.first) {
             Side.OPEN -> if (open.isBlank()) out.append(c) else {
+                val c = if (c in DROPPED) "" else c
                 if (out.trimEnd().lastOrNull()?.isLetterOrDigit() == true) { out.setLength(out.trimEnd().length); out.append(", ") }
                 val end = sides.getValue(i).second
                 val phrase = end < 0 || text.substring(i + 1, end).trimEnd().lastOrNull()?.let { it in STOP } == true
                 out.append(c).append(open).append(if (phrase) ". " else ", ")
             }
             Side.CLOSE -> if (close.isBlank()) out.append(c) else {
+                val c = if (c in DROPPED) "" else c
                 val last = out.trimEnd().lastOrNull(); val phrase = last != null && last in STOP
                 out.append(if (phrase) " " + close.replaceFirstChar { it.uppercaseChar() } else if (last != null && last in ",;:–—-") " $close" else ", $close").append(c)
                 val next = text.substring(i + 1).trimStart().firstOrNull()
@@ -38,7 +42,7 @@ object QuoteNote {
     }
 
     /** Место кавычки - какая она и где ее пара (-1 - нет). Прямая и «“» бывают с обеих сторон: видно по соседям. */
-    private fun sides(t: String): Map<Int, Pair<Side, Int>> {
+    internal fun sides(t: String): Map<Int, Pair<Side, Int>> {
         val out = LinkedHashMap<Int, Pair<Side, Int>>(); val open = ArrayList<Int>()
         for ((i, c) in t.withIndex()) {
             val side = when (c) {

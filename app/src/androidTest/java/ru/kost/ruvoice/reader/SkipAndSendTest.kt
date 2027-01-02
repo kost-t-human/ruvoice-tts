@@ -229,6 +229,49 @@ class SkipAndSendTest : BookScreen() {
         }
     }
 
+    /** Сноски: у книги без них пункта нет; список из меню и из "О книге", касание ведет к метке; поиск по книге находит и в сноске. */
+    @Test fun notesInMenusAndSearch() {
+        fun substring(t: String) = androidx.test.espresso.matcher.ViewMatchers.withSubstring(t)
+        fun shown(text: String) = waitFor("в окне '$text'") { runCatching { onView(substring(text)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess }
+        fun extras() { main { a.findViewById<View>(R.id.menu).performClick() }; tapOn(withText(R.string.ps_more), isPlatformPopup()) }
+        reader { extras(); assertTrue(runCatching { onView(withText(R.string.notes_title)).inRoot(isPlatformPopup()).check(matches(isDisplayed())) }.isFailure) }
+        val far = (1..60).joinToString("") { "<p>Абзац номер $it про старый сад и дорогу к нему через поле.</p>" }
+        val book = file("notes.fb2", "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><book-title>Сноски</book-title><lang>ru</lang></title-info></description>" +
+            "<body><section><title><p>Глава</p></title><p>Начало<a l:href=\"#n1\" type=\"note\">[1]</a>.</p>$far<p>Дальний край<a l:href=\"#n2\" type=\"note\">[2]</a>.</p></section></body>" +
+            "<body name=\"notes\"><section id=\"n1\"><p>Первая про феномен.</p></section><section id=\"n2\"><p>Вторая про ноумен.</p></section></body></FictionBook>")
+        reader(book) {
+            val start = main { pv.page!!.startOffset }
+            extras(); tapOn(withText(R.string.notes_title), isPlatformPopup())
+            shown(ctx.resources.getQuantityString(R.plurals.notes_count, 2, 2)); shown("Первая про феномен.")
+            tapOn(substring("Вторая про ноумен."), isDialog())
+            val mark = ReaderRules.notes(PlayerService.doc!!, false).last().offset
+            waitFor("у метки") { main { pv.page?.let { it.startOffset > start && mark in it.startOffset until it.endOffset } == true } }
+            main { a.act(BookAct.ABOUT) }; tapOn(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.aboutNotes), isDialog()); shown("Вторая про ноумен.")
+            tapOn(withText(R.string.close), isDialog())
+            main { a.act(BookAct.FIND) }
+            onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.query)).inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.replaceText("феномен"), androidx.test.espresso.action.ViewActions.closeSoftKeyboard())
+            tapOn(withText(R.string.reader_search_ahead), isDialog())   // книга в начале: остальное по кнопке
+            shown(ctx.getString(R.string.reader_hit_note, "").trim(',', ' ', '，'))
+        }
+    }
+
+    /** Пока звучит "кавычки открываются", отмечен сам знак. */
+    @Test fun quoteSignsAreHighlighted() {
+        val prefs = ru.kost.ruvoice.Prefs(ctx); val was = prefs.rulesOff
+        try {
+            prefs.setRule("quote_note", true)
+            reader(file("q.fb2", fb2("Книга", listOf(listOf("Он читал \u00ABДом\u00BB вслух до самой ночи."))))) {
+                val seen = java.util.Collections.synchronizedSet(LinkedHashSet<String>()); val text = "Он читал \u00ABДом\u00BB вслух до самой ночи."
+                main { a.findViewById<View>(R.id.play).performClick() }
+                waitFor("оба знака", 120_000) {
+                    now.let { n -> val p = ReaderRules.para(PlayerService.doc!!, n.offset); if (p.text == text && n.wordEnd > n.offset) seen += text.substring(n.offset - p.start, n.wordEnd - p.start) }
+                    "\u00AB" in seen && "\u00BB" in seen
+                }
+                main { a.findViewById<View>(R.id.play).performClick() }
+            }
+        } finally { prefs.rulesOff = was }
+    }
+
     /** Слово по знакам: книга встает и после окна читает дальше с того же места, таймер сна идет, правки книги прежние. */
     @Test fun signBySign() = reader(file("n.fb2", fb2("Книга", listOf(listOf("Прибор \u00ABА0-01\u00BB стоит в углу. " + paras(1, 9)[0], "Он молчит."))))) {
         val sent = CopyOnWriteArrayList<String>()

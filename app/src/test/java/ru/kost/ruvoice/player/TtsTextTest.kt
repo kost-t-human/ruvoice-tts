@@ -1,6 +1,7 @@
 package ru.kost.ruvoice.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kost.ruvoice.book.*
@@ -237,5 +238,13 @@ class TtsTextTest {
         val t = build(para("за\u00ADмок стоит", emptyList()))
         assertEquals("замок стоит", t.text)
         assertEquals(3, t.toSource(2)); assertEquals(7, t.toSource(6))
+    }
+
+    /** «Слово[1]» дальше: закрывающая кавычка стоит на месте сноски, а сама сноской не считается. */
+    @Test fun signRightAfterNote() {
+        val p = ru.kost.ruvoice.book.Para(ru.kost.ruvoice.book.ParaKind.TEXT, "«Слово[1]» и «дом».", emptyList(), listOf(ru.kost.ruvoice.book.NoteRef(9, "n", "[1]")), 0)
+        val t = TtsTexts.build(p, 0, ru.kost.ruvoice.book.BookDoc("", "", "ru", listOf(ru.kost.ruvoice.book.Chapter("", listOf(p))), emptyMap(), null), false, emptyList(), "", "", "")
+        assertEquals("«Слово» и «дом».", t.text)
+        assertTrue(t.signAtNote(p, 6, 7)); assertFalse(t.signAtNote(p, 0, 1)); assertFalse(t.signAtNote(p, 0, 7)); assertFalse(t.signAtNote(p, 14, 15))
     }
 }

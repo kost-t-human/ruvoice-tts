@@ -15,6 +15,23 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
     /** Сила логического ударения `*слово*` для focus_mask модели; 0 — правило выключено. */
     val focusLevel get() = if (on("focus")) focus.coerceIn(FOCUS_MIN, FOCUS_MAX) else 0
 
+    /** О каких скобках говорить (bracket_note): их открывающие знаки. */
+    val brackets: String get() = (if (on("bracket_round")) "(" else "") + (if (on("bracket_square")) "[" else "") + (if (on("bracket_curly")) "{" else "") + (if (on("bracket_angle")) "<⟨〈" else "")
+
+    /** Где в запросе [text] знаки, о которых по этим правилам скажут словами, и сами слова: для подсветки. Абзацы порознь, как их читает конвейер. */
+    fun spokenSigns(text: String): List<Marks.Sign> {
+        val quotes = on("quote_note"); val kinds = if (on("bracket_note")) brackets else ""
+        if (!quotes && kinds.isEmpty()) return emptyList()
+        val out = ArrayList<Marks.Sign>(); var from = 0
+        for (line in (if (on("soft_break")) Splitter.softLineBreakRe.replace(text, " ") else text).split('\n')) {
+            fun add(sides: Map<Int, Pair<QuoteNote.Side, Int>>, open: String, close: String) { for ((i, s) in sides) Marks.sign(from + i, if (s.first == QuoteNote.Side.OPEN) open else close)?.let { out += it } }
+            if (quotes && line.any { it.isLetterOrDigit() }) add(QuoteNote.sides(line), quoteOpen, quoteClose)
+            if (kinds.isNotEmpty()) add(BracketNote.sides(line, kinds), bracketOpen, bracketClose)
+            from += line.length + 1
+        }
+        return out.sortedBy { it.at }
+    }
+
     /** Те же правила с [key] во включённом или выключенном состоянии. */
     fun with(key: String, on: Boolean): Rules =
         if (on(key) == on) this else Rules(if (key in off) off - key else off + key, maxLen, focus, srMaxLen, caps, quoteOpen, quoteClose, capsPart, bracketOpen, bracketClose)
@@ -80,7 +97,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
         const val BRACKET_CLOSE_DEFAULT = "скобка закрывается"
 
         /** Правила, выключенные по умолчанию. */
-        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off", "slash_of", "chess", "arith_always", "caps_note", "caps_part", "quote_note", "bracket_note", "kaomoji",
+        val DEFAULT_OFF = setOf("symbol_names", "fast_start", "drop_links", "drop_emails", "drop_images", "en_proxy_books", "en_proxy_sr", "letter_echo_all", LETTER_ECHO, "verbose_log", "sr_link_word", LINK_WORD, SCREEN_READER, "yo_text", "emoji_off", "slash_of", "chess", "arith_always", "caps_note", "caps_part", "quote_note", "bracket_note", "bracket_curly", "bracket_angle", "kaomoji",
             "pair_time", "pair_score", "pair_ratio")
 
         /** Как читать "10:10", если не по смыслу: включено одно из трех или ни одного. */
@@ -90,7 +107,7 @@ class Rules(val off: Set<String> = emptySet(), val maxLen: Int = MAX_LEN_DEFAULT
          * за ней «Разное» — для настроек без своего раздела. */
         val KEYS = listOf(
             "sr_fast_start", "sr_symbols", "sr_time", "sr_link_word", "sr_edit_field", "sr_quote_off", "sr_lead_in_off", "sr_pauses_off", "sr_keep_loaded", "sr_phrase_disk",
-            "symbol_names", "emoji", "kaomoji", "emoji_off", "letter_name", "letter_echo_all", "caps_note", "caps_part", "quote_note", "bracket_note", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
+            "symbol_names", "emoji", "kaomoji", "emoji_off", "letter_name", "letter_echo_all", "caps_note", "caps_part", "quote_note", "bracket_note", "bracket_round", "bracket_square", "bracket_curly", "bracket_angle", "lead_in", "fast_start", "prefetch", "drop_links", "link_domain", "drop_emails", "drop_images", "read_links",
             "phones", "codes", "numbers", "arith", "arith_always", "cases", "roman", "roman_name", "dates", "day_month", "years", "times", "pair_time", "pair_score", "pair_ratio", "units",
             "degrees", "currency", "fractions", "slash_of", "chess", "spoons", "gen_suffix", "sections", "thousands", "footnotes",
             "abbrev", "spell_cyr", "class_letter", "spell_lat", "letter_digit", "latin", "homoglyphs",

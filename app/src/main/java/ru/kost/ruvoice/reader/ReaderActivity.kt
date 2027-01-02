@@ -1450,14 +1450,15 @@ class ReaderActivity : AppCompatActivity() {
             BookAct.PREV -> previous()
             BookAct.ABOUT -> about()
             BookAct.BOOKS -> toBooks()
+            BookAct.SETTINGS -> PlayerSettingsActivity.open(this)
             BookAct.AUTO -> if (kept.auto) autoStop() else autoStart()
             BookAct.QUICK -> ReaderSheets.quick(this, prefs.quick, { PlayerSettingsActivity.open(this, R.string.ps_quick) }, ::act).own()
         }
     }
 
     private fun about() {
-        val doc = kept.doc ?: return; val u = kept.uri ?: return; val refocus = returning()
-        disk({ AboutDialog.read(this, u) }) { h -> if (kept.doc === doc) AboutDialog.show(this, h, doc.title, doc.author, { t -> disk({ AboutDialog.keep(applicationContext, u, doc.title, doc.author, t) }) { about() } }, { kept.inPicture = true }).own().setOnDismissListener { refocus() } }
+        val doc = kept.doc ?: return; val u = kept.uri ?: return; val refocus = returning(); var next = false
+        disk({ AboutDialog.read(this, u) }) { h -> if (kept.doc === doc) AboutDialog.show(this, h, doc.title, doc.author, { t -> disk({ AboutDialog.keep(applicationContext, u, doc.title, doc.author, t) }) { about() } }, { kept.inPicture = true }, notes = if (hasNotes()) ({ next = true; notes() }) else null).own().setOnDismissListener { if (!next) refocus() } }
     }
     /** К книге, которую открывали перед этой; оттуда - обратно сюда. */
     private fun previous() = disk({ PlayerService.store(this).last(now.uri) }) { e ->
@@ -1744,6 +1745,7 @@ class ReaderActivity : AppCompatActivity() {
         // правило на все книги включали давно и, может быть, ради другой
         kept.doc?.let { SkipRules.count(it, player.brackets) }?.takeIf { it > 0 }?.let { n -> menu.add(resources.getQuantityString(R.plurals.reader_brackets, n, n)).setOnMenuItemClickListener { PlayerSettingsActivity.open(this@ReaderActivity, R.string.ps_brackets); true } }
         if (doc != null && !OwnText.mine(kept.uri.orEmpty())) item(R.string.book_about, ::about)
+        if (doc != null && hasNotes()) item(R.string.notes_title, ::notes)
         item(R.string.act_prev, ::previous)
         item(R.string.help_title) { Help.show(this@ReaderActivity).own() }
         show(); dimPopup(prefs)
@@ -2216,6 +2218,8 @@ class ReaderActivity : AppCompatActivity() {
 
     // --- слово и фраза наружу, что не читать ---
 
+    private fun hasNotes() = kept.doc?.let { d -> d.chapters.any { c -> c.paras.any { p -> p.notes.any { it.id in d.notes } } } } == true
+    private fun notes() { kept.doc?.let { NotesDialog(this, it, ReaderRules.place(now), prefs.tidySpaces, ::hitPlace, ::look, returning()).dialog.own() } }
     private fun hasTerms() = !kept.doc?.glossary.isNullOrEmpty()
     private fun glossary(word: String = "") { kept.doc?.let { GlossaryDialog(this, it.glossary, word, returning()).dialog.own() } }
 

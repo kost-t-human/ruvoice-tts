@@ -136,7 +136,7 @@ object Splitter {
     // предложения (частый случай в PDF/книгах), не новый абзац — меняем на пробел.
     // Два и более \n подряд, а также \n перед заглавной — настоящий абзац, не трогаем.
     // «і», «ў» — белорусские строчные («…\nі пайшоў»), «є», «ї», «ґ» — украинские («…\nїжак»); в русском тексте их нет.
-    private val softLineBreakRe = Regex("""(?<!\n)\n(?=[ \t]*[а-яёіўєїґ])""")
+    internal val softLineBreakRe = Regex("""(?<!\n)\n(?=[ \t]*[а-яёіўєїґ])""")
 
     /** [layer] — язык текста: его дефисные написания правило dehyphen не склеивает. */
     fun paragraphs(text: String, rules: Rules = Rules(), layer: TextLayer = Layers.RU): List<String> {

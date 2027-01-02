@@ -130,6 +130,35 @@ object Marks {
         }
     }
 
+    /** Знак в тексте запроса на месте [at], о котором говорят [words] (ключи [key]): «кавычки», «открываются». */
+    class Sign(val at: Int, val words: List<String>)
+    fun sign(at: Int, phrase: String): Sign? = phrase.split(' ').map(::key).filter { it.isNotEmpty() }.let { if (it.isEmpty()) null else Sign(at, it) }
+
+    /** Место в запросе для каждого прозвучавшего слова: слово запроса из [words] (ключ, начало, конец) или, пока звучит пояснение к
+     * знаку, сам знак из [signs]. */
+    class Follow(private val words: List<Triple<String, Int, Int>>, private val signs: List<Sign>, ours: Set<String>) {
+        private val matcher = Matcher(words.map { it.first }, ours = ours)
+        private var sign = 0
+        /** Остаток пояснения, начало которого уже отмечено. */
+        private var rest = emptyList<String>()
+
+        fun next(key: String): IntRange? {
+            if (rest.isNotEmpty() && key == rest[0]) { rest = rest.drop(1); return null }
+            rest = emptyList()
+            val pos = matcher.pos
+            // знак перед прозвучавшим словом уже позади, даже если о нем почему-то промолчали
+            while (sign < signs.size && pos > 0 && signs[sign].at <= words[pos - 1].second) sign++
+            signs.getOrNull(sign)?.takeIf { s ->
+                // то же слово в самом тексте перед знаком - это оно; дальше [NEAR] слов знак еще не звучит
+                key == s.words[0] && words.getOrNull(pos)?.let { it.first == key && it.second < s.at } != true && s.at < (words.getOrNull(pos + NEAR) ?: words.last()).third
+            }?.let { sign++; rest = it.words.drop(1); return it.at..it.at }
+            return matcher.next(key).takeIf { it >= 0 }?.let { words[it].second until words[it].third }
+        }
+        /** Запомнить место; вызов ответа вернет на него. */
+        fun save(): () -> Unit { val p = matcher.pos; val s = sign; val r = rest; return { matcher.pos = p; sign = s; rest = r } }
+        private companion object { const val NEAR = 8 }
+    }
+
     class Aligned(val rates: FloatArray, val pitches: FloatArray, val focus: LongArray, val symbDurs: Map<Long, Long>)
 
     /** Раскладывает пометки [words] по символам [accented]; пробелы наследуют пометку слова слева. */

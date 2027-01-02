@@ -5,9 +5,11 @@ import android.content.Intent
 import ru.kost.ruvoice.R
 import ru.kost.ruvoice.book.BookDoc
 import ru.kost.ruvoice.book.Chapter
+import ru.kost.ruvoice.book.NoteRef
 import ru.kost.ruvoice.book.Para
 import ru.kost.ruvoice.book.ParaKind
 import ru.kost.ruvoice.book.PrintPage
+import ru.kost.ruvoice.book.Spaces
 import ru.kost.ruvoice.book.Term
 import ru.kost.ruvoice.player.BookEntry
 import ru.kost.ruvoice.player.Chapters
@@ -113,6 +115,19 @@ object ReaderRules {
     /** Размер шрифта [size] после щипка, раздвинувшего пальцы в [by] раз: шаг и границы как у ползунка в настройках, дрожание пальцев не в счет. null - прежний. */
     fun pinched(size: Float, by: Float, large: Boolean): Float? =
         if (by.isNaN() || abs(by - 1) < 0.08f) null else (size * by).coerceIn(if (large) 28f else 12f, 64f).let(::round).takeIf { it != size }
+
+    /** Сноска книги: место первой ее метки и текст, с номером спереди. */
+    class BookNote(val offset: Int, val text: String)
+    /** Сноски, на которые есть метка, по ходу книги; каждая один раз. */
+    fun notes(doc: BookDoc, tidy: Boolean): List<BookNote> {
+        val seen = HashSet<String>()
+        return doc.chapters.flatMap { it.paras }.flatMap { p -> p.notes.mapNotNull { n ->
+            val text = doc.notes[n.id]?.joinToString("\n") { if (tidy) Spaces.drop(it.text) else it.text }?.trim()
+            if (text.isNullOrEmpty() || !seen.add(n.id)) null else BookNote(mark(p, n), if (n.label.isBlank() || numbered(text, n.label)) text else "${n.label.trim()} $text")
+        } }
+    }
+    /** Место метки сноски [n] в книге: ее начало. */
+    fun mark(p: Para, n: NoteRef) = p.start + (n.at - n.label.length).coerceIn(0, (p.text.length - 1).coerceAtLeast(0))
 
     /** Словарик книги по запросу: само слово, потом начинающиеся с него, другие его формы, потом те, где оно в объяснении. Пустой запрос - весь. */
     fun terms(all: List<Term>, query: String): List<Term> {

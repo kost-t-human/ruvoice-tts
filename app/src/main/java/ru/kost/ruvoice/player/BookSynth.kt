@@ -153,6 +153,7 @@ class BookSynth(private val app: Context, private val doc: BookDoc, private val 
                         val before = if (off == 0) null else text(p, 0).let { b -> b.text.take((0..b.text.length).firstOrNull { b.toSource(it) >= off } ?: 0) }
                         val say = aloud && engine.fgAloud && other != null   // сам он скажет сразу все, резать начало ему незачем
                         val sink = PlayerSink(queue, { p.start + tts.toSource(it) }, delay(), p.start, this, fast && !say, if (fast) player.pace else 1f)
+                        sink.skip = { a, b -> tts.signAtNote(p, a, b) }
                         val e = speak(tts, before, voice(), first && !say, sink)   // голос на каждый абзац: пак могли удалить посреди книги
                         first = false
                         if (!alive) return

@@ -10,6 +10,8 @@ import ru.kost.ruvoice.reader.Pronounce
  * сноски вместе со словами вокруг них. */
 class TtsText(val text: String, private val map: IntArray, val notes: List<IntRange> = emptyList()) {
     fun toSource(offset: Int): Int = map[offset.coerceIn(0, text.length)]
+    /** Знак книги сразу за меткой сноски («слово[1]»): место у него то же, что у вставленной сноски, и плеер принял бы его за нее. */
+    fun signAtNote(p: Para, start: Int, end: Int): Boolean = (start until end).none { text[it].isLetterOrDigit() } && p.notes.any { it.at == toSource(start) }
     /** Есть ли в нем слова из куска абзаца [r]: молчат скобки, правки и правила "не читать". */
     fun says(r: IntRange): Boolean = text.indices.any { map[it] in r && text[it].isLetterOrDigit() }
 }

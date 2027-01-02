@@ -126,4 +126,30 @@ class MarksTest {
         assertEquals("Придёшь завтра?", Marks.question("Придёшь завтра?", null))
         assertEquals("Вы *барон* Гордеев?", Marks.question("Вы *барон* Гордеев?", null))
     }
+
+    /** Что подсвечено, пока звучат слова [said]. */
+    private fun follow(text: String, said: String, rules: Rules = Rules().with("quote_note", true).with("bracket_note", true)): List<String?> {
+        val words = Regex("\\S+").findAll(text).map { Triple(Marks.key(it.value), it.range.first, it.range.last + 1) }.toList()
+        val f = Marks.Follow(words, rules.spokenSigns(text), setOf("кавычки", "открываются", "закрываются", "скобка", "открывается", "закрывается"))
+        return said.split(' ').map { f.next(it)?.let(text::substring) }
+    }
+
+    @Test fun signsAreFollowed() {
+        assertEquals(listOf("роман", "«", null, "«Дом", "5».", "»", null, "Он"), follow("роман «Дом 5». Он", "роман кавычки открываются дом 5 кавычки закрываются он"))
+        assertEquals("число словом", listOf("«", null, "«Дом", null, "»", null, "Он"), follow("«Дом 5» Он", "кавычки открываются дом пять кавычки закрываются он"))
+        assertEquals("слово самой книги", listOf("(", null, "(скобка", "тут)", ")", null), follow("(скобка тут)", "скобка открывается скобка тут скобка закрывается"))
+        assertEquals("выключено", listOf("роман", null, null, "«Дом»"), follow("роман «Дом»", "роман кавычки открываются дом", Rules()))
+        assertEquals("о первой промолчали", listOf("«Раз»", "«", null, "«Два»"), follow("«Раз» и «Два»", "раз кавычки открываются два").let { listOf(it[0]) + follow("и «Два»", "кавычки открываются два") })
+    }
+
+    /** Перенос строки внутри абзаца пару не рвет. */
+    @Test fun signsOverSoftBreak() {
+        val r = Rules().with("bracket_note", true)
+        assertEquals(listOf(0, 9, 13, 23), r.spokenSigns("(мой\nбрат) и (твой брат)").map { it.at }); assertEquals(listOf(10, 20), r.with("soft_break", false).spokenSigns("(мой\nбрат (твой брат)").map { it.at })
+    }
+
+    @Test fun followGoesBack() {
+        val text = "«Дом»"; val f = Marks.Follow(listOf(Triple("дом", 0, 5)), Rules().with("quote_note", true).spokenSigns(text), emptySet())
+        val back = f.save(); assertEquals(0..0, f.next("кавычки")); assertEquals(0..4, f.next("дом")); back(); assertEquals(0..0, f.next("кавычки"))
+    }
 }

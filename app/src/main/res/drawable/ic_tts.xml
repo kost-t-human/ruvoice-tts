@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <!-- буквы TTS -->
+    <path android:fillColor="@android:color/white" android:pathData="M1,7h7v2H5.5v8h-2V9H1V7zM9,7h7v2h-2.5v8h-2V9H9V7z" />
+    <path android:fillColor="@android:color/white" android:pathData="M17,7h6v2h-4v2h4v6h-6v-2h4v-2h-4V7z" />
+</vector>
